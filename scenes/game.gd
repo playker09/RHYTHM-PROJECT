@@ -32,6 +32,7 @@ var highway: Highway
 var hit_fx: HitFx
 var effects: EffectTrack
 var air_alert: AirAlert
+var air_marker: AirMarker
 
 func _ready() -> void:
 	App.bgm_stop()
@@ -90,6 +91,8 @@ func _ready() -> void:
 
 	air_alert = AirAlert.new()
 	air_alert.setup(chart.notes)
+	air_marker = AirMarker.new()
+	air_marker.setup(chart.notes)
 
 	effects = EffectTrack.new()
 	effects.setup(chart.effects)
@@ -137,6 +140,7 @@ func _process(_delta: float) -> void:
 	var alert: Vector4 = air_alert.sample(now)    # 스카이 알림 (판정과 무관): 판정선 깜빡임 + 화면 옆 LEFT/RIGHT 패널
 	highway.set_air_alert(maxf(alert.x * alert.y, alert.z * alert.w))
 	hud.set_air_alert(alert)
+	highway.set_air_markers(air_marker.sample(now))    # 스카이 도착 지점 마커 (판정과 무관)
 	highway.rotation.z = fx["spin"]
 	hit_fx.rotation.z = fx["spin"]
 	if _finished:

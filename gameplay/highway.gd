@@ -32,6 +32,11 @@ const NEON_SHADER := preload("res://gameplay/shaders/neon.gdshader")
 const BEAM_SHADER := preload("res://gameplay/shaders/beam.gdshader")
 const RECEPTOR_SHADER := preload("res://gameplay/shaders/receptor.gdshader")
 const CURSOR_SHADER := preload("res://gameplay/shaders/air_cursor.gdshader")
+const MARKER_SHADER := preload("res://gameplay/shaders/air_marker.gdshader")
+const MARKER_COUNT := 6                          # 동시에 띄울 수 있는 도착 지점 마커 수
+const MARKER_SIZE := 0.62                        # 마커 한 변 (m)
+# 마커 색 = 노트 색 (Flick 왼쪽 노랑 / 오른쪽 초록, Field 파랑). AirMarker.KIND_* 순서
+const MARKER_COLORS: Array[Color] = [Color(1.0, 0.86, 0.2), Color(0.3, 1.0, 0.5), Color(0.28, 0.66, 1.0)]
 
 ## true 면 메뉴 배경용: 키 패드/공중 판정선/커서를 만들지 않는다. add_child 전에 정한다.
 var idle: bool = false
@@ -58,6 +63,7 @@ var _focus_t: float = 0.0
 var _key_frame: Node3D
 var _key_frame_mat: ShaderMaterial
 var _alert: float = 0.0             # 스카이 알림 세기 0~1
+var _markers: Array[MeshInstance3D] = []     # 스카이 도착 지점 마커 풀
 
 ## depth 와 정렬 순서를 넣은 셰이더 머티리얼
 static func fx_mat(shader: Shader, order: int, params: Dictionary = {}) -> ShaderMaterial:
@@ -178,6 +184,19 @@ func _build_air() -> void:
 		tick.position = Vector3(sd * fw * 0.5, y, z)
 		add_child(tick)
 
+	# 스카이 도착 지점 마커 (커서보다 먼저 그려 커서가 위에 보이게)
+	for i in MARKER_COUNT:
+		var mk := MeshInstance3D.new()
+		var mq := QuadMesh.new()
+		mq.size = Vector2(MARKER_SIZE, MARKER_SIZE)
+		mk.mesh = mq
+		mk.material_override = fx_mat(MARKER_SHADER, ORDER_FX)
+		mk.extra_cull_margin = 2.0
+		mk.position = Vector3(0.0, y, z)
+		mk.visible = false
+		add_child(mk)
+		_markers.append(mk)
+
 	_cursor = Node3D.new()
 	_cursor.position = Vector3(0.0, y, z)
 	add_child(_cursor)
@@ -240,6 +259,21 @@ func _process(delta: float) -> void:
 ## 스카이 알림: 곧 공중 노트가 나온다. strength 0~1 만큼 공중 판정선이 밝아진다 (옆 패널은 Hud 가 그린다). 매 프레임 호출.
 func set_air_alert(strength: float) -> void:
 	_alert = strength
+
+## 스카이 도착 지점 마커: AirMarker.sample() 결과(Vector4(x 0~1, 종류, 떠 있는 정도, 다가온 정도))를 그대로 넘긴다. 매 프레임 호출.
+func set_air_markers(list: Array[Vector4]) -> void:
+	for i in _markers.size():
+		var mk: MeshInstance3D = _markers[i]
+		if i >= list.size():
+			mk.visible = false
+			continue
+		var m: Vector4 = list[i]
+		mk.visible = m.z > 0.001
+		mk.position.x = (m.x - 0.5) * GameConst.FIELD_WIDTH
+		var mat := mk.material_override as ShaderMaterial
+		mat.set_shader_parameter("color", MARKER_COLORS[clampi(int(m.y), 0, MARKER_COLORS.size() - 1)])
+		mat.set_shader_parameter("level", m.z)
+		mat.set_shader_parameter("approach", m.w)
 
 ## 튜토리얼 강조: "keys" = 키 패드(A S D F), "air" = 공중 판정선과 커서, "" = 없음. 매 프레임 넘겨도 된다.
 func set_focus(kind: String) -> void:

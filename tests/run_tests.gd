@@ -156,8 +156,10 @@ func test_hold_flow() -> void:
 	j.press(1, 2000.0)
 	j.advance(2500.0)
 	j.release(1, 2500.0)       # 2500 tick까지는 눌린 상태로 판정
-	j.advance(2750.0)          # 2562.5 ~ 2750 : 4 tick MISS
+	j.advance(2750.0)          # 2562.5, 2625 : 떼기 유예(150ms) 안이라 OK / 2687.5, 2750 : MISS
 	j.press(1, 2750.0)
+	j.advance(2950.0)
+	j.release(1, 2950.0)       # 끝(3000)보다 50ms 일찍 뗌 -> 유예 안이라 마지막 tick 도 OK
 	j.advance(3001.0)          # 2812.5 ~ 3000 : 4 tick OK
 	var ok_ticks: int = 0
 	var miss_ticks: int = 0
@@ -170,8 +172,8 @@ func test_hold_flow() -> void:
 		else:
 			miss_ticks += 1
 	_check(heads == 1, "one head judgement")
-	_check(ok_ticks == 12, "12 ticks ok, got %d" % ok_ticks)
-	_check(miss_ticks == 4, "4 ticks missed, got %d" % miss_ticks)
+	_check(ok_ticks == 14, "14 ticks ok (release grace), got %d" % ok_ticks)
+	_check(miss_ticks == 2, "2 ticks missed after grace, got %d" % miss_ticks)
 	j.free()
 
 # --- Field ---
@@ -405,6 +407,17 @@ func test_flick_width_and_air_alert() -> void:
 	mid = alert.sample(6000.0 - AirAlert.LEAD_MS * 0.5)
 	_check(mid.y == 0.0 and mid.w == 1.0, "right flick -> RIGHT panel only")
 	_check(alert.sample(10000.0 - AirAlert.LEAD_MS * 0.5) == Vector4.ZERO and alert.sample(12300.0 - AirAlert.LEAD_MS * 0.5) == Vector4.ZERO, "fields do not raise the alert")
+	# 스카이 도착 지점 마커: Flick = 노트 x, Field = 첫 키프레임 center. 노트 시각 전 LEAD_MS 동안만
+	var fl: NoteData = mk_flick.call(5000.0, "left")
+	fl.x = 0.2
+	var marker := AirMarker.new()
+	marker.setup([NoteData.make_tap(1000.0, 0), fl, mk_field.call(5300.0, 6000.0, 0.7)])
+	_check(marker.sample(3000.0).is_empty() and marker.sample(5301.0).is_empty(), "air marker is off outside the lead-in")
+	var ms: Array[Vector4] = marker.sample(4800.0)
+	_check(ms.size() == 2, "air marker: flick and field both shown, got %d" % ms.size())
+	_check(ms.size() == 2 and is_equal_approx(ms[0].x, 0.2) and int(ms[0].y) == AirMarker.KIND_FLICK_LEFT, "flick marker at its x")
+	_check(ms.size() == 2 and is_equal_approx(ms[1].x, 0.7) and int(ms[1].y) == AirMarker.KIND_FIELD, "field marker at its first center")
+	_check(marker.sample(5100.0).size() == 1, "flick marker gone after the note time")
 
 func test_chart_summary() -> void:
 	var tm := TimingMap.new([{"time": 0, "bpm": 120}, {"time": 1000, "bpm": 60}])

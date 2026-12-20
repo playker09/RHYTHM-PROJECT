@@ -23,6 +23,7 @@ var total_judgements: int = 0         # 점수 정규화용 (head + tick 총합)
 var _queues: Array = []               # lane별 미판정 Tap/Hold head 큐
 var _ptrs: Array[int] = []
 var _pressed: Array[bool] = []
+var _released_at: Array[float] = []   # lane별 마지막으로 키를 뗀 곡 시간 (Hold 떼기 유예용)
 var _ticks: Array[TickEvent] = []
 var _tick_ptr: int = 0
 var _flicks: Array[NoteData] = []     # time 오름차순
@@ -32,6 +33,7 @@ func setup(chart: ChartData) -> void:
 	_queues.clear()
 	_ptrs.clear()
 	_pressed.clear()
+	_released_at.clear()
 	_ticks.clear()
 	_flicks.clear()
 	_flick_ptr = 0
@@ -41,6 +43,7 @@ func setup(chart: ChartData) -> void:
 		_queues.append([])
 		_ptrs.append(0)
 		_pressed.append(false)
+		_released_at.append(-INF)
 	for n in chart.notes:
 		if n.type == NoteData.Type.FLICK:
 			_flicks.append(n)
@@ -153,6 +156,7 @@ func _expire_flicks(now_ms: float) -> void:
 func release(lane: int, now_ms: float) -> void:
 	_advance_ticks(now_ms)       # 놓기 직전까지의 tick은 '눌린 상태'로 판정
 	_pressed[lane] = false
+	_released_at[lane] = now_ms
 	lane_changed.emit(lane, false)
 
 func _expire(lane: int, now_ms: float) -> void:
@@ -177,5 +181,7 @@ func _advance_ticks(now_ms: float) -> void:
 			if grade == JudgeLogic.GRADE_SKIP:
 				continue         # 이탈 유예 중: 판정 없음 (콤보/점수 모두 변화 없음)
 		else:
-			grade = JudgeLogic.Grade.PERFECT if _pressed[e.lane] else JudgeLogic.Grade.MISS
+			# 뗀 직후 유예 시간 안의 tick 은 눌린 것으로 친다 (tick 시각 기준이라 늦게 정산해도 결과가 같다)
+			var held: bool = _pressed[e.lane] or e.time - _released_at[e.lane] <= GameConst.HOLD_RELEASE_GRACE_MS
+			grade = JudgeLogic.Grade.PERFECT if held else JudgeLogic.Grade.MISS
 		judged.emit(e.note, grade, 0.0, true)

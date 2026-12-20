@@ -507,7 +507,7 @@
   {
    "type": "tap",
    "time": 21500,
-   "lane": 0
+   "lane": 1
   },
   {
    "type": "tap",
@@ -627,7 +627,7 @@
   {
    "type": "tap",
    "time": 25500,
-   "lane": 0
+   "lane": 1
   },
   {
    "type": "tap",

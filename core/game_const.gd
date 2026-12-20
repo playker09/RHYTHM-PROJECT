@@ -16,6 +16,9 @@ const FLICK_X_MARGIN := 0.04         # 플릭 폭 좌우 여유 (0~1 단위). �
 const FLICK_DEFAULT_WIDTH := 0.55    # 채보에 width 가 없는 플릭의 폭 (0~1 단위, 패턴 툴 core.js 의 K 와 같다)
 const FLICK_MIN_WIDTH := 0.1
 
+# Hold
+const HOLD_RELEASE_GRACE_MS := 150.0  # 키를 뗀 뒤 이 시간 안의 Hold tick 은 눌린 것으로 친다 (끝 직전에 일찍 떼거나 잠깐 미끄러져도 MISS 아님. 툴 core.js 의 K 와 같다)
+
 const LANE_COUNT := 4
 const TICK_BEAT_FRACTION := 0.125   # Field/Hold tick 간격 (1/8박)
 
