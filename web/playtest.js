@@ -45,6 +45,7 @@
       this.queues = [[], [], [], []];
       this.ptrs = [0, 0, 0, 0];
       this.pressed = [false, false, false, false];
+      this.releasedAt = [-Infinity, -Infinity, -Infinity, -Infinity]; // 레인별 마지막으로 뗀 시각 (hold 떼기 유예)
       this.ticks = []; this.tickPtr = 0;
       this.flicks = []; this.flickPtr = 0;
       this.fields = []; this.fieldFirst = 0;
@@ -94,7 +95,7 @@
       for (let l = 0; l < K.LANE_COUNT; l++) { const q = nj.queues[l]; let p = 0; while (p < q.length && q[p].judged) p++; nj.ptrs[l] = p; }
       while (nj.flickPtr < nj.flicks.length && nj.flicks[nj.flickPtr].judged) nj.flickPtr++;
       while (nj.tickPtr < nj.ticks.length && nj.ticks[nj.tickPtr].time <= this.lastTickT) nj.tickPtr++;
-      for (const k of ['pressed', 'cursor', 'prevCursor', 'samples', 'outsideSince', 'outside', 'counts', 'combo', 'maxCombo', 'weight', 'fast', 'slow', 'skipped', 'lastT', 'lastTickT']) nj[k] = this[k];
+      for (const k of ['pressed', 'releasedAt', 'cursor', 'prevCursor', 'samples', 'outsideSince', 'outside', 'counts', 'combo', 'maxCombo', 'weight', 'fast', 'slow', 'skipped', 'lastT', 'lastTickT']) nj[k] = this[k];
       // 총 판정 수 = 이미 나온 판정(+유예로 건너뛴 tick) + 앞으로 남은 판정. 지나간 시각에 새로 놓은 노트는 빠진다
       const heads = nj.notes.filter((r) => r.type !== 'field' && !r.judged).length;
       nj.total = this.judgedCount + this.skipped + heads + (nj.ticks.length - nj.tickPtr);
@@ -146,6 +147,7 @@
     release(lane, t) {
       this._advanceTicks(t);
       this.pressed[lane] = false;
+      this.releasedAt[lane] = t;
     }
 
     /** 마우스 이동량(px) → 커서. 감도는 게임 설정과 같은 의미. */
@@ -220,7 +222,11 @@
           const outFor = this.outsideSince >= 0 ? Math.max(e.time - this.outsideSince, 0) : 0;
           g = inside ? GRADE.PERFECT : outFor <= this.graceMs ? GRADE.SKIP : GRADE.MISS;
           if (g === GRADE.SKIP) { this.skipped++; continue; } // 이탈 유예: 판정 없음
-        } else g = this.pressed[e.lane] ? GRADE.PERFECT : GRADE.MISS;
+        } else {
+          // 뗀 직후 유예 시간 안의 tick 은 눌린 것으로 친다 (게임 Judge._advance_ticks 와 같다)
+          const held = this.pressed[e.lane] || e.time - this.releasedAt[e.lane] <= K.HOLD_RELEASE_GRACE_MS;
+          g = held ? GRADE.PERFECT : GRADE.MISS;
+        }
         this._emit(e.rec, g, 0, true);
       }
     }

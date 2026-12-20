@@ -141,13 +141,14 @@
     j.advance(3071);
     return eq(log, [['tap', G.PERFECT, false], ['tap', G.GREAT, false], ['tap', G.MISS, false]]) && j.fast === 1 && j.maxCombo === 2 || JSON.stringify([log, j.fast]);
   });
-  t('[play] 홀드: 누르고 있으면 tick PERFECT, 놓으면 MISS, 총 판정 수 = stats', () => {
+  t('[play] 홀드: 누르고 있으면 tick PERFECT, 놓고 150ms 지나면 MISS, 총 판정 수 = stats', () => {
     const notes = [{ type: 'hold', time: 0, end: 500, lane: 2 }];
     const [j, log] = judgeOf(notes);
     j.press(2, 0); j.release(2, 250); j.advance(600);
     const ticks = log.filter((e) => e[2]);
     const p = ticks.filter((e) => e[1] === G.PERFECT).length, m = ticks.filter((e) => e[1] === G.MISS).length;
-    return (j.total === C.stats(mk(notes)).judgments && p === 4 && m === 4) || JSON.stringify([j.total, p, m]);
+    // 250 에 뗌: 62.5~250 PERFECT 4, 312.5/375 유예 안 PERFECT 2, 437.5/500 MISS 2
+    return (j.total === C.stats(mk(notes)).judgments && p === 6 && m === 2) || JSON.stringify([j.total, p, m]);
   });
   t('[play] 필드: 이탈 150ms 이내 tick 은 판정 없음, 넘으면 MISS', () => {
     const notes = [{ type: 'field', keys: [{ time: 0, center: 0.5, width: 0.2 }, { time: 1000, center: 0.5, width: 0.2 }] }];

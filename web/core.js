@@ -15,6 +15,7 @@
     FLICK_DEFAULT_WIDTH: 0.55, // width 가 없는 플릭의 폭 (게임 GameConst 와 같다)
     FLICK_MIN_WIDTH: 0.1,
     TICK_BEAT_FRACTION: 0.125,
+    HOLD_RELEASE_GRACE_MS: 150, // 키를 뗀 뒤 이 시간 안의 hold tick 은 눌린 것으로 친다 (게임 GameConst 와 같다)
     END_PAD_MS: 1500,
     // 게임 코드에 없는 에디터 휴리스틱 (경고 전용)
     FLICK_MIN_GAP_MS: 260,
