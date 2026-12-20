@@ -11,6 +11,8 @@ build/
 *.pck
 *.exe
 *.zip
+# 패턴 툴 실행 파일은 받아서 바로 쓰도록 저장소에 포함한다 (약 13MB, GitHub 한도 100MB)
+!PatternTool.exe
 
 # Godot AI 플러그인 자동 업데이트 임시 폴더 (addons/godot_ai/ 는 project.godot이 참조하므로 포함)
 addons/godot_ai_update/
