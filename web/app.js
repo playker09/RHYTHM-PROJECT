@@ -70,7 +70,16 @@
     if (S.undo.length > 200) S.undo.shift();
     S.redo.length = 0;
   }
-  function mutate(fn) { pushUndo(); fn(); changed(); }
+  function mutate(fn) { pushUndo(); fn(); dedupe(); changed(); }
+  /** 같은 레인·같은 시각 중복 노트 정리 (붙여넣기·반전·이동·격자 맞추기 등으로 생김). 게임에선 쳐도 MISS 가 같이 뜬다 */
+  function dedupe(why) {
+    const k = Core.dedupeLanes(S.chart);
+    if (!k) return 0;
+    const ids = new Set(S.chart.notes.map((n) => n.id));
+    S.sel = new Set([...S.sel].filter((i) => ids.has(i)));
+    toast(`같은 레인·같은 시각에 겹친 노트 ${k}개를 하나로 합쳤습니다${why || ' (Ctrl+Z 로 되돌리기)'}`, 3500);
+    return k;
+  }
   function restore(snap) {
     S.chart = JSON.parse(snap);
     if (!Array.isArray(S.chart.effects)) S.chart.effects = [];
@@ -737,6 +746,7 @@
     const d = S.drag;
     if (!d) return;
     S.drag = null;
+    if (d.type === 'move' && d.pushed && dedupe()) changed();
     if (d.type === 'newFx') {
       const a = Math.min(d.t0, d.t1), b = Math.max(d.t0, d.t1), spec = FX[d.kind];
       mutate(() => {
@@ -1511,7 +1521,8 @@
     S.chart = r.chart ? Core.fromJSON(r.chart) : Core.defaultChart();
     if (!r.chart) await seedFromSibling(folder, diff);
     S.undo = []; S.redo = []; S.sel.clear(); S.fxSel = null; S.draft = null; S.cur = 0;
-    changed(); S.dirty = !!r.legacy; renderPanels();
+    const fixed = dedupe(' — 저장하면 파일에 반영됩니다');
+    changed(); S.dirty = !!r.legacy || fixed > 0; renderPanels();
     store.set('lastSong', folder); store.set('lastDiff', diff);
     loadAudio(folder, S.chart.meta.audio); // 디코딩은 백그라운드로 (파형이 준비되면 다시 그려짐)
     if (r.legacy) toast('예전 chart.json 을 NM 으로 불러왔습니다. 저장하면 nm.json 으로 저장됩니다', 5000);

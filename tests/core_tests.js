@@ -81,9 +81,23 @@
     const e = lv(mk([{ type: 'field', keys: [{ time: 1000, center: 0.5, width: 0.3 }, { time: 500, center: 0.5, width: 0.3 }] }]), 'error');
     return e.length >= 1;
   });
-  t('경고: 같은 레인 tap-hold 겹침, 다른 레인은 OK', () => {
-    const w = lv(mk([{ type: 'hold', time: 0, end: 1000, lane: 0 }, { type: 'tap', time: 500, lane: 0 }, { type: 'tap', time: 500, lane: 1 }]), 'warn');
+  t('오류: 같은 레인 tap-hold 겹침, 다른 레인은 OK', () => {
+    const w = lv(mk([{ type: 'hold', time: 0, end: 1000, lane: 0 }, { type: 'tap', time: 500, lane: 0 }, { type: 'tap', time: 500, lane: 1 }]), 'error');
     return w.filter((m) => m.includes('겹칩니다')).length === 1 || w.join(' / ');
+  });
+  t('오류: 같은 레인 같은 시각 탭 2개 (게임에서 MISS 가 같이 뜸)', () => {
+    const e = lv(mk([{ type: 'tap', time: 500, lane: 0 }, { type: 'tap', time: 500, lane: 0 }]), 'error');
+    return e.filter((m) => m.includes('겹칩니다')).length === 1 || e.join(' / ');
+  });
+  t('dedupeLanes: 같은 레인·시각 중복만 지우고 홀드/긴 홀드를 남김', () => {
+    const c = mk([
+      { type: 'tap', time: 500, lane: 0 }, { type: 'tap', time: 500, lane: 0 }, { type: 'tap', time: 500, lane: 1 },
+      { type: 'tap', time: 1000, lane: 2 }, { type: 'hold', time: 1000, end: 1500, lane: 2 }, { type: 'hold', time: 1000, end: 2000, lane: 2 },
+      { type: 'flick', time: 500, x: 0.5, dir: 'left' },
+    ]);
+    const k = C.dedupeLanes(c);
+    const l2 = c.notes.filter((n) => n.lane === 2);
+    return (k === 3 && c.notes.length === 4 && l2.length === 1 && l2[0].end === 2000 && lv(c, 'error').length === 0) || JSON.stringify([k, c.notes]);
   });
   t('경고: flick 촘촘/방향급변', () => {
     const w = lv(mk([{ type: 'flick', time: 0, x: 0.5, dir: 'left' }, { type: 'flick', time: 200, x: 0.5, dir: 'right' }, { type: 'flick', time: 500, x: 0.5, dir: 'left' }]), 'warn');

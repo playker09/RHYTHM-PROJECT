@@ -124,6 +124,23 @@
   const noteEnd = (n) =>
     n.type === 'hold' ? n.end : n.type === 'field' ? n.keys[n.keys.length - 1].time : n.time;
 
+  /** 같은 레인·같은 시각에 시작하는 tap/hold 중복을 지운다 (홀드 > 탭, 긴 홀드 우선으로 하나만 남김).
+   *  게임 판정은 한 번 누르면 한 노트만 처리하므로 겹친 나머지는 무조건 MISS 가 된다. 반환: 지운 개수 */
+  function dedupeLanes(chart) {
+    const key = (n) => n.lane + '|' + Math.round(n.time);
+    const lane = (n) => (n.type === 'tap' || n.type === 'hold') && isNum(n.time);
+    const rank = (n) => (n.type === 'hold' ? 1e9 + (n.end - n.time) : 0);
+    const keep = new Map();
+    for (const n of chart.notes) {
+      if (!lane(n)) continue;
+      const o = keep.get(key(n));
+      if (!o || rank(n) > rank(o)) keep.set(key(n), n);
+    }
+    const before = chart.notes.length;
+    chart.notes = chart.notes.filter((n) => !lane(n) || keep.get(key(n)) === n);
+    return before - chart.notes.length;
+  }
+
   /** 필드 보간 (field_interp 와 동일: 키프레임 사이 선형, 범위 밖은 양 끝값). */
   function fieldAt(note, t) {
     const k = note.keys;
@@ -263,13 +280,13 @@
       }
     }
 
-    // 같은 레인 tap/hold 겹침 (경고)
+    // 같은 레인 tap/hold 겹침 (오류: 게임은 한 번 누르면 한 노트만 판정하므로 나머지가 MISS 로 뜬다)
     lanes.forEach((list, lane) => {
       list.sort((a, b) => a.time - b.time);
       for (let i = 1; i < list.length; i++) {
         const prev = list[i - 1], cur = list[i];
         if (R(cur.time) <= R(noteEnd(prev))) {
-          add('warn', `레인 ${K.LANE_KEYS[lane]}: ${prev.type}(${fmt(prev.time)})와 ${cur.type}(${fmt(cur.time)})가 겹칩니다`, cur.time, [prev.id, cur.id]);
+          add('error', `레인 ${K.LANE_KEYS[lane]}: ${prev.type}(${fmt(prev.time)})와 ${cur.type}(${fmt(cur.time)})가 겹칩니다 — 게임에서 쳐도 MISS 가 뜹니다`, cur.time, [prev.id, cur.id]);
         }
       }
     });
@@ -355,5 +372,5 @@
   /** 플릭의 폭 (0~1). 채보에 없으면 기본값. */
   const flickWidth = (n) => (isNum(n.width) ? n.width : K.FLICK_DEFAULT_WIDTH);
 
-  root.Core = { K, FX, FX_TYPES, Timing, clamp, round3, isNum, noteStart, noteEnd, fieldAt, flickWidth, newId, defaultChart, fromJSON, toJSON, validate, stats };
+  root.Core = { K, FX, FX_TYPES, Timing, clamp, round3, isNum, noteStart, noteEnd, fieldAt, flickWidth, newId, defaultChart, fromJSON, toJSON, validate, stats, dedupeLanes };
 })(typeof window !== 'undefined' ? window : globalThis);

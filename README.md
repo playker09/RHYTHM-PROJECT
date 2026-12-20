@@ -73,8 +73,9 @@
 x/center 는 5% 단위로 스냅(Alt 누르면 1%). 파형은 `meta.offset` 이 반영된 위치에 그려집니다.
 
 ## 저장 전 검사 (PATTERN_TOOL_GUIDE.md 4·6절)
-- **오류(저장 불가)**: lane 0~3, hold `end > time`, flick `x` 0~1·`dir` left/right·`width` 0.1~1(없으면 0.55), field 키 2개 이상·시간 오름차순·`center/width` 0~1·필드끼리 겹침 금지, bpm > 0.
-- **경고(저장 가능)**: 같은 레인 tap/hold 겹침, flick 간격/방향 급변, 필드 첫 center 도달 난이도, 오디오 길이 초과.
+- **오류(저장 불가)**: lane 0~3, hold `end > time`, flick `x` 0~1·`dir` left/right·`width` 0.1~1(없으면 0.55), field 키 2개 이상·시간 오름차순·`center/width` 0~1·필드끼리 겹침 금지, bpm > 0, **같은 레인 tap/hold 겹침** (게임은 한 번 누르면 한 노트만 판정해서 겹친 나머지가 MISS 로 뜸).
+- 같은 레인·같은 시각에 완전히 겹친 노트(붙여넣기·반전·이동·`Q` 로 생김)는 편집할 때와 채보를 열 때 자동으로 하나로 합칩니다 (홀드 > 탭, 긴 홀드 우선. Ctrl+Z 가능).
+- **경고(저장 가능)**: flick 간격/방향 급변, 필드 첫 center 도달 난이도, 오디오 길이 초과.
 - 서버가 저장 직전에 `ChartLoader` 규칙을 그대로 모사해서 **로더가 버릴 노트가 하나라도 있으면 저장을 거부**합니다.
 - 검사 탭에 tap/hold/flick/field 개수와 **총 판정 수**(hold/field tick = 1/8박 규칙, 마지막 tick = 끝 시각)가 표시됩니다.
 - 경고 기준 중 `FLICK_MIN_GAP_MS`, `FLICK_REVERSE_GAP_MS`, `MAX_CURSOR_SPEED` 는 게임 코드에 없는 휴리스틱입니다 (`web/core.js` 상단).

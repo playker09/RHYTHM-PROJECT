@@ -60,6 +60,14 @@
     ok('겹치는 필드 확정 거부', S.chart.notes.length === n0 + 4 && !!S.draft);
     key('Escape'); ok('Esc 초안 취소', !S.draft);
 
+    { const tap = S.chart.notes.find((n) => n.type === 'tap' && n.time === 40000 && n.lane === 2);
+      const c0 = S.chart.notes.length;
+      S.sel = new Set([tap.id]); key('c', { ctrlKey: true }); S.cur = 40000; key('v', { ctrlKey: true });
+      ok('제자리 붙여넣기 = 중복 노트 안 생김', S.chart.notes.length === c0 &&
+        S.chart.notes.filter((n) => n.type === 'tap' && n.time === 40000 && n.lane === 2).length === 1, S.chart.notes.length - c0);
+      ok('중복 정리 후 겹침 오류 없음', !S.issues.some((i) => i.level === 'error' && i.msg.includes('겹칩니다')));
+      S.sel.clear(); S.cur = 40000; }
+
     P.setTool('select');
     const h1 = P.hit(P.xAir(0.3), P.yOf(44000));
     ok('필드 키프레임 히트', h1 && h1.part === 'key' && h1.idx === 0, JSON.stringify(h1 && h1.part));
