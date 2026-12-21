@@ -77,7 +77,7 @@
     if (!k) return 0;
     const ids = new Set(S.chart.notes.map((n) => n.id));
     S.sel = new Set([...S.sel].filter((i) => ids.has(i)));
-    toast(`같은 레인·같은 시각에 겹친 노트 ${k}개를 하나로 합쳤습니다${why || ' (Ctrl+Z 로 되돌리기)'}`, 3500);
+    toast(`같은 레인에서 겹친(${K.SAME_NOTE_MS}ms 안쪽) 노트 ${k}개를 하나로 합쳤습니다${why || ' (Ctrl+Z 로 되돌리기)'}`, 3500);
     return k;
   }
   function restore(snap) {
@@ -173,19 +173,21 @@
   const totalMs = () => Math.max(10000, S.audioDur + (+S.chart.meta.offset || 0), (S.stats ? S.stats.endTime : 0) + 3000);
 
   /* ------------------------------------------------------------ 노트 조작 */
+  /** 같은 레인에서 [a, b] 와 겹치거나 K.SAME_NOTE_MS 안쪽으로 붙은 tap/hold (스냅 밖 노트 옆에 격자로 찍는 경우 포함) */
   function laneConflict(lane, a, b, ignore) {
+    const D = K.SAME_NOTE_MS, R = Math.round;
     return S.chart.notes.find((n) =>
       (n.type === 'tap' || n.type === 'hold') && n.lane === lane && !(ignore && ignore.has(n.id)) &&
-      Math.round(n.time) <= Math.round(b) && Math.round(noteEnd(n)) >= Math.round(a));
+      R(n.time) - R(b) < D && R(a) - R(noteEnd(n)) < D);
   }
   function fieldConflict(start, end, ignoreId) {
     return S.chart.notes.find((n) => n.type === 'field' && n.id !== ignoreId &&
       Math.round(noteStart(n)) <= Math.round(end) && Math.round(noteEnd(n)) >= Math.round(start));
   }
   function addNote(n) { n.id = newId(); S.chart.notes.push(n); return n; }
-  /** 그 자리에 탭이 있으면 지우고, 없으면 찍는다 */
+  /** 그 자리(± K.SAME_NOTE_MS)에 탭이 있으면 지우고, 없으면 찍는다 */
   function toggleTap(lane, t) {
-    const same = S.chart.notes.find((n) => n.type === 'tap' && n.lane === lane && Math.round(n.time) === Math.round(t));
+    const same = S.chart.notes.find((n) => n.type === 'tap' && n.lane === lane && Math.abs(Math.round(n.time) - Math.round(t)) < K.SAME_NOTE_MS);
     if (same) return mutate(() => { S.chart.notes = S.chart.notes.filter((n) => n !== same); S.sel.delete(same.id); });
     if (laneConflict(lane, t, t)) return toast('같은 레인의 다른 노트와 겹칩니다');
     mutate(() => addNote({ type: 'tap', time: t, lane }));
@@ -242,6 +244,7 @@
   function paste() {
     if (!S.clip) return;
     const dt = snapT(S.cur) - S.clip.base;
+    const n0 = S.chart.notes.length;
     mutate(() => {
       S.sel.clear();
       for (const o of S.clip.notes) {
@@ -250,7 +253,8 @@
         addNote(n); S.sel.add(n.id);
       }
     });
-    toast(`${S.clip.notes.length}개 붙여넣기 (경고는 검사 탭 확인)`);
+    const merged = n0 + S.clip.notes.length - S.chart.notes.length;
+    toast(`${S.clip.notes.length}개 붙여넣기${merged ? ` — 기존 노트와 겹친 ${merged}개는 하나로 합침` : ''} (경고는 검사 탭 확인)`, merged ? 3500 : undefined);
   }
 
   /* ------------------------------------------------------------ 히트 테스트 */

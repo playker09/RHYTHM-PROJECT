@@ -89,6 +89,15 @@
     const e = lv(mk([{ type: 'tap', time: 500, lane: 0 }, { type: 'tap', time: 500, lane: 0 }]), 'error');
     return e.filter((m) => m.includes('겹칩니다')).length === 1 || e.join(' / ');
   });
+  t('오류: 같은 레인 몇 ms 차이 탭 (스냅 밖 노트 복붙 후 격자에 찍음), 20ms 이상은 OK', () => {
+    const e = lv(mk([{ type: 'tap', time: 47493, lane: 1 }, { type: 'tap', time: 47500, lane: 1 }, { type: 'tap', time: 48000, lane: 1 }, { type: 'tap', time: 48020, lane: 1 }]), 'error');
+    return (e.length === 1 && e[0].includes('7ms')) || e.join(' / ');
+  });
+  t('dedupeLanes: 몇 ms 차이도 하나로, 먼저 있던 노트를 남김', () => {
+    const c = mk([{ type: 'tap', time: 47493, lane: 1 }, { type: 'tap', time: 47500, lane: 1 }, { type: 'tap', time: 47530, lane: 1 }]);
+    const k = C.dedupeLanes(c);
+    return (k === 1 && c.notes.map((n) => n.time).join() === '47493,47530') || JSON.stringify([k, c.notes]);
+  });
   t('dedupeLanes: 같은 레인·시각 중복만 지우고 홀드/긴 홀드를 남김', () => {
     const c = mk([
       { type: 'tap', time: 500, lane: 0 }, { type: 'tap', time: 500, lane: 0 }, { type: 'tap', time: 500, lane: 1 },

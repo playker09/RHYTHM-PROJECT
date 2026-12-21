@@ -68,6 +68,13 @@
       ok('중복 정리 후 겹침 오류 없음', !S.issues.some((i) => i.level === 'error' && i.msg.includes('겹칩니다')));
       S.sel.clear(); S.cur = 40000; }
 
+    { // 스냅 밖(어긋난) 노트를 복붙한 뒤 그 자리에 탭 도구로 찍으면: 새로 찍히지 않고 그 노트가 지워진다 (몇 ms 차이 중복 방지)
+      P.mutate(() => { S.chart.notes.push({ id: P.Core.newId(), type: 'tap', time: 49493, lane: 1 }); });
+      const c0 = S.chart.notes.length;
+      P.setTool('tap'); click(P.laneCx(1), P.yOf(49500));
+      ok('몇 ms 옆에 탭 = 그 노트 지움 (중복 안 생김)', S.chart.notes.length === c0 - 1 && !S.chart.notes.some((n) => n.lane === 1 && Math.abs(n.time - 49500) < 20), S.chart.notes.length - c0);
+    } // undo 는 쓰지 않는다: 채보 객체가 통째로 바뀌어 아래 검사가 들고 있는 필드 참조가 끊긴다
+
     P.setTool('select');
     const h1 = P.hit(P.xAir(0.3), P.yOf(44000));
     ok('필드 키프레임 히트', h1 && h1.part === 'key' && h1.idx === 0, JSON.stringify(h1 && h1.part));

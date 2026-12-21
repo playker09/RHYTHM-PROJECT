@@ -21,6 +21,9 @@
     FLICK_MIN_GAP_MS: 260,
     FLICK_REVERSE_GAP_MS: 350,
     MAX_CURSOR_SPEED: 3.0,
+    // 같은 레인에서 이보다 가까운 노트는 같은 노트로 본다 (스냅 없이 찍은 노트를 복붙한 뒤 격자에 또 찍으면 몇 ms 차이로 겹친다).
+    // 게임은 한 번 누르면 한 노트만 판정하므로 이런 쌍은 쳐도 하나가 MISS. 20ms = 초당 50연타라 실제 패턴과 겹치지 않는다
+    SAME_NOTE_MS: 20,
   };
 
   /* 연출 효과(채보 JSON 최상위 `effects` 배열). 게임(ChartLoader)은 아직 이 키를 읽지 않는다 — 저장만 된다.
@@ -125,21 +128,28 @@
   const noteEnd = (n) =>
     n.type === 'hold' ? n.end : n.type === 'field' ? n.keys[n.keys.length - 1].time : n.time;
 
-  /** 같은 레인·같은 시각에 시작하는 tap/hold 중복을 지운다 (홀드 > 탭, 긴 홀드 우선으로 하나만 남김).
-   *  게임 판정은 한 번 누르면 한 노트만 처리하므로 겹친 나머지는 무조건 MISS 가 된다. 반환: 지운 개수 */
+  /** 같은 레인에서 시작 시각이 K.SAME_NOTE_MS 안쪽인 tap/hold 를 하나만 남기고 지운다
+   *  (홀드 > 탭, 긴 홀드 우선, 같으면 먼저 있던 노트). 게임 판정은 한 번 누르면 한 노트만 처리하므로
+   *  겹친 나머지는 무조건 MISS 가 된다. 반환: 지운 개수 */
   function dedupeLanes(chart) {
-    const key = (n) => n.lane + '|' + Math.round(n.time);
-    const lane = (n) => (n.type === 'tap' || n.type === 'hold') && isNum(n.time);
+    const isLane = (n) => (n.type === 'tap' || n.type === 'hold') && isNum(n.time) && isNum(n.lane);
     const rank = (n) => (n.type === 'hold' ? 1e9 + (n.end - n.time) : 0);
-    const keep = new Map();
-    for (const n of chart.notes) {
-      if (!lane(n)) continue;
-      const o = keep.get(key(n));
-      if (!o || rank(n) > rank(o)) keep.set(key(n), n);
+    const order = new Map(chart.notes.map((n, i) => [n, i]));
+    const list = chart.notes.filter(isLane)
+      .sort((a, b) => a.lane - b.lane || Math.round(a.time) - Math.round(b.time) || order.get(a) - order.get(b));
+    const drop = new Set();
+    for (let i = 0; i < list.length;) {
+      const head = list[i];
+      let best = head, j = i + 1;
+      while (j < list.length && list[j].lane === head.lane && Math.round(list[j].time) - Math.round(head.time) < K.SAME_NOTE_MS) {
+        const n = list[j++];
+        if (rank(n) > rank(best) || (rank(n) === rank(best) && order.get(n) < order.get(best))) best = n;
+      }
+      for (let k = i; k < j; k++) if (list[k] !== best) drop.add(list[k]);
+      i = j;
     }
-    const before = chart.notes.length;
-    chart.notes = chart.notes.filter((n) => !lane(n) || keep.get(key(n)) === n);
-    return before - chart.notes.length;
+    if (drop.size) chart.notes = chart.notes.filter((n) => !drop.has(n));
+    return drop.size;
   }
 
   /** 필드 보간 (field_interp 와 동일: 키프레임 사이 선형, 범위 밖은 양 끝값). */
@@ -286,8 +296,10 @@
       list.sort((a, b) => a.time - b.time);
       for (let i = 1; i < list.length; i++) {
         const prev = list[i - 1], cur = list[i];
-        if (R(cur.time) <= R(noteEnd(prev))) {
-          add('error', `레인 ${K.LANE_KEYS[lane]}: ${prev.type}(${fmt(prev.time)})와 ${cur.type}(${fmt(cur.time)})가 겹칩니다 — 게임에서 쳐도 MISS 가 뜹니다`, cur.time, [prev.id, cur.id]);
+        const gap = R(cur.time) - R(noteEnd(prev));
+        if (gap < K.SAME_NOTE_MS) {
+          const how = gap <= 0 ? '겹칩니다' : `${gap}ms 차이로 겹칩니다 (스냅 밖 노트?)`;
+          add('error', `레인 ${K.LANE_KEYS[lane]}: ${prev.type}(${fmt(prev.time)})와 ${cur.type}(${fmt(cur.time)})가 ${how} — 게임에서 쳐도 MISS 가 뜹니다`, cur.time, [prev.id, cur.id]);
         }
       }
     });
