@@ -260,12 +260,12 @@ func _on_judged(_note: NoteData, grade: int, delta_ms: float, is_tick: bool) -> 
 	_judge_box.modulate.a = 1.0
 
 # --- 결과 화면 ---
-func show_result(score_mgr: ScoreManager, new_record: bool = false, best: Dictionary = {}) -> void:
+func show_result(score_mgr: ScoreManager, new_record: bool, best: Dictionary, stage: Stage) -> void:
 	hide_result()
 	create_tween().tween_property(_root, "modulate:a", 0.0, 0.3)
 	_result = ResultScreen.new()
 	add_child(_result)
-	_result.build(score_mgr, _song, new_record, best)
+	_result.build(score_mgr, _song, new_record, best, stage)
 	_result.action.connect(func(id: String): result_action.emit(id))
 
 func hide_result() -> void:

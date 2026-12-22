@@ -169,7 +169,16 @@ func _process(_delta: float) -> void:
 			_leave()
 			return
 		var is_new: bool = App.submit_record(_chart_path, score.score, score.rank(), score.max_combo, score.accuracy(), score.is_full_combo())
-		hud.show_result(score, is_new, _best_before)
+		_open_result(is_new)
+
+## 결과 화면: 길이 물속으로 가라앉고 카메라가 일식으로 다가간다
+func _open_result(is_new: bool) -> void:
+	stage.set_view("result", ResultScreen.CAMERA_TIME)
+	stage.set_calm(0.6)
+	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw.tween_property(highway, "position:y", Stage.ABYSS_Y - 2.0, 0.9)
+	tw.tween_callback(highway.hide)
+	hud.show_result(score, is_new, _best_before, stage)
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:

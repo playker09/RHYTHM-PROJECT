@@ -150,8 +150,13 @@ func _apply_camera() -> void:
 	if sway > 0.0:
 		off = Vector3(sin(_time * 0.21) * sway, sin(_time * 0.33 + 1.0) * sway * 0.45, 0.0)
 	var pos: Vector3 = _view_pos + off
+	# 16:9 보다 좁은 창에서는 옆으로 비껴 보는 정도를 줄여 일식이 화면 밖으로 나가지 않게 한다 (정면을 보는 게임/타이틀 구도는 그대로)
+	var at: Vector3 = _view_at
+	if is_inside_tree():
+		var view: Vector2 = get_viewport().get_visible_rect().size
+		at.x = _view_pos.x + (at.x - _view_pos.x) * minf(view.x / maxf(view.y, 1.0) / (16.0 / 9.0), 1.0)
 	camera.fov = _view_fov
-	camera.transform = Transform3D(Basis.looking_at(_view_at - off * 0.4 - pos, Vector3.UP), pos)
+	camera.transform = Transform3D(Basis.looking_at(at - off * 0.4 - pos, Vector3.UP), pos)
 
 # --- 구성 ---
 func _build_environment() -> void:

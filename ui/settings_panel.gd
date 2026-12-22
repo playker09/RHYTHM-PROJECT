@@ -242,7 +242,8 @@ class _SpeedPreview extends Control:
 			_t = fposmod(_t + delta, BEAT * LANES.size() * 100.0)
 			queue_redraw()
 	func _at(x: float, z: float) -> Vector2:
-		var k: float = size.y * 0.9 * (CAM_Z + 1.4 - 2.0) / CAM_Y * 1.05
+		# 세로에 맞추되 좁은 창에서는 폭을 넘지 않게
+		var k: float = minf(size.y * 1.73, size.x * 0.5 * (CAM_Z - 0.6) / (GameConst.LANE_WIDTH * 2.0))
 		var d: float = CAM_Z - z
 		return Vector2(size.x * 0.5 + x * k / d, k * (CAM_Y / d - CAM_Y / (CAM_Z + GameConst.VIEW_DEPTH)))
 	func _quad(x0: float, x1: float, z0: float, z1: float, near: Color, far: Color) -> void:
