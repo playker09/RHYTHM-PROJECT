@@ -48,6 +48,7 @@ func _ready() -> void:
 
 	stage = Stage.new()
 	stage.set_calm(1.0)
+	stage.set_eclipse_lift(Stage.PLAY_LIFT)
 	add_child(stage)
 
 	highway = Highway.new()
@@ -128,7 +129,7 @@ func _process(_delta: float) -> void:
 		return
 	var cam: Camera3D = stage.camera
 	# 콤보 = 소실점(일식 원반) 가운데, 판정 글자 = 판정선 조금 안쪽 (화면 좌표로 투영)
-	hud.set_combo_anchor(cam.unproject_position(cam.global_position + Vector3(0.0, 0.0, -100.0)))
+	hud.set_combo_anchor(cam.unproject_position(cam.global_position + Vector3(0.0, Stage.PLAY_LIFT * 100.0, -100.0)))
 	hud.set_judge_anchor(cam.unproject_position(Vector3(0.0, 0.3, -JUDGE_TEXT_Z)))
 	highway.set_cursor(field.cursor_x, field.is_outside)
 	var now: float = conductor.get_song_time_ms()

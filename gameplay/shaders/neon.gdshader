@@ -3,7 +3,7 @@ render_mode unshaded, cull_disabled;
 // 빛나는 선/면 공통. energy > 1 이면 글로우가 번진다. 먼 쪽과 카메라 가까운 쪽은 흐려진다.
 #include "res://gameplay/shaders/atmosphere.gdshaderinc"
 uniform float depth = 34.0;
-uniform float rim_end = 0.0;      // 1 = 일식 테두리에서 끝난다 (메뉴)
+uniform float rim_end = 0.0;      // 1 = 일식 테두리에서 끝난다
 uniform vec3 color : source_color = vec3(1.0);
 uniform float energy = 1.0;
 uniform float alpha = 1.0;

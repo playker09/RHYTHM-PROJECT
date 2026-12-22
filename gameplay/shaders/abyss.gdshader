@@ -32,7 +32,7 @@ void fragment() {
 	// 수평선에서 하늘과 이어지게
 	c = mix(c, atmosphere(view_dir, pulse), smoothstep(90.0, 260.0, dist));
 	// 일식 둘레는 물결로 흔들지 않는다 (테두리가 깨져 보임)
-	float a = acos(clamp(-view_dir.z, -1.0, 1.0));
+	float a = eclipse_angle(view_dir);
 	c = mix(atmosphere(view_dir, pulse), c, smoothstep(ECLIPSE_R * 1.1, ECLIPSE_R * 1.9, a));
 	ALBEDO = c;
 }

@@ -411,7 +411,7 @@ func _build_center() -> void:
 ## 곡 시작 전 화면 가운데 위에 보이는 곡 카드
 func _build_intro() -> void:
 	_intro = Ui.vbox(0)
-	Ui.place(_intro, 0.0, 0.5, 1.0, 0.5, 0.0, -262.0, 0.0, -122.0)
+	Ui.place(_intro, 0.0, 0.5, 1.0, 0.5, 0.0, -275.0, 0.0, -135.0)
 	_root.add_child(_intro)
 
 func _fill_intro() -> void:

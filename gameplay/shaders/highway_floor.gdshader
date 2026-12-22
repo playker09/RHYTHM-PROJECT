@@ -3,7 +3,7 @@ render_mode unshaded, cull_disabled;
 // 하이웨이 바닥: 검은 유리 + 레인 선 + 실제 박자에 맞춰 흐르는 박자선/마디선 + 일식 반사 + 누른 레인 빛.
 #include "res://gameplay/shaders/atmosphere.gdshaderinc"
 uniform float depth = 34.0;
-uniform float rim_end = 0.0;       // 1 = 일식 테두리에서 길이 끝난다 (메뉴)
+uniform float rim_end = 0.0;       // 1 = 일식 테두리에서 길이 끝난다
 uniform float lane_w = 1.1;
 uniform float half_w = 2.2;
 uniform float next_beat = 0.0;     // 판정선에서 다음 박까지 거리 (m)

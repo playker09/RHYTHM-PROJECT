@@ -4,7 +4,7 @@ render_mode unshaded, cull_disabled;
 // 안쪽 모서리에서 빛이 번지는 유리판 + 세로 골(리브) + 판정선 쪽으로 흐르는 쐐기 무늬.
 #include "res://gameplay/shaders/atmosphere.gdshaderinc"
 uniform float depth = 34.0;
-uniform float rim_end = 0.0;      // 1 = 일식 테두리에서 끝난다 (메뉴)
+uniform float rim_end = 0.0;      // 1 = 일식 테두리에서 끝난다
 uniform vec3 rim : source_color = vec3(0.56, 0.48, 1.0);
 uniform float scroll = 0.0;       // 마디 기준 흐름 (m)
 uniform float spacing = 8.0;      // 쐐기 간격 (m)

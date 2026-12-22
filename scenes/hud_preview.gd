@@ -23,6 +23,7 @@ func _ready() -> void:
 	App.bgm_stop()
 	_stage = Stage.new()
 	_stage.set_calm(1.0)
+	_stage.set_eclipse_lift(Stage.PLAY_LIFT)
 	add_child(_stage)
 	_highway = Highway.new()
 	add_child(_highway)

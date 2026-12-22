@@ -21,6 +21,7 @@ const CROWN_Y := 19.5               # 아치 꼭대기
 const ABYSS_Y := -10.0
 
 ## 카메라 구도. 게임 구도는 판정 가독성 기준이라 바꾸지 않는다.
+const PLAY_LIFT := 0.015             # 플레이 화면에서 일식을 올리는 각도: 노트가 나타나는 길 끝이 테두리 바로 아래에 오게 한다
 const VIEWS := {
 	"game": {"pos": Vector3(0.0, 3.7, 7.4), "at": Vector3(0.0, 0.4, -6.0), "fov": 46.0},
 	"title": {"pos": Vector3(0.0, 1.6, 9.5), "at": Vector3(0.0, -2.05, -30.0), "fov": 44.0},
@@ -76,6 +77,11 @@ func set_view(view: String, duration: float = 0.0) -> void:
 ## 플레이 중에는 1: 회랑의 빛을 줄여 노트가 배경보다 먼저 보이게 한다. 메뉴는 0.
 func set_calm(v: float) -> void:
 	_stone_mat.set_shader_parameter("calm", v)
+
+## 일식을 소실점에서 이만큼 올린다 (라디안)
+func set_eclipse_lift(v: float) -> void:
+	for m: ShaderMaterial in [_sky_mat, _abyss_mat, _stone_mat, _shard_mat]:
+		m.set_shader_parameter("lift", v)
 
 ## 화면 마무리 값. dim = 어둡게(0~1), blur = 흐림(mip 단계).
 func set_post(dim: float, blur: float, duration: float = 0.0) -> void:

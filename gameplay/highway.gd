@@ -83,7 +83,7 @@ func _ready() -> void:
 	var w: float = GameConst.LANE_WIDTH
 	var count: int = GameConst.LANE_COUNT
 	var depth: float = IDLE_DEPTH if idle else GameConst.VIEW_DEPTH
-	var ends := {"depth": depth, "rim_end": 1.0 if idle else 0.0}      # 길 방향으로 뻗는 것들의 끝 처리
+	var ends := {"depth": depth, "rim_end": 1.0, "lift": 0.0 if idle else Stage.PLAY_LIFT}      # 길 방향으로 뻗는 것들은 일식 테두리를 덮지 않고 그 곡선에서 끝난다
 	var length: float = depth + 14.0      # 카메라 아래까지 덮는다
 	var center_z: float = 11.0 - length * 0.5
 	var half: float = count * w * 0.5

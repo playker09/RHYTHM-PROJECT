@@ -3,7 +3,6 @@ shader_type sky;
 #include "res://gameplay/shaders/atmosphere.gdshaderinc"
 uniform float pulse = 0.0;
 uniform float energy = 1.0;            // 전체 밝기 (메뉴에서 낮춘다)
-const vec3 eclipse_dir = vec3(0.0, 0.0, -1.0);
 
 float hash3(vec3 p) {
 	return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);
@@ -43,8 +42,7 @@ float stars(vec3 dir, float scale, float cut) {
 
 void sky() {
 	vec3 dir = normalize(EYEDIR);
-	vec3 fwd = normalize(eclipse_dir);
-	float a = acos(clamp(dot(dir, fwd), -1.0, 1.0));
+	float a = eclipse_angle(dir);
 	vec3 tone = atmo_tone(dir);
 
 	// 바탕 + 일식에서 번지는 빛 (구조물이 묻히는 색과 같은 함수)
