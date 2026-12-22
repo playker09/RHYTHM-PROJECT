@@ -1,12 +1,13 @@
 class_name Highway
 extends Node3D
-## 3D 하이웨이: 유리 바닥, 레일, 기운 옆 패널, 판정선, 키 패드/입력 빔, 공중 판정선/커서.
+## 3D 하이웨이: 유리 바닥, 검은 금속 레일과 기운 옆 판, 판정선, 키 패드/입력 빔, 공중 판정선/커서.
 ## 판정 로직과 무관한 순수 비주얼. 곡 시간은 sync() 로 받아 박자에 맞춰 움직인다.
 ## 주변 무대(하늘/기둥/아치)는 Stage 가 담당한다.
 
 const PAD_Z := 0.92
 const IDLE_DEPTH := 150.0               # 메뉴에서는 길이 일식까지 이어진다
-const SIDE_WIDTH := 2.1                 # 옆 패널 경사면 길이 (m)
+const SIDE_WIDTH := 2.1                 # 옆 판 경사면 길이 (m)
+const RAIL_WIDTH := 0.15                # 레일 폭 (m). 레인 바깥쪽에 놓인다
 const SIDE_TILT_DEG := 40.0             # 바닥 기준 기울기
 const LEFT_EDGE := Color(0.56, 0.48, 1.0)
 const RIGHT_EDGE := Color(1.0, 0.31, 0.62)
@@ -28,7 +29,7 @@ const ORDER_AIR := 3
 const ORDER_FX := 5
 
 const FLOOR_SHADER := preload("res://gameplay/shaders/highway_floor.gdshader")
-const SIDE_SHADER := preload("res://gameplay/shaders/side_panel.gdshader")
+const METAL_SHADER := preload("res://gameplay/shaders/metal.gdshader")
 const NEON_SHADER := preload("res://gameplay/shaders/neon.gdshader")
 const BEAM_SHADER := preload("res://gameplay/shaders/beam.gdshader")
 const RECEPTOR_SHADER := preload("res://gameplay/shaders/receptor.gdshader")
@@ -91,11 +92,8 @@ func _ready() -> void:
 	_floor_mat = fx_mat(FLOOR_SHADER, ORDER_FLOOR, {"lane_w": w, "half_w": half, "tone_left": LEFT_EDGE, "tone_right": RIGHT_EDGE}.merged(ends))
 	_add_plane(Vector2(w * count, length), Vector3(0.0, 0.0, center_z), _floor_mat)
 
-	# 양쪽 레일 (밝은 네온) + 바깥의 가는 보조선
+	# 양쪽 레일과 옆 판 (검은 금속)
 	for side: float in [-1.0, 1.0]:
-		var col: Color = LEFT_EDGE if side < 0.0 else RIGHT_EDGE
-		_add_plane(Vector2(0.075, length), Vector3(side * half, 0.012, center_z), fx_mat(NEON_SHADER, ORDER_DECOR, {"color": col, "energy": 1.5}.merged(ends)))
-		_add_plane(Vector2(0.02, length), Vector3(side * (half + 0.16), 0.012, center_z), fx_mat(NEON_SHADER, ORDER_DECOR, {"color": col, "energy": 0.8, "alpha": 0.4}.merged(ends)))
 		_add_side(side, half, length, center_z, ends)
 
 	# 판정선: 굵은 선 + 앞뒤 가는 선 + 레인 경계의 마름모
@@ -154,17 +152,50 @@ func _ready() -> void:
 
 	_build_air()
 
-## 옆 구조물: 레인 가장자리에서 바깥 위로 기운 유리판
+## 옆 구조물: 단면(레일 -> 기운 판 -> 바깥 테)을 길 방향으로 뽑은 금속
 func _add_side(side: float, half: float, length: float, center_z: float, ends: Dictionary) -> void:
 	var rim: Color = LEFT_EDGE if side < 0.0 else RIGHT_EDGE
-	var mat := fx_mat(SIDE_SHADER, ORDER_SIDE, {"rim": rim}.merged(ends))
+	var mat := fx_mat(METAL_SHADER, ORDER_SIDE, {"rim": rim}.merged(ends))
 	_side_mats.append(mat)
 	var tilt: float = deg_to_rad(SIDE_TILT_DEG)
-	var dir := Vector2(side * cos(tilt), sin(tilt))
-	var inner := Vector2(side * (half + 0.03), 0.0)
-	var c: Vector2 = inner + dir * SIDE_WIDTH * 0.5
-	var mi := _add_plane(Vector2(SIDE_WIDTH, length), Vector3(c.x, c.y, center_z), mat)
-	mi.rotation.z = tilt if side > 0.0 else PI - tilt
+	var along := Vector2(cos(tilt), sin(tilt))
+	var up := Vector2(-along.y, along.x)
+	var foot := Vector2(RAIL_WIDTH, 0.0)
+	var top: Vector2 = foot + along * SIDE_WIDTH
+	var fold: Vector2 = foot + along * SIDE_WIDTH * 0.6 - up * 0.16      # 가운데서 한 번 접힌다: 아래는 눕고 위는 선다
+	# [부위(셰이더 COLOR.r), 단면 꺾은선]. 먼저 넣은 것이 뒤에 그려진 것에 덮인다
+	var parts := [
+		[1.0, [top - along * 0.05 + up * 0.03, top + up * 0.045, top + along * 0.05 + up * 0.02]],
+		[0.5, [foot, fold, top]],
+		[0.0, [Vector2(0.0, 0.0), Vector2(0.04, 0.06), Vector2(RAIL_WIDTH - 0.03, 0.065), Vector2(RAIL_WIDTH, 0.0)]],
+	]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for part: Array in parts:
+		var pts: Array = part[1]
+		var total: float = 0.0
+		for i in pts.size() - 1:
+			total += (pts[i + 1] as Vector2).distance_to(pts[i])
+		var run: float = 0.0
+		for i in pts.size() - 1:
+			var a: Vector2 = pts[i]
+			var b: Vector2 = pts[i + 1]
+			var t: Vector2 = (b - a).normalized()
+			var n := Vector3(-t.y * side, t.x, 0.0)
+			var ua: float = run / total
+			run += a.distance_to(b)
+			var ub: float = run / total
+			for c: Vector3 in [Vector3(0, 0, 0), Vector3(1, 0, 0), Vector3(1, 1, 0), Vector3(0, 0, 0), Vector3(1, 1, 0), Vector3(0, 1, 0)]:
+				var p: Vector2 = b if c.x > 0.5 else a
+				st.set_color(Color(part[0], 0.0, 0.0))
+				st.set_normal(n)
+				st.set_uv(Vector2(ub if c.x > 0.5 else ua, c.y))
+				st.add_vertex(Vector3(side * (half + p.x), p.y, (c.y - 0.5) * length))
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	mi.position.z = center_z
+	add_child(mi)
 
 ## 공중 판정선과 커서
 func _build_air() -> void:

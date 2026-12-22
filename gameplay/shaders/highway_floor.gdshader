@@ -19,9 +19,9 @@ void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
-float line(float dist, float w) {
-	float f = fwidth(dist) * 1.3;
-	return 1.0 - smoothstep(w, w + f, dist);
+// 선 하나. px = 그 자리에서 화면 1픽셀의 길이 (m). 거리 자체의 미분은 선 한가운데서 0이 되어 선이 끊겨 보인다
+float line(float dist, float w, float px) {
+	return 1.0 - smoothstep(w, w + px * 1.3, dist);
 }
 
 void fragment() {
@@ -46,9 +46,10 @@ void fragment() {
 	float thin = 1.0 - smoothstep(0.12, 0.5, fwidth(wp.x / lane_w));
 	float lx = wp.x / lane_w;
 	float dl = abs(fract(lx + 0.5) - 0.5) * lane_w;
-	c += vec3(0.5, 0.52, 0.95) * line(dl, 0.008) * 0.14 * far_soft * thin;
+	float inside = step(abs(wp.x), half_w - lane_w * 0.5);      // 양 끝은 레일이 맡는다
+	c += vec3(0.5, 0.52, 0.95) * line(dl, 0.008, fwidth(wp.x)) * 0.14 * far_soft * thin * inside;
 	// 레인 선 옆 옅은 번짐
-	c += vec3(0.4, 0.4, 0.9) * exp(-dl * 26.0) * 0.012 * far_soft;
+	c += vec3(0.4, 0.4, 0.9) * exp(-dl * 26.0) * 0.012 * far_soft * inside;
 
 	// 박자선 / 마디선 (판정선 위쪽에만)
 	if (z < 0.0) {
@@ -57,8 +58,8 @@ void fragment() {
 		float qb = fract((d - next_bar) / (beat_len * 4.0));
 		float bar_d = min(qb, 1.0 - qb) * beat_len * 4.0;
 		float crowd = 1.0 - smoothstep(0.6, 1.8, fwidth(d));      // 아주 먼 곳의 가로선은 일식 밑에 걸린 막대처럼 보이므로 지운다
-		c += vec3(0.4, 0.42, 0.8) * line(beat_d, 0.008) * 0.05 * far_soft * crowd;
-		c += mix(tone, vec3(1.0), 0.55) * (line(bar_d, 0.014) * 0.2 + exp(-bar_d * 5.0) * 0.022) * far_soft * crowd;
+		c += vec3(0.4, 0.42, 0.8) * line(beat_d, 0.008, fwidth(d)) * 0.05 * far_soft * crowd;
+		c += mix(tone, vec3(1.0), 0.55) * (line(bar_d, 0.014, fwidth(d)) * 0.2 + exp(-bar_d * 5.0) * 0.022) * far_soft * crowd;
 	}
 
 	// 판정선 주변 빛
