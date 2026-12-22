@@ -216,10 +216,14 @@ func _pause() -> void:
 	conductor.pause()
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	pause_menu.open_pause("%s   %s / %s" % [_title, Ui.fmt_time(clampf(conductor.get_song_time_ms(), 0.0, _chart_end_ms)), Ui.fmt_time(_chart_end_ms)])
+	hud.visible = false      # 점수/판정 글자와 얼어붙은 타격 빛이 메뉴 뒤에 비치지 않게
+	hit_fx.visible = false
+	pause_menu.open_pause(_title, clampf(conductor.get_song_time_ms(), 0.0, _chart_end_ms), _chart_end_ms, stage.eclipse_rect())
 
 func _resume() -> void:
 	pause_menu.close()
+	hud.visible = true
+	hit_fx.visible = true
 	conductor.resume()
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN

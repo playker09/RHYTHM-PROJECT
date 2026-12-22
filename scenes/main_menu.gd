@@ -9,6 +9,7 @@ var _ask: ConfirmDialog
 var _disc: EclipseDisc
 var _info: VBoxContainer             # 원반 아래 설명
 var _info_shade: SoftShade
+var _foot: Control
 var _info_tween: Tween
 
 func _ready() -> void:
@@ -60,6 +61,12 @@ func _build_disc() -> void:
 	Ui.reveal(_info, 0.45, 0.5)
 
 func _process(_delta: float) -> void:
+	var asking: bool = _ask.is_open()
+	if asking == _list.visible:
+		# 질문이 떠 있는 동안: 메뉴 글자는 비우고 원반에 튜토리얼 그림만 남긴다
+		for c: CanvasItem in [_list, _info, _info_shade, _foot]:
+			c.visible = not asking
+		_show("tutorial" if asking else _list.current_id())
 	_disc.follow(_world.stage.eclipse_rect())
 	var top: float = _disc.center.y + _disc.radius + 22.0
 	_info.position = Vector2(_disc.center.x - 240.0, top)
@@ -135,6 +142,7 @@ func _build_footer() -> void:
 	var foot := Ui.hints([["↑↓", "선택"], ["Enter", "확인"], ["Esc", "타이틀"], ["F11", "전체 화면"]])
 	Ui.place(foot, 0.0, 1.0, 1.0, 1.0, 72.0, -62.0, -72.0, -30.0)
 	add_child(foot)
+	_foot = foot
 	Ui.reveal(foot, 0.4)
 
 func _input(event: InputEvent) -> void:

@@ -66,7 +66,7 @@ func _draw() -> void:
 		if z < end:
 			continue
 		var x: float = (int(LANES[posmod(i, LANES.size())]) - 2) * w
-		_note(x + w * 0.05, x + w * 0.95, z, smoothstep(0.08, 0.3, (z - end) / GameConst.VIEW_DEPTH))
+		_note(x + w * 0.05, x + w * 0.95, z, smoothstep(0.12, 0.38, (z - end) / GameConst.VIEW_DEPTH))
 
 func _note(x0: float, x1: float, z: float, a: float) -> void:
 	var ice: Color = NoteView.TAP_COLOR

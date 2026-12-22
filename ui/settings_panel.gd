@@ -1,6 +1,6 @@
 class_name SettingsPanel
 extends CanvasLayer
-## 설정 화면. 어느 화면에서나 그 위에 뜬다. 왼쪽 = 항목, 오른쪽 = 고른 항목의 값과 설명(배속은 움직이는 미리보기). 값은 즉시 저장된다.
+## 설정 화면. 어느 화면에서나 그 위에 뜬다. 왼쪽 = 항목, 오른쪽 = 고른 항목의 값과 설명, 일식 원반 안에 그 값이 하는 일을 보여 준다. 값은 즉시 저장된다.
 ## ↑↓ 항목, ←→ 값, Esc 닫기, 마우스 드래그 가능.
 
 signal changed
@@ -25,13 +25,24 @@ const ROWS := [
 		"help": "F11 또는 Alt+Enter 로도 전환할 수 있습니다."},
 ]
 
+const GLOW_SPAN := 1.75             # 빛이 그려지는 사각형 (원반 반지름의 배수)
+
+const GLYPHS := {
+	"offset": MenuGlyphs.Kind.OFFSET, "sens": MenuGlyphs.Kind.SENS, "controller": MenuGlyphs.Kind.PAD,
+	"volume": MenuGlyphs.Kind.LEVEL, "hit": MenuGlyphs.Kind.LEVEL, "fullscreen": MenuGlyphs.Kind.SCREEN}
+
 var _root: Control
 var _rows: Array[_Row] = []
 var _index: int = 0
 var _name: Label
 var _big: Label
 var _help: Label
-var _preview: LanePreview
+var _area: Control                  # 원반이 놓일 자리
+var _glow: ColorRect                 # 원반 둘레의 빛
+var _disc: EclipseDisc
+var _preview: LanePreview            # 원반 안: 배속
+var _glyph: MenuGlyphs               # 원반 안: 나머지 항목
+var _reach: float = 0.35             # 빛살 길이 (음량 항목에서는 값)
 var _preview_note: Label
 var _is_open: bool = false
 var _tween: Tween
@@ -44,7 +55,7 @@ func _ready() -> void:
 	_root = Control.new()
 	Ui.place(_root, 0.0, 0.0, 1.0, 1.0)
 	add_child(_root)
-	var bg := Ui.backdrop(3.5, Color(0.02, 0.016, 0.045, 0.88))
+	var bg := Ui.backdrop(5.0, Color(0.012, 0.01, 0.026, 0.965))
 	bg.mouse_filter = Control.MOUSE_FILTER_STOP
 	_root.add_child(bg)
 
@@ -58,7 +69,7 @@ func _ready() -> void:
 			v.add_child(Ui.gap(18.0))
 			var head := Ui.t(String(spec["name"]), 14, Ui.TEXT_2, 500)
 			v.add_child(head)
-			v.add_child(Ui.gap(4.0))
+			v.add_child(Ui.gap(8.0))
 			continue
 		var row := _Row.new()
 		row.setup(spec)
@@ -80,11 +91,17 @@ func _ready() -> void:
 	_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_help.custom_minimum_size = Vector2(0.0, 52.0)
 	right.add_child(_help)
-	right.add_child(Ui.gap(14.0))
-	_preview = LanePreview.new()
-	_preview.custom_minimum_size = Vector2(0.0, 270.0)
-	_preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right.add_child(_preview)
+	_area = Ui.expander()
+	right.add_child(_area)
+	_glow = ColorRect.new()
+	_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://ui/shaders/eclipse_2d.gdshader")
+	mat.set_shader_parameter("disc", 1.0 / GLOW_SPAN)
+	_glow.material = mat
+	_root.add_child(_glow)
+	_disc = EclipseDisc.new()
+	_root.add_child(_disc)
 	_preview_note = Ui.t("", 14, Ui.TEXT_2)
 	_preview_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	right.add_child(_preview_note)
@@ -159,7 +176,40 @@ func _input(event: InputEvent) -> void:
 				if not k.echo:
 					_rows[_index].nudge(1)
 
+func _process(delta: float) -> void:
+	if not visible:
+		return
+	var r: float = minf(_area.size.y * 0.5 - 22.0, _area.size.x * 0.3)
+	var c: Vector2 = _area.global_position + _area.size * 0.5
+	_disc.follow(Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0))
+	_glow.size = Vector2(r, r) * 2.0 * GLOW_SPAN
+	_glow.position = c - _glow.size * 0.5
+	var key: String = _rows[_index].key
+	var want: float = _read(key) if key in ["volume", "hit"] else 0.35
+	_reach = lerpf(_reach, want, 1.0 - exp(-delta * 9.0))
+	(_glow.material as ShaderMaterial).set_shader_parameter("reach", _reach)
+
+## 원반 안을 고른 항목의 그림으로 채운다
+func _fill_disc(key: String) -> void:
+	_preview = null
+	_glyph = null
+	if key == "speed":
+		_preview = LanePreview.new()
+		_preview.horizon = 0.12
+		_preview.fit = 1.5
+		_preview.weight = 2.0
+		_preview.near_z = 2.6
+		Ui.place(_preview, 0.0, 0.0, 1.0, 1.0)
+		_disc.content.add_child(_preview)
+	else:
+		_glyph = MenuGlyphs.new(GLYPHS[key])
+		Ui.place(_glyph, 0.0, 0.0, 1.0, 1.0)
+		_disc.content.add_child(_glyph)
+	_refresh_detail()
+
 func _select_row(i: int, with_sound: bool = false) -> void:
+	if i != _index or _disc.content.get_child_count() == 0:
+		_disc.swap(_fill_disc.bind(_rows[i].key), with_sound or i != _index)
 	_index = i
 	for k in _rows.size():
 		_rows[k].set_selected(k == i)
@@ -177,12 +227,12 @@ func _refresh_detail() -> void:
 	_name.text = r.label()
 	_big.text = r.value_text()
 	_help.text = r.help
-	var speed: bool = r.key == "speed"
-	_preview.visible = speed
-	_preview_note.visible = speed
-	if speed:
-		_preview.speed = GameConst.SCROLL_UNITS_PER_SEC * Settings.hispeed
-		_preview_note.text = "노트가 나타나서 판정선에 닿기까지 %.2f초" % (GameConst.VIEW_DEPTH / _preview.speed)
+	var speed: float = GameConst.SCROLL_UNITS_PER_SEC * Settings.hispeed
+	_preview_note.text = "노트가 나타나서 판정선에 닿기까지 %.2f초" % (GameConst.VIEW_DEPTH / speed) if r.key == "speed" else ""
+	if is_instance_valid(_preview):
+		_preview.speed = speed
+	if is_instance_valid(_glyph):
+		_glyph.value = _read(r.key)
 
 func _read(key: String) -> float:
 	match key:
@@ -269,18 +319,22 @@ class _Row extends Control:
 
 	func set_selected(on: bool) -> void:
 		_selected = on
-		Ui.set_color(_name, Ui.TEXT if on else Ui.TEXT_2)
-		queue_redraw()
+		Ui.set_color(_name, Ui.INK if on else Ui.TEXT_2)
+		_color_value()
 
 	func set_value(v: float) -> void:
 		_value = v
 		if is_toggle():
 			_val.text = "켬" if v > 0.5 else "끔"
-			Ui.set_color(_val, Ui.TEXT if v > 0.5 else Ui.TEXT_3)
 		elif String(_spec["fmt"]) == "pct":
 			_val.text = "%d%%" % roundi(v * 100.0)
 		else:
 			_val.text = String(_spec["fmt"]) % v
+		_color_value()
+
+	func _color_value() -> void:
+		var off: bool = is_toggle() and _value < 0.5
+		Ui.set_color(_val, Color(Ui.INK, 0.55 if off else 1.0) if _selected else (Ui.TEXT_3 if off else Ui.TEXT_2))
 		queue_redraw()
 
 	func nudge(dir: int) -> void:
@@ -321,25 +375,32 @@ class _Row extends Control:
 			queue_redraw()
 
 	func _draw() -> void:
+		var ink: Color = Ui.INK if _selected else Ui.TEXT
 		if _selected:
-			# 화면 왼쪽 끝에서 뻗는 옅은 슬랩 (메뉴의 선택 표시와 같은 모양)
-			Ui.draw_slab(self, -56.0, size.x - 14.0, 1.0, size.y - 1.0, Color(1, 1, 1, 0.1), false)
+			# 화면 왼쪽 끝에서 뻗는 흰 슬랩 (메뉴의 선택 표시와 같은 모양)
+			Ui.draw_slab(self, -56.0, size.x - 18.0, 1.0, size.y - 1.0, Ui.TEXT)
 		if is_toggle():
+			# 짧은 선 위의 마름모: 왼쪽 = 끔, 오른쪽 = 켬
+			var on: bool = _value > 0.5
+			var x1: float = size.x - 66.0
+			draw_line(Vector2(x1 - 34.0, 19.0), Vector2(x1, 19.0), Color(ink, 0.3), 2.0, true)
+			_diamond(Vector2(x1 if on else x1 - 34.0, 19.0), 6.0, Color(ink, 1.0 if on else 0.55))
 			return
-		var x0: float = 0.0
 		var w: float = size.x - 24.0
-		var y: float = size.y - 14.0
-		var u: float = inverse_lerp(float(_spec["lo"]), float(_spec["hi"]), _value)
-		draw_rect(Rect2(x0, y, w, 2.0), Color(1, 1, 1, 0.12))
-		if w * u > 0.5:
-			draw_polygon(PackedVector2Array([Vector2(x0, y), Vector2(x0 + w * u, y), Vector2(x0 + w * u, y + 2.0), Vector2(x0, y + 2.0)]),
-				PackedColorArray([Ui.VIOLET, Ui.MAGENTA, Ui.MAGENTA, Ui.VIOLET]))
-		# 손잡이 (마름모)
-		var c := Vector2(x0 + w * u, y + 1.0)
-		var r: float = 6.0 if _selected else 4.5
-		var col: Color = Ui.TEXT.lerp(Ui.CYAN, _glow)
+		var y: float = size.y - 13.0
+		var lo: float = float(_spec["lo"])
+		var hi: float = float(_spec["hi"])
+		var x: float = w * inverse_lerp(lo, hi, _value)
+		var zero: float = w * inverse_lerp(lo, hi, 0.0) if lo < 0.0 else 0.0      # 0 이 가운데인 항목(오프셋)은 가운데부터 채운다
+		draw_line(Vector2(0.0, y), Vector2(w, y), Color(ink, 0.16), 2.0)
+		if absf(x - zero) > 0.5:
+			if _selected:
+				draw_polyline_colors(PackedVector2Array([Vector2(zero, y), Vector2(x, y)]), PackedColorArray([Ui.VIOLET, Ui.MAGENTA]), 3.0)
+			else:
+				draw_line(Vector2(zero, y), Vector2(x, y), Color(ink, 0.5), 2.0)
+		if lo < 0.0:
+			draw_line(Vector2(zero, y - 5.0), Vector2(zero, y + 5.0), Color(ink, 0.45), 1.0)
+		_diamond(Vector2(x, y), 6.5 if _selected else 4.0, ink.lerp(Ui.MAGENTA, _glow) if _selected else Color(0.72, 0.72, 0.78))
+
+	func _diamond(c: Vector2, r: float, col: Color) -> void:
 		draw_colored_polygon(PackedVector2Array([c + Vector2(0.0, -r), c + Vector2(r, 0.0), c + Vector2(0.0, r), c + Vector2(-r, 0.0)]), col)
-		# 오프셋처럼 0 이 가운데인 항목은 0 위치 눈금
-		if float(_spec["lo"]) < 0.0:
-			var zx: float = x0 + w * inverse_lerp(float(_spec["lo"]), float(_spec["hi"]), 0.0)
-			draw_rect(Rect2(zx - 0.5, y - 4.0, 1.0, 10.0), Color(1, 1, 1, 0.3))

@@ -19,7 +19,8 @@ func _ready() -> void:
 	_root = Control.new()
 	Ui.place(_root, 0.0, 0.0, 1.0, 1.0)
 	add_child(_root)
-	var veil := Ui.backdrop(3.2, Color(0.02, 0.016, 0.045, 0.62))
+	# 뒤 화면은 어둡게만 한다. 겹치는 글자는 소유자가 숨긴다 (MainMenu._process)
+	var veil := Ui.backdrop(0.0, Color(0.012, 0.01, 0.026, 0.45))
 	veil.mouse_filter = Control.MOUSE_FILTER_STOP
 	_root.add_child(veil)
 	var side := SoftShade.new(0.9, true)

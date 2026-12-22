@@ -9,7 +9,8 @@ signal settings_changed
 
 var _root: Control
 var _list: MenuList
-var _where: Label                    # 멈춘 곡과 위치
+var _where: Label                    # 멈춘 곡
+var _dial: _Dial                     # 일식 원반: 멈춘 위치
 var _settings: SettingsPanel
 
 func _ready() -> void:
@@ -20,13 +21,16 @@ func _ready() -> void:
 	_root = Control.new()
 	Ui.place(_root, 0.0, 0.0, 1.0, 1.0)
 	add_child(_root)
-	# 멈춘 플레이 화면이 비쳐 보이게 가볍게 덮고, 글자가 있는 왼쪽만 짙게 한다
-	var veil := Ui.backdrop(1.6, Color(0.02, 0.016, 0.045, 0.5))
+	# 멈춘 노트의 자리가 그대로 보이게 어둡게만 덮고(HUD 글자는 Game 이 숨긴다), 글자가 있는 왼쪽만 짙게 한다
+	var veil := Ui.backdrop(0.0, Color(0.012, 0.01, 0.026, 0.52))
 	veil.mouse_filter = Control.MOUSE_FILTER_STOP
 	_root.add_child(veil)
 	var side := SoftShade.new(0.9, true)
 	Ui.place(side, 0.0, 0.0, 0.62, 1.0)
 	_root.add_child(side)
+
+	_dial = _Dial.new()
+	_root.add_child(_dial)
 
 	var head := Ui.vbox(0)
 	Ui.place(head, 0.0, 0.5, 1.0, 0.5, 72.0, -222.0, 0.0, -124.0)
@@ -70,9 +74,10 @@ func _input(event: InputEvent) -> void:
 			# "다시 시작"을 고르면 씬이 바로 다시 로드돼 이 노드가 트리에서 빠진다
 			get_viewport().set_input_as_handled()
 
-## where = 제목 아래에 보여 줄 곡과 위치 ("곡 이름   0:12 / 0:32")
-func open_pause(where: String = "") -> void:
-	_where.text = where
+## title = 멈춘 곡, now_ms / end_ms = 멈춘 위치와 곡 길이, disc = 일식 원반 자리(화면 px, Stage.eclipse_rect())
+func open_pause(title: String, now_ms: float, end_ms: float, disc: Rect2) -> void:
+	_where.text = title
+	_dial.setup(now_ms, end_ms, disc)
 	visible = true
 	_list.select(0, false)
 	_root.modulate.a = 0.0
@@ -94,3 +99,32 @@ func _on_activated(id: String) -> void:
 		"quit":
 			App.sfx("back")
 			quit_requested.emit()
+
+## 원반 안의 멈춘 시각 + 원반을 두르는 가는 호(곡의 어디쯤인지). 결과 화면의 정확도 호와 같은 선.
+class _Dial extends Control:
+	const RING := 1.14
+	var _now: float = 0.0
+	var _end: float = 1.0
+	var _rect := Rect2()
+
+	func setup(now_ms: float, end_ms: float, disc: Rect2) -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_now = now_ms
+		_end = maxf(end_ms, 1.0)
+		_rect = disc
+		queue_redraw()
+
+	func _draw() -> void:
+		var c: Vector2 = _rect.get_center()
+		var r: float = _rect.size.y * 0.5
+		draw_set_transform(c, 0.0, Vector2(_rect.size.x / maxf(_rect.size.y, 1.0), 1.0))
+		draw_circle(Vector2.ZERO, r * 0.985, Color(0.004, 0.003, 0.008), true, -1.0, true)
+		draw_arc(Vector2.ZERO, r * RING, 0.0, TAU, 128, Color(1, 1, 1, 0.16), 1.0, true)
+		var a: float = -PI * 0.5 + TAU * clampf(_now / _end, 0.0, 1.0)
+		if a > -PI * 0.5 + 0.01:
+			draw_arc(Vector2.ZERO, r * RING, -PI * 0.5, a, 128, Color(Ui.TEXT, 0.9), 1.6, true)
+		var p := Vector2.from_angle(a) * r * RING
+		draw_colored_polygon(PackedVector2Array([p + Vector2(0, -5), p + Vector2(5, 0), p + Vector2(0, 5), p + Vector2(-5, 0)]), Ui.TEXT)
+		var f: Font = Ui.font(true, 600)
+		draw_string(f, Vector2(-r, 10.0), Ui.fmt_time(_now), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 46, Ui.TEXT)
+		draw_string(f, Vector2(-r, 36.0), Ui.fmt_time(_end), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 16, Ui.TEXT_2)
