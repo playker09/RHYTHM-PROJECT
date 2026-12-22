@@ -1,10 +1,11 @@
 extends Control
-## 선곡 화면. 왼쪽 = 곡 휠, 오른쪽 = 고른 곡의 정보/난이도/그래프/기록. 뒤는 3D 무대.
+## 선곡 화면. 왼쪽 = 곡 휠, 가운데 = 일식 원반 안의 재킷, 그 오른쪽 = 곡 정보/난이도, 아래 = 그래프와 최고 기록.
 ## ↑↓ 곡, ←→ 난이도, 1/2 배속, Tab 설정, Enter 시작, Esc 뒤로.
 ## 화면에 보이는 숫자는 전부 채보/기록에서 계산한 값이다.
 
 const PREVIEW_DELAY := 0.35
-const GRAPH_CAPTION_W := 62.0
+const GRAPH_CAPTION_W := 52.0
+const MARGIN := 56.0
 const SPEED_STEP := 0.1
 
 var _songs: Array = []
@@ -15,8 +16,10 @@ var _preview_wait: float = -1.0
 
 var _world: MenuWorld
 var _wheel: _Wheel
-var _hero: Control
-var _jacket: Jacket
+var _disc: EclipseDisc
+var _info: VBoxContainer             # 원반 오른쪽: 제목, 아티스트, BPM/길이, 난이도
+var _detail_shade: SoftShade
+var _detail: VBoxContainer           # 원반 아래: 노트 수, 그래프, 최고 기록
 var _title: Label
 var _artist: Label
 var _bpm: Label
@@ -24,15 +27,12 @@ var _length: Label
 var _tiles: Array[_DiffTile] = []
 var _notes: Label
 var _combo: Label
-var _types: Label
+var _types: HBoxContainer
 var _wave: TimelineGraph
 var _wave_empty: Label
 var _density: TimelineGraph
-var _graph_end: Label
-var _record: GlassPanel
 var _record_box: HBoxContainer
 var _speed: Label
-var _counter: Label
 var _settings: SettingsPanel
 
 func _ready() -> void:
@@ -43,11 +43,16 @@ func _ready() -> void:
 		App.bgm_play("select")
 	else:
 		App.bgm_stop()
-	_world = MenuWorld.new("select", 0.42, 1.6)
+	_world = MenuWorld.new("select", 0.0, 0.0, false)
 	add_child(_world)
+	_world.stage.set_calm(0.8)
+	var side := SoftShade.new(0.85, true)
+	Ui.place(side, 0.0, 0.0, 0.5, 1.0)
+	add_child(side)
+	_build_disc()
 	_build_header()
 	_build_wheel()
-	_build_hero()
+	_layout()
 	_build_footer()
 	_settings = SettingsPanel.new()
 	add_child(_settings)
@@ -67,87 +72,51 @@ func _ready() -> void:
 
 # ---------------- 구성 ----------------
 func _build_header() -> void:
-	var head := Ui.vbox(-4)
-	Ui.place(head, 0.0, 0.0, 0.5, 0.0, 56.0, 26.0, 0.0, 96.0)
+	var head := Ui.t("곡 선택", 30, Ui.TEXT, 700)
+	Ui.place(head, 0.0, 0.0, 0.5, 0.0, MARGIN, 32.0, 0.0, 76.0)
 	add_child(head)
-	head.add_child(Ui.caption("SONG SELECT", Ui.VIOLET, 13))
-	head.add_child(Ui.t("곡 선택", 32, Ui.TEXT, 700))
 	Ui.reveal(head, 0.05)
 
-	var right := Ui.hbox(12)
+	var right := Ui.hbox(10)
 	right.alignment = BoxContainer.ALIGNMENT_END
-	Ui.place(right, 0.5, 0.0, 1.0, 0.0, 0.0, 36.0, -56.0, 80.0)
+	Ui.place(right, 0.5, 0.0, 1.0, 0.0, 0.0, 30.0, -MARGIN, 70.0)
 	add_child(right)
-	_counter = Ui.caption("", Ui.TEXT_3, 12)
-	_counter.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	right.add_child(_counter)
-	right.add_child(Ui.gap(18.0))
-	var cap := Ui.caption("SPEED", Ui.TEXT_3, 12)
-	cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	right.add_child(cap)
-	_speed = Ui.d("1.0", 28, Ui.CYAN, 600, 1)
+	right.add_child(Ui.t("배속", 15, Ui.TEXT_2))
+	_speed = Ui.d("1.0", 26, Ui.TEXT, 600)
 	right.add_child(_speed)
 	Ui.reveal(right, 0.05)
 
 func _build_wheel() -> void:
 	_wheel = _Wheel.new()
-	Ui.place(_wheel, 0.0, 0.0, 0.43, 1.0, 0.0, 108.0, 0.0, -84.0)
 	add_child(_wheel)
 	_wheel.picked.connect(func(i: int):
 		if i != _index:
 			_select(i))
 	_wheel.confirmed.connect(_start)
-	Ui.slide_in(_wheel, -60.0, 0.1)
+	Ui.reveal(_wheel, 0.1)
 
-func _build_hero() -> void:
-	var back := GlassPanel.new(0.0, Color(0.03, 0.026, 0.07, 0.42), 2.5)
-	Ui.place(back, 0.46, 0.0, 1.0, 1.0, -26.0, 84.0, -34.0, -74.0)
-	add_child(back)
-	Ui.slide_in(back, 60.0, 0.16)
-	_hero = Ui.vbox(0)
-	Ui.place(_hero, 0.46, 0.0, 1.0, 1.0, 0.0, 106.0, -60.0, -96.0)
-	add_child(_hero)
+func _build_disc() -> void:
+	_disc = EclipseDisc.new()
+	add_child(_disc)
 
-	# --- 재킷 + 곡 정보 + 난이도 ---
-	var top := Ui.hbox(26)
-	_hero.add_child(top)
-	var frame := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0, 0, 0, 0.3)
-	sb.border_color = Color(1, 1, 1, 0.3)
-	sb.set_border_width_all(1)
-	sb.set_content_margin_all(5.0)
-	frame.add_theme_stylebox_override("panel", sb)
-	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	top.add_child(frame)
-	_jacket = Jacket.new()
-	_jacket.custom_minimum_size = Vector2(196.0, 196.0)
-	frame.add_child(_jacket)
-
-	var info := Ui.vbox(0)
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(info)
-	_title = Ui.d("", 38, Ui.TEXT, 700)
-	_title.clip_text = true
-	info.add_child(_title)
-	_artist = Ui.t("", 15, Ui.TEXT_2)
-	_artist.clip_text = true
-	info.add_child(_artist)
-	info.add_child(Ui.gap(12.0))
-	var meta := Ui.hbox(36)
-	info.add_child(meta)
-	var bpm: Dictionary = Ui.stat("BPM", "-", 24)
-	_bpm = bpm["value"]
-	meta.add_child(bpm["root"])
-	var length: Dictionary = Ui.stat("LENGTH", "-", 24)
-	_length = length["value"]
-	meta.add_child(length["root"])
-	info.add_child(Ui.expander())
-	info.add_child(Ui.caption("DIFFICULTY", Ui.TEXT_3, 11))
-	info.add_child(Ui.gap(4.0))
-	var tiles := Ui.hbox(8)
-	info.add_child(tiles)
+	# --- 원반 오른쪽 ---
+	_info = Ui.vbox(0)
+	_info.alignment = BoxContainer.ALIGNMENT_CENTER
+	add_child(_info)
+	_title = Ui.song("", 34)
+	Ui.ellipsis(_title)
+	_info.add_child(_title)
+	_artist = Ui.t("", 16, Ui.TEXT_2)
+	Ui.ellipsis(_artist)
+	_info.add_child(_artist)
+	_info.add_child(Ui.gap(14.0))
+	var meta := Ui.hbox(28)
+	_info.add_child(meta)
+	_bpm = _pair(meta, "BPM", 22)
+	_length = _pair(meta, "길이", 22)
+	_info.add_child(Ui.gap(22.0))
+	var tiles := Ui.hbox(6)
+	_info.add_child(tiles)
 	for i in ChartLoader.DIFFS.size():
 		var tile := _DiffTile.new()
 		tile.setup(i)
@@ -155,53 +124,69 @@ func _build_hero() -> void:
 		tiles.add_child(tile)
 		_tiles.append(tile)
 
-	# --- 채보 수치 ---
-	_hero.add_child(Ui.gap(16.0))
-	var stats := Ui.hbox(36)
-	_hero.add_child(stats)
-	var notes: Dictionary = Ui.stat("NOTES", "-", 24)
-	_notes = notes["value"]
-	stats.add_child(notes["root"])
-	var combo: Dictionary = Ui.stat("MAX COMBO", "-", 24)
-	_combo = combo["value"]
-	stats.add_child(combo["root"])
+	# --- 원반 아래 ---
+	_detail_shade = SoftShade.new(0.8)
+	add_child(_detail_shade)
+	_detail = Ui.vbox(0)
+	add_child(_detail)
+	var stats := Ui.hbox(28)
+	_detail.add_child(stats)
+	_notes = _pair(stats, "노트", 22)
+	_combo = _pair(stats, "최대 콤보", 22)
 	stats.add_child(Ui.expander())
-	_types = Ui.d("", 13, Ui.TEXT_2, 500, 1)
-	_types.size_flags_vertical = Control.SIZE_SHRINK_END
+	_types = Ui.hbox(16)
 	stats.add_child(_types)
-
-	# --- 그래프: 위 = 소리 파형, 아래 = 노트 밀도 (시간축 동일) ---
-	_hero.add_child(Ui.gap(10.0))
+	_detail.add_child(Ui.gap(10.0))
+	# 그래프: 위 = 소리 파형, 아래 = 노트 밀도 (시간축 동일)
 	_wave = TimelineGraph.new()
 	_wave.silhouette = true
-	_hero.add_child(_graph_row("WAVE", _wave, 40.0))
+	_detail.add_child(_graph_row("소리", _wave, 40.0))
 	_wave_empty = Ui.t("파형 파일 없음", 12, Ui.TEXT_3)
 	_wave_empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	Ui.place(_wave_empty, 0.0, 0.0, 1.0, 1.0, 4.0, 0.0, 0.0, 0.0)
 	_wave.add_child(_wave_empty)
-	_hero.add_child(Ui.gap(5.0))
+	_detail.add_child(Ui.gap(4.0))
 	_density = TimelineGraph.new()
-	_hero.add_child(_graph_row("NOTES", _density, 40.0))
-	var axis := Ui.hbox(0)
-	_hero.add_child(axis)
-	axis.add_child(Ui.gap(GRAPH_CAPTION_W))
-	axis.add_child(Ui.d("0:00", 11, Ui.TEXT_3, 500))
-	axis.add_child(Ui.expander())
-	_graph_end = Ui.d("", 11, Ui.TEXT_3, 500)
-	axis.add_child(_graph_end)
-
-	# --- 최고 기록 ---
-	_hero.add_child(Ui.expander())
-	_record = GlassPanel.new(16.0, Color(0.0, 0.0, 0.0, 0.25), 2.5)
-	_record.custom_minimum_size = Vector2(0.0, 88.0)
-	_hero.add_child(_record)
+	_detail.add_child(_graph_row("노트", _density, 40.0))
+	_detail.add_child(Ui.gap(16.0))
 	_record_box = Ui.hbox(28)
-	_record.content.add_child(_record_box)
-	Ui.slide_in(_hero, 60.0, 0.16)
+	_record_box.custom_minimum_size = Vector2(0.0, 50.0)
+	_detail.add_child(_record_box)
+	Ui.reveal(_disc, 0.15, 0.5)
+	Ui.reveal(_info, 0.25, 0.5)
+	Ui.reveal(_detail, 0.35, 0.5)
+
+## 작은 설명 + 값을 한 줄로 붙인 묶음. 값 라벨을 돌려준다.
+func _pair(parent: Control, cap: String, value_size: int, value: String = "-", color: Color = Ui.TEXT) -> Label:
+	var h := Ui.hbox(8)
+	h.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	parent.add_child(h)
+	h.add_child(Ui.caption(cap, Ui.TEXT_2))
+	var v := Ui.d(value, value_size, color, 600)
+	h.add_child(v)
+	return v
+
+## 화면 비율이 달라도 글자가 일식을 따라가도록 원반 자리에서 배치를 계산한다
+func _layout() -> void:
+	_disc.follow(_world.stage.eclipse_on_screen())
+	var c: Vector2 = _disc.center
+	var r: float = _disc.radius
+	_wheel.position = Vector2(0.0, 92.0)
+	_wheel.size = Vector2(c.x - r - 34.0, size.y - 92.0 - 84.0)
+	var x: float = c.x + r + 40.0
+	_info.position = Vector2(x, c.y - r)
+	_info.size = Vector2(size.x - MARGIN - x, r * 2.0)
+	for t in _tiles:
+		t.custom_minimum_size.x = minf(112.0, (size.x - MARGIN - x - 12.0) / 3.0)
+	var left: float = c.x - r
+	_detail.size = Vector2(size.x - MARGIN - left, 0.0)
+	_detail.position = Vector2(left, size.y - 96.0 - _detail.size.y)
+	_detail_shade.position = _detail.position - Vector2(120.0, 60.0)
+	_detail_shade.size = _detail.size + Vector2(240.0, 120.0)
 
 func _graph_row(caption: String, graph: TimelineGraph, height: float) -> HBoxContainer:
 	var row := Ui.hbox(0)
-	var cap := Ui.caption(caption, Ui.TEXT_3, 11)
+	var cap := Ui.caption(caption, Ui.TEXT_2)
 	cap.custom_minimum_size = Vector2(GRAPH_CAPTION_W, 0.0)
 	cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(cap)
@@ -212,7 +197,7 @@ func _graph_row(caption: String, graph: TimelineGraph, height: float) -> HBoxCon
 
 func _build_footer() -> void:
 	var foot := Ui.hbox(0)
-	Ui.place(foot, 0.0, 1.0, 1.0, 1.0, 56.0, -68.0, -56.0, -22.0)
+	Ui.place(foot, 0.0, 1.0, 1.0, 1.0, MARGIN, -68.0, -MARGIN, -22.0)
 	add_child(foot)
 	var hints := Ui.hints([["↑↓", "곡"], ["←→", "난이도"], ["1 2", "배속"], ["Tab", "설정"], ["Esc", "뒤로"]])
 	hints.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -226,6 +211,7 @@ func _build_footer() -> void:
 
 # ---------------- 동작 ----------------
 func _process(delta: float) -> void:
+	_layout()
 	if _preview_wait >= 0.0:
 		_preview_wait -= delta
 		if _preview_wait < 0.0 and not _songs.is_empty() and not _busy:
@@ -294,22 +280,26 @@ func _select(i: int, with_sound: bool = true) -> void:
 	_wheel.select(i)
 	_title.text = String(s["title"])
 	_artist.text = String(s["artist"])
-	_jacket.set_song(String(s["title"]), String(s["jacket"]))
+	_disc.swap(_fill_disc.bind(s), with_sound)
 	var lo: float = float(s["bpm"])
 	var hi: float = float(s["bpm_hi"])
 	_bpm.text = "%d" % roundi(lo) if is_equal_approx(lo, hi) else "%d-%d" % [roundi(lo), roundi(hi)]
 	_length.text = Ui.fmt_time(float(s["duration_ms"]))
-	_graph_end.text = Ui.fmt_time(float(s["duration_ms"]))
 	var wave: PackedFloat32Array = s["waveform"]
 	_wave.set_data(wave)
 	_wave_empty.visible = wave.is_empty()
-	_counter.text = "%d / %d" % [i + 1, _songs.size()]
 	for t in _tiles.size():
 		var d: Dictionary = s["diffs"][t]
 		_tiles[t].set_level(-1 if d.is_empty() else int(d["level"]))
 	_refresh_diff()
 	App.preview_stop()
 	_preview_wait = PREVIEW_DELAY
+
+func _fill_disc(s: Dictionary) -> void:
+	var jacket := Jacket.new()
+	jacket.set_song(String(s["title"]), String(s["jacket"]))
+	Ui.place(jacket, 0.0, 0.0, 1.0, 1.0)
+	_disc.content.add_child(jacket)
 
 func _move_slot(step: int) -> void:
 	if _songs.is_empty():
@@ -342,34 +332,35 @@ func _refresh_diff() -> void:
 	_notes.text = Ui.fmt_int(int(d["notes"]))
 	_combo.text = Ui.fmt_int(int(d["total"]))
 	var c: Dictionary = d["types"]
-	_types.text = "TAP %d   ·   HOLD %d   ·   FIELD %d   ·   FLICK %d" % [c["tap"], c["hold"], c["field"], c["flick"]]
+	for old in _types.get_children():
+		_types.remove_child(old)
+		old.queue_free()
+	for t: Array in [["탭", "tap", NoteView.TAP_COLOR], ["홀드", "hold", NoteView.HOLD_COLOR], ["필드", "field", FieldView.COLOR_NORMAL.lightened(0.2)], ["플릭", "flick", NoteView.FLICK_RIGHT_COLOR]]:
+		_pair(_types, String(t[0]), 15, str(int(c[t[1]])), t[2])
 	_density.color_a = col.lerp(Ui.VIOLET, 0.4)
 	_density.color_b = col
 	_density.set_data(d["density"])
-	_record.accent = col
 	_fill_record(App.get_record(String(d["path"])))
 
 func _fill_record(rec: Dictionary) -> void:
 	for c in _record_box.get_children():
+		_record_box.remove_child(c)
 		c.queue_free()
 	if rec.is_empty():
-		var v := Ui.vbox(-2)
-		v.alignment = BoxContainer.ALIGNMENT_CENTER
-		v.add_child(Ui.caption("BEST", Ui.TEXT_3, 11))
-		v.add_child(Ui.t("아직 플레이 기록이 없습니다", 15, Ui.TEXT_2))
-		_record_box.add_child(v)
+		var none := Ui.t("이 난이도는 아직 기록이 없습니다", 15, Ui.TEXT_2)
+		none.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_record_box.add_child(none)
 		return
 	var rank: String = String(rec["rank"])
-	var rank_l := Ui.d(rank, 58, Ui.TEXT, 700, 0)
-	Ui.gradient(rank_l, Ui.TEXT, Ui.RANK_COLORS.get(rank, Ui.TEXT), 70.0)
-	rank_l.custom_minimum_size = Vector2(64.0, 0.0)
-	rank_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var rank_l := Ui.d(rank, 46, Ui.RANK_COLORS.get(rank, Ui.TEXT), 700)
 	rank_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_record_box.add_child(rank_l)
-	_record_box.add_child(Ui.stat("BEST SCORE", Ui.fmt_int(int(rec["score"])), 28)["root"])
-	_record_box.add_child(Ui.stat("ACCURACY", "%.2f%%" % float(rec["rate"]), 22, Ui.CYAN)["root"])
-	_record_box.add_child(Ui.stat("MAX COMBO", Ui.fmt_int(int(rec["max_combo"])), 22)["root"])
-	_record_box.add_child(Ui.stat("PLAYS", str(int(rec["plays"])), 22)["root"])
+	var best := Ui.d(Ui.fmt_int(int(rec["score"])), 32, Ui.TEXT, 600)
+	best.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_record_box.add_child(best)
+	_pair(_record_box, "정확도", 19, "%.2f%%" % float(rec["rate"]))
+	_pair(_record_box, "콤보", 19, Ui.fmt_int(int(rec["max_combo"])))
+	_pair(_record_box, "플레이", 19, "%d" % int(rec["plays"]))
 	_record_box.add_child(Ui.expander())
 	if rank == "AP":
 		_record_box.add_child(Ui.chip("ALL PERFECT", Ui.GOLD, true, 12))
@@ -406,7 +397,7 @@ class _DiffTile extends Control:
 
 	func setup(slot: int) -> void:
 		_slot = slot
-		custom_minimum_size = Vector2(118.0, 58.0)
+		custom_minimum_size = Vector2(112.0, 56.0)
 		_name = Ui.d(Ui.DIFF_LONG[slot], 11, Ui.TEXT_2, 600, 3)
 		Ui.place(_name, 0.0, 0.0, 1.0, 0.0, 20.0, 7.0, 0.0, 24.0)
 		add_child(_name)
@@ -466,7 +457,8 @@ class _Wheel extends Control:
 	signal confirmed
 
 	const ROW_H := 78.0
-	const LEFT := 56.0
+	const LEFT := 44.0
+	const TAIL := 46.0                 # 슬랩 오른쪽 사선 꼬리 자리
 
 	var pulse: float = 0.0
 	var _songs: Array = []
@@ -485,29 +477,23 @@ class _Wheel extends Control:
 			row.size = Vector2(520.0, ROW_H)
 			add_child(row)
 			var jacket := Jacket.new()
-			jacket.position = Vector2(0.0, 12.0)
-			jacket.size = Vector2(54.0, 54.0)
+			jacket.position = Vector2(0.0, 14.0)
+			jacket.size = Vector2(50.0, 50.0)
 			jacket.set_song(String(s["title"]), String(s["jacket"]))
 			row.add_child(jacket)
-			var title := Ui.d(String(s["title"]), 24, Ui.TEXT, 600)
-			title.position = Vector2(72.0, 11.0)
-			title.size = Vector2(236.0, 32.0)
-			title.clip_text = true
+			var title := Ui.song(String(s["title"]), 21)
+			title.position = Vector2(66.0, 12.0)
+			Ui.ellipsis(title)
 			row.add_child(title)
 			var artist := Ui.t(String(s["artist"]), 13, Ui.TEXT_2)
-			artist.position = Vector2(72.0, 43.0)
-			artist.size = Vector2(236.0, 22.0)
-			artist.clip_text = true
+			artist.position = Vector2(66.0, 42.0)
+			Ui.ellipsis(artist)
 			row.add_child(artist)
-			var rank := Ui.d("", 22, Ui.TEXT, 700, 0)
-			rank.position = Vector2(306.0, 0.0)
-			rank.size = Vector2(44.0, ROW_H)
+			var rank := Ui.d("", 20, Ui.TEXT, 700)
 			rank.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			rank.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			row.add_child(rank)
-			var level := Ui.d("", 30, Ui.TEXT, 600, 0)
-			level.position = Vector2(352.0, 0.0)
-			level.size = Vector2(48.0, ROW_H)
+			var level := Ui.d("", 26, Ui.TEXT, 600)
 			level.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			level.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			row.add_child(level)
@@ -552,26 +538,27 @@ class _Wheel extends Control:
 
 	func _layout() -> void:
 		var cy: float = size.y * 0.5
+		var w: float = size.x - TAIL - LEFT - 40.0        # 줄 안에서 쓸 수 있는 폭 (슬랩 안쪽)
 		for i in _rows.size():
+			var r: Dictionary = _rows[i]
+			(r["level"] as Label).position = Vector2(w - 44.0, 0.0)
+			(r["level"] as Label).size = Vector2(44.0, ROW_H)
+			(r["rank"] as Label).position = Vector2(w - 92.0, 0.0)
+			(r["rank"] as Label).size = Vector2(42.0, ROW_H)
+			(r["title"] as Label).size = Vector2(w - 66.0 - 98.0, 30.0)
+			(r["artist"] as Label).size = Vector2(w - 66.0 - 98.0, 22.0)
 			var d: float = float(i) - _scroll
 			var root: Control = _rows[i]["root"]
 			var near: float = clampf(1.0 - absf(d), 0.0, 1.0)
-			root.position = Vector2(LEFT + near * 22.0, cy + d * ROW_H - ROW_H * 0.5)
+			root.position = Vector2(LEFT + near * 12.0, cy + d * ROW_H - ROW_H * 0.5)
 			root.modulate.a = clampf(1.0 - absf(d) * 0.24, 0.0, 1.0)
 
 	func _draw() -> void:
 		var cy: float = size.y * 0.5
-		# 줄 자리 안내선
-		var n: int = ceili(size.y / ROW_H / 2.0)
-		for k in range(-n, n + 1):
-			if k == 0 or k == 1:
-				continue
-			var y: float = cy + (k - 0.5) * ROW_H
-			draw_line(Vector2(LEFT, y), Vector2(size.x - 84.0, y), Color(1, 1, 1, 0.05), 1.0)
 		if _rows.is_empty():
 			return
 		var grow: float = pulse * 3.0
-		Ui.draw_slab(self, 0.0, size.x - 84.0 + grow, cy - ROW_H * 0.5 + 4.0, cy + ROW_H * 0.5 - 4.0, Ui.TEXT)
+		Ui.draw_slab(self, 0.0, size.x - TAIL + grow - 16.0, cy - ROW_H * 0.5 + 4.0, cy + ROW_H * 0.5 - 4.0, Ui.TEXT)
 
 	func _gui_input(event: InputEvent) -> void:
 		if not event is InputEventMouseButton or not event.pressed or _rows.is_empty():
