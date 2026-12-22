@@ -1,45 +1,70 @@
 class_name AirAlert
 extends RefCounted
-## 스카이 알림: Flick 이 나오기 직전에 튕길 방향의 화면 옆 패널(왼쪽 = LEFT, 오른쪽 = RIGHT)과 공중 판정선을 밝히는 값을 만든다.
-## Field 는 알리지 않는다(방향이 없어서 LEFT/RIGHT 가 뜨면 헷갈린다).
-## 상태 없이 곡 시간에서 바로 계산한다(판정과 무관, 오토로드 참조 없음).
+## 스카이 알림: Flick 이 나오기 직전에, 손을 다음에 어느 쪽으로 움직여야 하는지 화면 옆 패널(왼쪽 = LEFT, 오른쪽 = RIGHT)로 알린다.
+## Field 는 알리지 않는다. 판정과 무관하고 오토로드를 참조하지 않는다.
+##
+## 쪽 정하기:
+## - 커서가 노트 폭 밖이면 노트가 있는 쪽(거기까지 가야 한다), 폭 안이면 튕길 방향(그 자리에서 튕기면 된다).
+## - 한 번 폭 안에 들어오면 튕길 방향으로 고정한다. 튕긴 뒤 커서가 노트를 지나쳐도 반대쪽으로 뒤집히지 않는다.
+## - 앞에 다른 Flick 이 남아 있으면 지금 커서 대신 그 노트 자리에서 본다(그때 커서가 있을 곳).
+## - 판정이 끝난 노트는 바로 내린다.
 
-## 모든 Flick 을 알린다(빈도 제한 없음). 알림이 일찍 뜨면 뒤 노트의 알림이 앞 노트보다 먼저 보여 헷갈리므로 짧게 잡는다.
 const LEAD_MS := 1000.0       # 노트 시각보다 이만큼 먼저 알리기 시작
-const SIDE_LEFT := -1.0
-const SIDE_RIGHT := 1.0
 
-var _entries: Array[Vector2] = []    # (알릴 노트의 시각 ms, 쪽 SIDE_*), 시각 오름차순
+class _Entry:
+	var time: float
+	var x: float
+	var half: float           # 노트 폭의 절반
+	var dir: float            # 튕길 방향 -1 / 1
+	var side: float = 0.0     # 알리는 쪽 -1 / 1. 0 = 아직 안 정함
+	var arrived: bool = false # 커서가 노트 폭 안에 들어왔다 -> side = dir 로 고정
+	var note: NoteData
+
+var _entries: Array[_Entry] = []    # 시각 오름차순
 
 ## notes = ChartData.notes (time 오름차순)
 func setup(notes: Array) -> void:
 	_entries.clear()
 	for n: NoteData in notes:
 		if n.type == NoteData.Type.FLICK:
-			_entries.append(Vector2(n.time, SIDE_LEFT if n.dir == "left" else SIDE_RIGHT))
+			var e := _Entry.new()
+			e.note = n
+			e.time = n.time
+			e.x = n.x
+			e.half = n.width * 0.5
+			e.dir = -1.0 if n.dir == "left" else 1.0
+			_entries.append(e)
 
 func entry_times() -> Array[float]:
 	var out: Array[float] = []
 	for e in _entries:
-		out.append(e.x)
+		out.append(e.time)
 	return out
 
+## cursor_x = 지금 커서 위치 0~1. 매 프레임 호출.
 ## (왼쪽 번쩍임, 왼쪽 떠 있는 정도, 오른쪽 번쩍임, 오른쪽 떠 있는 정도) 전부 0~1. 알릴 것이 없으면 0.
 ## 한 번만 뜬다: 떠 있는 정도 = 빠르게 나타나 노트 시각에 사라지는 값, 번쩍임 = 나타나는 순간 1 에서 0 으로 가라앉는 값.
-func sample(now_ms: float) -> Vector4:
+func sample(now_ms: float, cursor_x: float) -> Vector4:
 	var out := Vector4.ZERO
+	var from: float = cursor_x
+	var first: bool = true
 	for e in _entries:
-		if now_ms < e.x - LEAD_MS:
+		if now_ms < e.time - LEAD_MS:
 			break
-		if now_ms >= e.x:
+		if now_ms >= e.time or e.note.judged:
 			continue
-		var u: float = (now_ms - (e.x - LEAD_MS)) / LEAD_MS
+		if not e.arrived and (first or e.side == 0.0):
+			e.arrived = absf(e.x - from) <= e.half
+			e.side = e.dir if e.arrived else signf(e.x - from)
+		first = false
+		from = e.x
+		var u: float = (now_ms - (e.time - LEAD_MS)) / LEAD_MS
 		var blink: float = pow(1.0 - u, 2.0)
 		var level: float = smoothstep(0.0, 0.12, u) * (1.0 - smoothstep(0.85, 1.0, u))
-		if e.y < 0.0 and level >= out.y:
+		if e.side < 0.0 and level >= out.y:
 			out.x = blink
 			out.y = level
-		if e.y > 0.0 and level >= out.w:
+		if e.side > 0.0 and level >= out.w:
 			out.z = blink
 			out.w = level
 	return out

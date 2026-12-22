@@ -3,7 +3,7 @@ extends Control
 
 var _world: MenuWorld
 var _logo: Control
-var _big: Label
+var _mark: Wordmark
 var _press: Control
 var _leaving: bool = false
 var _t: float = 0.0
@@ -29,22 +29,28 @@ func _build_logo() -> void:
 	var shade := SoftShade.new(0.85)
 	Ui.place(shade, 0.5, 0.0, 0.5, 0.0, -560.0, -50.0, 560.0, 210.0)
 	_logo.add_child(shade)
-	var big := Ui.d(main_word, 104, Ui.TEXT, 700, 30)
-	big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	# 자간이 마지막 글자 뒤에도 붙으므로 반만큼 오른쪽으로 민다
-	Ui.place(big, 0.0, 0.0, 1.0, 0.0, 15.0, 0.0, 15.0, 124.0)
-	_logo.add_child(big)
-	var small := Ui.d(rest, 21, Ui.TEXT_2, 500, 14)
+	if Wordmark.can_draw(main_word):
+		_mark = Wordmark.new()
+		_mark.text = main_word
+		_mark.cap_height = 104.0
+		Ui.place(_mark, 0.0, 0.0, 1.0, 0.0, 0.0, 8.0, 0.0, 112.0)
+		_logo.add_child(_mark)
+	else:
+		var big := Ui.d(main_word, 104, Ui.TEXT, 700, 20)
+		big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		Ui.place(big, 0.0, 0.0, 1.0, 0.0, 10.0, 0.0, 10.0, 124.0)       # 자간이 마지막 글자 뒤에도 붙으므로 반만큼 민다
+		_logo.add_child(big)
+	var small := Ui.f(rest, 19, Ui.TEXT_2, "exo", 500, 18)
 	small.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	Ui.place(small, 0.0, 0.0, 1.0, 0.0, 7.0, 122.0, 7.0, 152.0)
+	Ui.place(small, 0.0, 0.0, 1.0, 0.0, 9.0, 132.0, 9.0, 160.0)
 	_logo.add_child(small)
 
-	# 글자가 일식 쪽에서 좁게 모여 있다가 벌어진다
-	_big = big
+	# 글자가 좁게 모여 있다가 벌어진다
 	_logo.modulate.a = 0.0
 	var tw := create_tween().set_parallel().set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_logo, "modulate:a", 1.0, 0.9).set_delay(0.2)
-	tw.tween_method(func(v: float): _big.add_theme_font_override("font", Ui.font(true, 700, roundi(v))), 2.0, 30.0, 1.5).set_delay(0.2)
+	if _mark != null:
+		tw.tween_property(_mark, "tracking", 0.3, 1.5).from(0.08).set_delay(0.2)
 
 func _build_press() -> void:
 	_press = Ui.t("아무 키나 누르세요", 18, Ui.TEXT, 500)
@@ -65,10 +71,11 @@ func _build_footer() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
-	var e: Vector3 = _world.stage.eclipse_on_screen()
-	_logo.position = Vector2(e.x - size.x * 0.5, e.y + e.z + 26.0)
+	var e: Rect2 = _world.stage.eclipse_rect()
+	var x: float = e.get_center().x
+	_logo.position = Vector2(x - size.x * 0.5, e.end.y + 26.0)
 	_logo.size = Vector2(size.x, 160.0)
-	_press.position.x = e.x - size.x * 0.5
+	_press.position.x = x - size.x * 0.5
 	if _t > 2.1 and not _leaving:
 		_press.modulate.a = 0.7 + 0.3 * sin(_t * 2.4)
 

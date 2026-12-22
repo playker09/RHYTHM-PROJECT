@@ -33,9 +33,9 @@ const VIEWS := {
 }
 
 var camera: Camera3D
-var sway: float = 0.0               # 메뉴에서 카메라가 천천히 흔들리는 정도 (m)
 
 var _lift: float = 0.0
+var _drift: float = 0.0             # 흐른 시간 (초)
 var _env: Environment
 var _sky_mat: ShaderMaterial
 var _abyss_mat: ShaderMaterial
@@ -49,7 +49,6 @@ var _view_at := Vector3(0.0, 0.4, -6.0)
 var _view_fov: float = 46.0
 var _view_tween: Tween
 var _post_tween: Tween
-var _time: float = 0.0
 
 func _init() -> void:
 	_build_environment()
@@ -78,13 +77,23 @@ func set_view(view: String, duration: float = 0.0) -> void:
 	_view_tween.tween_property(self, "_view_at", v["at"], duration)
 	_view_tween.tween_property(self, "_view_fov", v["fov"], duration)
 
-## 일식 원반이 화면에서 차지하는 자리: Vector3(중심 x, 중심 y, 반지름) px
-func eclipse_on_screen() -> Vector3:
+## 일식 원반이 화면에서 차지하는 자리 (px). 비스듬히 보는 구도에서는 원근 때문에 조금 납작한 타원이라 사각형으로 준다.
+func eclipse_rect() -> Rect2:
 	var dir := Vector3(0.0, _lift, -1.0).normalized()
 	var from: Vector3 = camera.global_position
-	var c: Vector2 = camera.unproject_position(from + dir * 100.0)
-	var edge: Vector2 = camera.unproject_position(from + dir.rotated(Vector3.RIGHT, ECLIPSE_R) * 100.0)
-	return Vector3(c.x, c.y, c.distance_to(edge))
+	var edge := func(axis: Vector3, angle: float) -> Vector2:
+		return camera.unproject_position(from + dir.rotated(axis, angle) * 100.0)
+	var left: float = edge.call(Vector3.UP, ECLIPSE_R).x
+	var right: float = edge.call(Vector3.UP, -ECLIPSE_R).x
+	var top: float = edge.call(Vector3.RIGHT, ECLIPSE_R).y
+	var bottom: float = edge.call(Vector3.RIGHT, -ECLIPSE_R).y
+	return Rect2(left, top, right - left, bottom - top)
+
+## 일식의 빛살 길이를 바꾸는 소리. levels = SongSpectrum.levels (낮은 소리 -> 높은 소리, 0~1), amount = 전체 세기 (0 = 끔)
+func set_spectrum(levels: PackedFloat32Array, amount: float) -> void:
+	for m: ShaderMaterial in [_sky_mat, _stone_mat]:
+		m.set_shader_parameter("spectrum", levels)
+		m.set_shader_parameter("spectrum_amount", amount)
 
 ## 플레이 중에는 1: 회랑의 빛을 줄여 노트가 배경보다 먼저 보이게 한다. 메뉴는 0.
 func set_calm(v: float) -> void:
@@ -142,21 +151,25 @@ func sync(beats: float, beat_len: float, pulse: float) -> void:
 		_towers[i].position.z = z0 - (float(i) + 0.5) * spacing
 
 func _process(delta: float) -> void:
-	_time += delta
+	_drift += delta
+	# 새어 나오는 햇빛: 오른쪽 위를 중심으로 테두리를 따라 느리게 오가고 숨 쉬듯 밝아진다 (주기가 다른 파동을 겹쳐 되풀이로 보이지 않게)
+	var a: float = 0.62 + 0.42 * sin(_drift * 0.13) + 0.16 * sin(_drift * 0.31 + 1.3)      # 꼭대기에서 시계 방향으로 잰 각
+	var power: float = 1.0 + 0.16 * sin(_drift * 0.71) + 0.09 * sin(_drift * 1.63 + 0.7)
+	for m: ShaderMaterial in [_sky_mat, _stone_mat, _abyss_mat, _shard_mat]:
+		m.set_shader_parameter("bead", Vector2(sin(a), cos(a)))
+		m.set_shader_parameter("bead_power", power)
+		m.set_shader_parameter("drift", _drift)
 	_apply_camera()
 
 func _apply_camera() -> void:
-	var off := Vector3.ZERO
-	if sway > 0.0:
-		off = Vector3(sin(_time * 0.21) * sway, sin(_time * 0.33 + 1.0) * sway * 0.45, 0.0)
-	var pos: Vector3 = _view_pos + off
+	var pos: Vector3 = _view_pos
 	# 16:9 보다 좁은 창에서는 옆으로 비껴 보는 정도를 줄여 일식이 화면 밖으로 나가지 않게 한다 (정면을 보는 게임/타이틀 구도는 그대로)
 	var at: Vector3 = _view_at
 	if is_inside_tree():
 		var view: Vector2 = get_viewport().get_visible_rect().size
 		at.x = _view_pos.x + (at.x - _view_pos.x) * minf(view.x / maxf(view.y, 1.0) / (16.0 / 9.0), 1.0)
 	camera.fov = _view_fov
-	camera.transform = Transform3D(Basis.looking_at(at - off * 0.4 - pos, Vector3.UP), pos)
+	camera.transform = Transform3D(Basis.looking_at(at - pos, Vector3.UP), pos)
 
 # --- 구성 ---
 func _build_environment() -> void:

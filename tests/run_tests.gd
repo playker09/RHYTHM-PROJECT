@@ -380,13 +380,15 @@ func test_flick_width_and_air_alert() -> void:
 	_check(is_equal_approx(n.width, 0.3), "flick width is read")
 	n = ChartLoader._parse_note({"type": "flick", "time": 0, "x": 0.5, "dir": "left", "width": 0.0})
 	_check(is_equal_approx(n.width, GameConst.FLICK_MIN_WIDTH), "flick width is clamped")
-	# 스카이 알림: 모든 Flick 을 방향(LEFT/RIGHT)으로 알린다. Field 는 알리지 않는다
-	var mk_flick := func(time: float, dir: String) -> NoteData:
+	# 스카이 알림: 모든 Flick 을 커서에서 본 쪽(LEFT/RIGHT)으로 알린다. Field 는 알리지 않는다
+	var mk_flick := func(time: float, dir: String, x: float = 0.5, width: float = 0.2) -> NoteData:
 		var an := NoteData.new()
 		an.type = NoteData.Type.FLICK
 		an.time = time
 		an.end_time = time
 		an.dir = dir
+		an.x = x
+		an.width = width
 		return an
 	var mk_field := func(t0: float, t1: float, center: float) -> NoteData:
 		var an := NoteData.new()
@@ -395,29 +397,35 @@ func test_flick_width_and_air_alert() -> void:
 		an.time = t0
 		an.end_time = t1
 		return an
+	var half: float = AirAlert.LEAD_MS * 0.5
+	var notes: Array = [NoteData.make_tap(1000.0, 0), mk_flick.call(5000.0, "right", 0.2), mk_flick.call(8000.0, "left", 0.8),
+		mk_field.call(10000.0, 12000.0, 0.7), mk_flick.call(14500.0, "right", 0.5)]
 	var alert := AirAlert.new()
-	alert.setup([NoteData.make_tap(1000.0, 0), mk_flick.call(5000.0, "left"), mk_flick.call(6000.0, "right"),
-		mk_field.call(10000.0, 12000.0, 0.7), mk_field.call(12300.0, 13000.0, 0.5), mk_field.call(14000.0, 15000.0, 0.5),
-		mk_flick.call(14500.0, "right")])
-	_check(alert.entry_times() == [5000.0, 6000.0, 14500.0], "air alert: every flick, no fields")
-	_check(alert.sample(3000.0) == Vector4.ZERO and alert.sample(6001.0) == Vector4.ZERO, "air alert is off outside the lead-in")
-	var mid: Vector4 = alert.sample(5000.0 - AirAlert.LEAD_MS * 0.5)
-	_check(mid.y == 1.0 and mid.w == 0.0, "left flick -> LEFT panel only")
-	_check(alert.sample(5000.0 - AirAlert.LEAD_MS * 0.9).x > mid.x and mid.x > alert.sample(5000.0 - AirAlert.LEAD_MS * 0.1).x, "air alert flashes once, then settles")
-	mid = alert.sample(6000.0 - AirAlert.LEAD_MS * 0.5)
-	_check(mid.y == 0.0 and mid.w == 1.0, "right flick -> RIGHT panel only")
-	_check(alert.sample(10000.0 - AirAlert.LEAD_MS * 0.5) == Vector4.ZERO and alert.sample(12300.0 - AirAlert.LEAD_MS * 0.5) == Vector4.ZERO, "fields do not raise the alert")
-	# 스카이 도착 지점 마커: Flick = 노트 x, Field = 첫 키프레임 center. 노트 시각 전 LEAD_MS 동안만
-	var fl: NoteData = mk_flick.call(5000.0, "left")
-	fl.x = 0.2
+	alert.setup(notes)
+	_check(alert.entry_times() == [5000.0, 8000.0, 14500.0], "air alert: every flick, no fields")
+	_check(alert.sample(3000.0, 0.5) == Vector4.ZERO and alert.sample(8001.0, 0.5) == Vector4.ZERO, "air alert is off outside the lead-in")
+	_check(alert.sample(10000.0 - half, 0.5) == Vector4.ZERO, "fields do not raise the alert")
+	var mid: Vector4 = alert.sample(5000.0 - half, 0.5)
+	_check(mid.y == 1.0 and mid.w == 0.0, "flick left of the cursor -> LEFT, whatever its direction")
+	_check(alert.sample(5000.0 - half * 1.8, 0.5).x > mid.x and mid.x > alert.sample(5000.0 - half * 0.2, 0.5).x, "air alert flashes once, then settles")
+	mid = alert.sample(5000.0 - half, 0.18)
+	_check(mid.y == 0.0 and mid.w == 1.0, "cursor on the note -> the direction to flick")
+	mid = alert.sample(5000.0 - half * 0.4, 0.6)
+	_check(mid.y == 0.0 and mid.w > 0.0, "flicking past the note does not turn the alert around")
+	mid = alert.sample(8000.0 - half, 0.5)
+	_check(mid.y == 0.0 and mid.w == 1.0, "flick right of the cursor -> RIGHT, whatever its direction")
+	(notes[2] as NoteData).judged = true
+	_check(alert.sample(8000.0 - half, 0.5) == Vector4.ZERO, "a judged flick is not announced any more")
+	# 앞 Flick 이 남아 있으면 그 자리에서 본 쪽: 커서 0.9, 노트 0.2 -> 0.6 이면 두 번째는 RIGHT
+	alert.setup([mk_flick.call(5000.0, "left", 0.2), mk_flick.call(5400.0, "left", 0.6)])
+	mid = alert.sample(4900.0, 0.9)
+	_check(mid.y > 0.0 and mid.w > 0.0, "the next flick is seen from the one before it")
+	# 스카이 도착 지점 마커: Field 의 첫 키프레임 center 에만, 노트 시각 전 LEAD_MS 동안만
 	var marker := AirMarker.new()
-	marker.setup([NoteData.make_tap(1000.0, 0), fl, mk_field.call(5300.0, 6000.0, 0.7)])
+	marker.setup([NoteData.make_tap(1000.0, 0), mk_flick.call(5000.0, "left", 0.2), mk_field.call(5300.0, 6000.0, 0.7)])
 	_check(marker.sample(3000.0).is_empty() and marker.sample(5301.0).is_empty(), "air marker is off outside the lead-in")
-	var ms: Array[Vector4] = marker.sample(4800.0)
-	_check(ms.size() == 2, "air marker: flick and field both shown, got %d" % ms.size())
-	_check(ms.size() == 2 and is_equal_approx(ms[0].x, 0.2) and int(ms[0].y) == AirMarker.KIND_FLICK_LEFT, "flick marker at its x")
-	_check(ms.size() == 2 and is_equal_approx(ms[1].x, 0.7) and int(ms[1].y) == AirMarker.KIND_FIELD, "field marker at its first center")
-	_check(marker.sample(5100.0).size() == 1, "flick marker gone after the note time")
+	var ms: Array[Vector3] = marker.sample(4800.0)
+	_check(ms.size() == 1 and is_equal_approx(ms[0].x, 0.7), "air marker: only the field, at its first center")
 
 func test_chart_summary() -> void:
 	var tm := TimingMap.new([{"time": 0, "bpm": 120}, {"time": 1000, "bpm": 60}])

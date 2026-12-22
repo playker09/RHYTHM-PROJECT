@@ -34,10 +34,9 @@ const BEAM_SHADER := preload("res://gameplay/shaders/beam.gdshader")
 const RECEPTOR_SHADER := preload("res://gameplay/shaders/receptor.gdshader")
 const CURSOR_SHADER := preload("res://gameplay/shaders/air_cursor.gdshader")
 const MARKER_SHADER := preload("res://gameplay/shaders/air_marker.gdshader")
-const MARKER_COUNT := 6                          # 동시에 띄울 수 있는 도착 지점 마커 수
+const MARKER_COUNT := 3                          # 동시에 띄울 수 있는 도착 지점 마커 수
 const MARKER_SIZE := 0.62                        # 마커 한 변 (m)
-# 마커 색 = 노트 색 (Flick 왼쪽 노랑 / 오른쪽 초록, Field 파랑). AirMarker.KIND_* 순서
-const MARKER_COLORS: Array[Color] = [Color(1.0, 0.86, 0.2), Color(0.3, 1.0, 0.5), Color(0.28, 0.66, 1.0)]
+const MARKER_COLOR := Color(0.28, 0.66, 1.0)     # Field 색
 
 ## true 면 메뉴 배경용: 키 패드/공중 판정선/커서를 만들지 않는다. add_child 전에 정한다.
 var idle: bool = false
@@ -262,20 +261,20 @@ func _process(delta: float) -> void:
 func set_air_alert(strength: float) -> void:
 	_alert = strength
 
-## 스카이 도착 지점 마커: AirMarker.sample() 결과(Vector4(x 0~1, 종류, 떠 있는 정도, 다가온 정도))를 그대로 넘긴다. 매 프레임 호출.
-func set_air_markers(list: Array[Vector4]) -> void:
+## 스카이 도착 지점 마커: AirMarker.sample() 결과(Vector3(x 0~1, 떠 있는 정도, 다가온 정도))를 그대로 넘긴다. 매 프레임 호출.
+func set_air_markers(list: Array[Vector3]) -> void:
 	for i in _markers.size():
 		var mk: MeshInstance3D = _markers[i]
 		if i >= list.size():
 			mk.visible = false
 			continue
-		var m: Vector4 = list[i]
-		mk.visible = m.z > 0.001
+		var m: Vector3 = list[i]
+		mk.visible = m.y > 0.001
 		mk.position.x = (m.x - 0.5) * GameConst.FIELD_WIDTH
 		var mat := mk.material_override as ShaderMaterial
-		mat.set_shader_parameter("color", MARKER_COLORS[clampi(int(m.y), 0, MARKER_COLORS.size() - 1)])
-		mat.set_shader_parameter("level", m.z)
-		mat.set_shader_parameter("approach", m.w)
+		mat.set_shader_parameter("color", MARKER_COLOR)
+		mat.set_shader_parameter("level", m.y)
+		mat.set_shader_parameter("approach", m.z)
 
 ## 튜토리얼 강조: "keys" = 키 패드(A S D F), "air" = 공중 판정선과 커서, "" = 없음. 매 프레임 넘겨도 된다.
 func set_focus(kind: String) -> void:

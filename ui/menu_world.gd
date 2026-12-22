@@ -14,7 +14,6 @@ var _beats: float = 0.0
 
 func _init(view: String = "menu", dim: float = 0.0, blur: float = 0.0, road: bool = true) -> void:
 	stage = Stage.new()
-	stage.sway = 0.35
 	stage.set_view(view)
 	stage.set_post(dim, blur)
 	add_child(stage)

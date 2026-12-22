@@ -1,0 +1,62 @@
+class_name LanePreview
+extends Control
+## 작은 4레인: 실제 게임과 같은 카메라 비율, 같은 속도로 노트가 내려온다 (120 BPM 기준 한 박에 하나).
+## 설정 화면의 배속 미리보기와 메인 메뉴 PLAY 의 일식 원반이 쓴다.
+
+const CAM_Y := 3.7
+const CAM_Z := 7.4
+const BEAT := 0.5
+const LANES := [0, 2, 1, 3, 1, 0, 3, 2]
+var speed: float = 20.0          # m/s
+var horizon: float = 0.0          # 길이 시작되는 높이 (0 = 맨 위, 높이의 비율)
+var fit: float = 1.73             # 길의 크기 (높이의 배수)
+var weight: float = 1.0           # 노트의 두께 배수 (작게 그릴 때 키운다)
+var near_z: float = 0.6           # 길이 판정선을 지나 앞쪽으로 이어지는 거리 (m)
+var _t: float = 0.0
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+func _process(delta: float) -> void:
+	if is_visible_in_tree():
+		_t = fposmod(_t + delta, BEAT * LANES.size() * 100.0)
+		queue_redraw()
+
+func _at(x: float, z: float) -> Vector2:
+	# 세로에 맞추되 좁은 창에서는 폭을 넘지 않게
+	var k: float = minf(size.y * fit, size.x * 0.5 * (CAM_Z - 0.6) / (GameConst.LANE_WIDTH * 2.0))
+	var d: float = CAM_Z - z
+	return Vector2(size.x * 0.5 + x * k / d, size.y * horizon + k * (CAM_Y / d - CAM_Y / (CAM_Z + GameConst.VIEW_DEPTH)))
+
+func _quad(x0: float, x1: float, z0: float, z1: float, near: Color, far: Color) -> void:
+	draw_polygon(PackedVector2Array([_at(x0, z0), _at(x1, z0), _at(x1, z1), _at(x0, z1)]), PackedColorArray([near, near, far, far]))
+
+func _draw() -> void:
+	var w: float = GameConst.LANE_WIDTH
+	var half: float = w * 2.0
+	var end: float = -GameConst.VIEW_DEPTH
+	_quad(-half, half, near_z, end, Color(0.0, 0.0, 0.0, 0.5), Color(0.0, 0.0, 0.0, 0.1))
+	for i in 5:
+		var edge: bool = i == 0 or i == 4
+		var col: Color = (Ui.VIOLET if i == 0 else Ui.MAGENTA) if edge else Color(1, 1, 1, 0.2)
+		var x: float = (i - 2) * w
+		draw_polyline_colors(PackedVector2Array([_at(x, near_z), _at(x, end * 0.45), _at(x, end)]),
+			PackedColorArray([col, Color(col, col.a * 0.55), Color(col, 0.0)]), 2.5 if edge else 1.2, true)
+	# 노트
+	var beat: float = _t / BEAT
+	var first: int = ceili(beat)
+	var n: int = floori(GameConst.VIEW_DEPTH / (speed * BEAT)) + 1
+	for i in range(first + n, first - 1, -1):
+		var z: float = -(i - beat) * BEAT * speed
+		if z < end:
+			continue
+		var x: float = (int(LANES[posmod(i, LANES.size())]) - 2) * w
+		var a: float = clampf((z - end) / (GameConst.VIEW_DEPTH * 0.1), 0.0, 1.0)
+		var c := Color(NoteView.TAP_COLOR.lightened(0.25), a)
+		_quad(x + w * 0.05, x + w * 0.95, z + 0.22 * weight, z - 0.22 * weight, c, Color(NoteView.TAP_COLOR, a))
+	draw_line(_at(-half, 0.0), _at(half, 0.0), Ui.TEXT, 3.0, true)
+	# 방금 닿은 노트 자리의 빛
+	var since: float = beat - floorf(beat)
+	var hx: float = (int(LANES[posmod(floori(beat), LANES.size())]) - 2) * w
+	var glow: float = pow(1.0 - since, 3.0) * 0.8
+	_quad(hx, hx + w, 0.0, -2.2, Color(Ui.GOLD, glow), Color(Ui.GOLD, 0.0))

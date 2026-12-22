@@ -128,15 +128,16 @@ func build(score: ScoreManager, song: Dictionary, new_record: bool, best: Dictio
 func _process(_delta: float) -> void:
 	if _stage == null:
 		return
-	var e: Vector3 = _stage.eclipse_on_screen()
-	_disc.follow(e)
-	_ring.center = Vector2(e.x, e.y)
-	_ring.radius = e.z * 1.13
+	_disc.follow(_stage.eclipse_rect())
+	var c: Vector2 = _disc.center
+	_ring.center = c
+	_ring.radius = _disc.radius * 1.13
+	_ring.stretch = _disc.size.x / maxf(_disc.size.y, 1.0)
 	_ring.queue_redraw()
-	var top: float = e.y + e.z * 1.13 + 18.0
-	_score_box.position = Vector2(e.x - 260.0, top)
+	var top: float = c.y + _disc.radius * 1.13 + 18.0
+	_score_box.position = Vector2(c.x - 260.0, top)
 	_score_box.size = Vector2(520.0, 0.0)
-	_score_shade.position = Vector2(e.x - 340.0, top - 40.0)
+	_score_shade.position = Vector2(c.x - 340.0, top - 40.0)
 	_score_shade.size = Vector2(680.0, _score_box.size.y + 80.0)
 
 func _center_row(parent: Control, sep: int) -> HBoxContainer:
@@ -233,13 +234,15 @@ class _Ring extends Control:
 	var color: Color = Color.WHITE
 	var center: Vector2 = Vector2.ZERO
 	var radius: float = 0.0
+	var stretch: float = 1.0         # 일식이 옆으로 늘어난 비율
 	var shown: float = 0.0
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 	func _draw() -> void:
-		draw_arc(center, radius, 0.0, TAU, 128, Color(1, 1, 1, 0.16), 2.0, true)
+		draw_set_transform(center, 0.0, Vector2(stretch, 1.0))
+		draw_arc(Vector2.ZERO, radius, 0.0, TAU, 128, Color(1, 1, 1, 0.16), 2.0, true)
 		if shown > 0.001:
-			draw_arc(center, radius, -PI * 0.5, -PI * 0.5 + TAU * shown, 128, color, 5.0, true)
+			draw_arc(Vector2.ZERO, radius, -PI * 0.5, -PI * 0.5 + TAU * shown, 128, color, 5.0, true)
 
 ## 타이밍 오차 분포 (빠름 <- 0 -> 느림). 타격(머리/플릭)의 실제 오차를 10ms 칸으로 센다.
 class _Histogram extends Control:

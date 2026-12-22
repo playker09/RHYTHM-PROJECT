@@ -1,6 +1,6 @@
 extends Control
-## 메인 메뉴. 왼쪽 = 메뉴(사선 슬랩), 오른쪽 = 일식 원반. 고른 항목의 내용(최근 곡, 지금 설정 값 등)이 원반 안과 아래에 뜬다.
-## 화면의 숫자는 채보/기록/설정에서 읽은 실제 값이다.
+## 메인 메뉴. 왼쪽 = 메뉴(사선 슬랩), 오른쪽 = 일식 원반. 고른 항목의 내용(노트가 내려오는 길, 지금 설정 값 등)이 원반 안과 아래에 뜬다.
+## 화면의 숫자는 설정에서 읽은 실제 값이다.
 
 var _world: MenuWorld
 var _list: MenuList
@@ -10,7 +10,6 @@ var _disc: EclipseDisc
 var _info: VBoxContainer             # 원반 아래 설명
 var _info_shade: SoftShade
 var _info_tween: Tween
-var _song: Dictionary = {}           # 최근 고른 곡 (없으면 첫 곡)
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -20,7 +19,6 @@ func _ready() -> void:
 	var shade := SoftShade.new(0.8, true)
 	Ui.place(shade, 0.0, 0.0, 0.55, 1.0)
 	add_child(shade)
-	_song = _last_song()
 	_build_disc()
 	_build_menu()
 	_build_footer()
@@ -50,14 +48,6 @@ func _build_menu() -> void:
 	_list.highlighted.connect(_show)
 	Ui.slide_in(_list, -80.0, 0.12)
 
-## 최근 고른 곡, 없으면 첫 곡
-func _last_song() -> Dictionary:
-	var songs: Array = ChartLoader.list_songs()
-	for s: Dictionary in songs:
-		if App.selected_chart.begins_with(String(s["dir"]) + "/"):
-			return s
-	return songs[0] if not songs.is_empty() else {}
-
 func _build_disc() -> void:
 	_disc = EclipseDisc.new()
 	add_child(_disc)
@@ -70,7 +60,7 @@ func _build_disc() -> void:
 	Ui.reveal(_info, 0.45, 0.5)
 
 func _process(_delta: float) -> void:
-	_disc.follow(_world.stage.eclipse_on_screen())
+	_disc.follow(_world.stage.eclipse_rect())
 	var top: float = _disc.center.y + _disc.radius + 22.0
 	_info.position = Vector2(_disc.center.x - 240.0, top)
 	_info.size = Vector2(480.0, 0.0)
@@ -93,11 +83,15 @@ func _show(id: String, animated: bool = true) -> void:
 func _fill_disc(id: String) -> void:
 	match id:
 		"play":
-			if not _song.is_empty():
-				var jacket := Jacket.new()
-				jacket.set_song(String(_song["title"]), String(_song["jacket"]))
-				Ui.place(jacket, 0.0, 0.0, 1.0, 1.0)
-				_disc.content.add_child(jacket)
+			# 일식 안에서 노트가 내려온다. 속도는 지금 설정한 배속 그대로
+			var road := LanePreview.new()
+			road.horizon = 0.12
+			road.fit = 1.5
+			road.weight = 2.2
+			road.near_z = 2.6
+			road.speed = GameConst.SCROLL_UNITS_PER_SEC * Settings.hispeed
+			Ui.place(road, 0.0, 0.0, 1.0, 1.0)
+			_disc.content.add_child(road)
 		"tutorial":
 			_disc_text(Ui.d("A S D F", 38, Ui.TEXT, 600), "")
 		"settings":
@@ -121,7 +115,7 @@ func _fill_info(id: String) -> void:
 		c.queue_free()
 	match id:
 		"play":
-			_fill_song_info()
+			_line(Ui.t("곡과 난이도를 골라 플레이합니다", 17, Ui.TEXT, 500))
 		"tutorial":
 			_line(Ui.t("기본 조작을 약 40초 동안 연습합니다", 17, Ui.TEXT, 500))
 		"settings":
@@ -133,28 +127,6 @@ func _fill_info(id: String) -> void:
 func _line(l: Label) -> void:
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_info.add_child(l)
-
-func _fill_song_info() -> void:
-	if _song.is_empty():
-		_line(Ui.t("곡이 없습니다. charts 폴더에 곡을 넣어 주세요", 17, Ui.TEXT, 500))
-		return
-	var slot: int = ChartLoader.nearest_diff(_song["diffs"], App.selected_diff)
-	var diff: Dictionary = _song["diffs"][slot]
-	var rec: Dictionary = App.get_record(String(diff["path"]))
-	var title := Ui.song(String(_song["title"]), 28)
-	Ui.ellipsis(title)
-	_line(title)
-	_line(Ui.t(String(_song["artist"]), 14, Ui.TEXT_2))
-	_info.add_child(Ui.gap(6.0))
-	var row := Ui.hbox(14)
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_info.add_child(row)
-	row.add_child(Ui.diff_chip(slot, int(diff["level"]), true, 13))
-	if rec.is_empty():
-		row.add_child(Ui.t("아직 기록이 없습니다", 14, Ui.TEXT_2))
-	else:
-		row.add_child(Ui.d(String(rec["rank"]), 20, Ui.RANK_COLORS.get(String(rec["rank"]), Ui.TEXT), 700))
-		row.add_child(Ui.d(Ui.fmt_int(int(rec["score"])), 20, Ui.TEXT, 600))
 
 func _build_footer() -> void:
 	var foot := Ui.hints([["↑↓", "선택"], ["Enter", "확인"], ["Esc", "타이틀"], ["F11", "전체 화면"]])

@@ -168,7 +168,7 @@ func _pair(parent: Control, cap: String, value_size: int, value: String = "-", c
 
 ## 화면 비율이 달라도 글자가 일식을 따라가도록 원반 자리에서 배치를 계산한다
 func _layout() -> void:
-	_disc.follow(_world.stage.eclipse_on_screen())
+	_disc.follow(_world.stage.eclipse_rect())
 	var c: Vector2 = _disc.center
 	var r: float = _disc.radius
 	_wheel.position = Vector2(0.0, 92.0)

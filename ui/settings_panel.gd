@@ -31,7 +31,7 @@ var _index: int = 0
 var _name: Label
 var _big: Label
 var _help: Label
-var _preview: _SpeedPreview
+var _preview: LanePreview
 var _preview_note: Label
 var _is_open: bool = false
 var _tween: Tween
@@ -81,7 +81,7 @@ func _ready() -> void:
 	_help.custom_minimum_size = Vector2(0.0, 52.0)
 	right.add_child(_help)
 	right.add_child(Ui.gap(14.0))
-	_preview = _SpeedPreview.new()
+	_preview = LanePreview.new()
 	_preview.custom_minimum_size = Vector2(0.0, 270.0)
 	_preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.add_child(_preview)
@@ -226,57 +226,6 @@ func _on_row_value(v: float, key: String) -> void:
 		App.sfx("tab", 0.3)
 	_refresh_detail()
 	changed.emit()
-
-## 배속 미리보기: 실제 게임과 같은 카메라 비율, 같은 속도로 노트가 내려온다 (120 BPM 기준 한 박에 하나)
-class _SpeedPreview extends Control:
-	const CAM_Y := 3.7
-	const CAM_Z := 7.4
-	const BEAT := 0.5
-	const LANES := [0, 2, 1, 3, 1, 0, 3, 2]
-	var speed: float = 20.0          # m/s
-	var _t: float = 0.0
-	func _ready() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-	func _process(delta: float) -> void:
-		if is_visible_in_tree():
-			_t = fposmod(_t + delta, BEAT * LANES.size() * 100.0)
-			queue_redraw()
-	func _at(x: float, z: float) -> Vector2:
-		# 세로에 맞추되 좁은 창에서는 폭을 넘지 않게
-		var k: float = minf(size.y * 1.73, size.x * 0.5 * (CAM_Z - 0.6) / (GameConst.LANE_WIDTH * 2.0))
-		var d: float = CAM_Z - z
-		return Vector2(size.x * 0.5 + x * k / d, k * (CAM_Y / d - CAM_Y / (CAM_Z + GameConst.VIEW_DEPTH)))
-	func _quad(x0: float, x1: float, z0: float, z1: float, near: Color, far: Color) -> void:
-		draw_polygon(PackedVector2Array([_at(x0, z0), _at(x1, z0), _at(x1, z1), _at(x0, z1)]), PackedColorArray([near, near, far, far]))
-	func _draw() -> void:
-		var w: float = GameConst.LANE_WIDTH
-		var half: float = w * 2.0
-		var end: float = -GameConst.VIEW_DEPTH
-		_quad(-half, half, 0.6, end, Color(0.0, 0.0, 0.0, 0.5), Color(0.0, 0.0, 0.0, 0.1))
-		for i in 5:
-			var edge: bool = i == 0 or i == 4
-			var col: Color = (Ui.VIOLET if i == 0 else Ui.MAGENTA) if edge else Color(1, 1, 1, 0.2)
-			var t: float = 0.03 if edge else 0.012
-			var x: float = (i - 2) * w
-			_quad(x - t, x + t, 0.6, end, col, Color(col, 0.0))
-		# 노트
-		var beat: float = _t / BEAT
-		var first: int = ceili(beat)
-		var n: int = floori(GameConst.VIEW_DEPTH / (speed * BEAT)) + 1
-		for i in range(first + n, first - 1, -1):
-			var z: float = -(i - beat) * BEAT * speed
-			if z < end:
-				continue
-			var x: float = (int(LANES[posmod(i, LANES.size())]) - 2) * w
-			var a: float = clampf((z - end) / (GameConst.VIEW_DEPTH * 0.1), 0.0, 1.0)
-			var c := Color(NoteView.TAP_COLOR.lightened(0.25), a)
-			_quad(x + w * 0.05, x + w * 0.95, z + 0.22, z - 0.22, c, Color(NoteView.TAP_COLOR, a))
-		_quad(-half, half, 0.05, -0.05, Ui.TEXT, Ui.TEXT)
-		# 방금 닿은 노트 자리의 빛
-		var since: float = beat - floorf(beat)
-		var hx: float = (int(LANES[posmod(floori(beat), LANES.size())]) - 2) * w
-		var glow: float = pow(1.0 - since, 3.0) * 0.8
-		_quad(hx, hx + w, 0.4, -0.5, Color(Ui.GOLD, glow), Color(Ui.GOLD, 0.0))
 
 ## 설정 한 줄: 이름 + 값 + 슬라이더(또는 토글)
 class _Row extends Control:

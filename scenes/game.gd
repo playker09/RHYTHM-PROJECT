@@ -34,6 +34,8 @@ var hit_fx: HitFx
 var effects: EffectTrack
 var air_alert: AirAlert
 var air_marker: AirMarker
+var spectrum: SongSpectrum
+var _spectrum_amount: float = 1.0     # 결과 화면으로 갈 때 0 으로 줄인다
 
 func _ready() -> void:
 	App.bgm_stop()
@@ -58,6 +60,9 @@ func _ready() -> void:
 	conductor = Conductor.new()
 	conductor.chart_offset_ms = chart.offset_ms
 	add_child(conductor)
+	spectrum = SongSpectrum.new()         # 일식 빛살의 길이
+	add_child(spectrum)
+	conductor.set_bus(SongSpectrum.BUS)
 
 	score = ScoreManager.new()
 	add_child(score)
@@ -141,12 +146,13 @@ func _process(_delta: float) -> void:
 	var fx: Dictionary = effects.sample(now)
 	stage.set_fx(fx["flash_l"], fx["flash_r"], fx["glitch"])
 	highway.set_flash(fx["flash_l"], fx["flash_r"])
-	var alert: Vector4 = air_alert.sample(now)    # 스카이 알림 (판정과 무관): 판정선 깜빡임 + 화면 옆 LEFT/RIGHT 패널
+	var alert: Vector4 = air_alert.sample(now, field.cursor_x)    # 스카이 알림 (판정과 무관): 커서에서 본 다음 Flick 의 쪽
 	highway.set_air_alert(maxf(alert.x * alert.y, alert.z * alert.w))
 	hud.set_air_alert(alert)
-	highway.set_air_markers(air_marker.sample(now))    # 스카이 도착 지점 마커 (판정과 무관)
+	highway.set_air_markers(air_marker.sample(now))    # 스카이 롱노트 시작 지점 마커 (판정과 무관)
 	highway.rotation.z = fx["spin"]
 	hit_fx.rotation.z = fx["spin"]
+	stage.set_spectrum(spectrum.levels, _spectrum_amount)
 	if _finished:
 		return
 	hud.set_countdown(now)
@@ -178,6 +184,7 @@ func _open_result(is_new: bool) -> void:
 	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	tw.tween_property(highway, "position:y", Stage.ABYSS_Y - 2.0, 0.9)
 	tw.tween_callback(highway.hide)
+	create_tween().tween_property(self, "_spectrum_amount", 0.0, 0.4)
 	hud.show_result(score, is_new, _best_before, stage)
 
 func _input(event: InputEvent) -> void:

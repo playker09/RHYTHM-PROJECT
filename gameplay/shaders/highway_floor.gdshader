@@ -56,8 +56,9 @@ void fragment() {
 		float beat_d = min(q, 1.0 - q) * beat_len;
 		float qb = fract((d - next_bar) / (beat_len * 4.0));
 		float bar_d = min(qb, 1.0 - qb) * beat_len * 4.0;
-		c += vec3(0.4, 0.42, 0.8) * line(beat_d, 0.008) * 0.05 * far_soft;
-		c += mix(tone, vec3(1.0), 0.55) * (line(bar_d, 0.014) * 0.2 + exp(-bar_d * 5.0) * 0.022) * far_soft;
+		float crowd = 1.0 - smoothstep(0.6, 1.8, fwidth(d));      // 아주 먼 곳의 가로선은 일식 밑에 걸린 막대처럼 보이므로 지운다
+		c += vec3(0.4, 0.42, 0.8) * line(beat_d, 0.008) * 0.05 * far_soft * crowd;
+		c += mix(tone, vec3(1.0), 0.55) * (line(bar_d, 0.014) * 0.2 + exp(-bar_d * 5.0) * 0.022) * far_soft * crowd;
 	}
 
 	// 판정선 주변 빛

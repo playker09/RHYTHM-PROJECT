@@ -21,6 +21,10 @@ func _ready() -> void:
 	add_child(_player)
 	_player.finished.connect(_on_finished)
 
+## 곡을 내보낼 오디오 버스 (기본 Master)
+func set_bus(bus: StringName) -> void:
+	_player.bus = bus
+
 func play(stream: AudioStream, from_ms: float = 0.0, lead_in_ms: float = 0.0) -> void:
 	_player.stream = stream
 	_from_ms = from_ms
