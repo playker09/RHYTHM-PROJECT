@@ -24,3 +24,13 @@ func _init(strength: float = 0.7, linear: bool = false, flip: bool = false) -> v
 		t.fill_from = Vector2(0.5, 0.5)
 		t.fill_to = Vector2(1.0, 0.5)
 	texture = t
+
+## 화면 아래에서 위로 옅어지는 그늘
+static func from_bottom(strength: float) -> SoftShade:
+	var s := SoftShade.new(strength, true)
+	var t := s.texture as GradientTexture2D
+	t.width = 4
+	t.height = 256
+	t.fill_from = Vector2(0.0, 1.0)
+	t.fill_to = Vector2.ZERO
+	return s

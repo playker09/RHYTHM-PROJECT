@@ -35,6 +35,7 @@ const VIEWS := {
 }
 
 var camera: Camera3D
+var sun_dir := Vector2(0.58, 0.81)  # 햇빛이 새어 나오는 방향 (원반 중심에서, 위가 +). UI 가 읽어 쓴다
 
 var _lift: float = 0.0
 var _drift: float = 0.0             # 흐른 시간 (초)
@@ -162,8 +163,9 @@ func _process(delta: float) -> void:
 	# 새어 나오는 햇빛: 오른쪽 위를 중심으로 테두리를 따라 느리게 오가고 숨 쉬듯 밝아진다 (주기가 다른 파동을 겹쳐 되풀이로 보이지 않게)
 	var a: float = 0.62 + 0.42 * sin(_drift * 0.13) + 0.16 * sin(_drift * 0.31 + 1.3)      # 꼭대기에서 시계 방향으로 잰 각
 	var power: float = 1.0 + 0.16 * sin(_drift * 0.71) + 0.09 * sin(_drift * 1.63 + 0.7)
+	sun_dir = Vector2(sin(a), cos(a))
 	for m: ShaderMaterial in [_sky_mat, _stone_mat, _abyss_mat, _shard_mat]:
-		m.set_shader_parameter("bead", Vector2(sin(a), cos(a)))
+		m.set_shader_parameter("bead", sun_dir)
 		m.set_shader_parameter("bead_power", power)
 		m.set_shader_parameter("drift", _drift)
 	_apply_camera()

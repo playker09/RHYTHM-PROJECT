@@ -36,27 +36,44 @@ func _draw() -> void:
 		_draw_silhouette(n)
 	else:
 		_draw_bars(n)
+	draw_line(Vector2(0.0, size.y), Vector2(size.x, size.y), Color(1, 1, 1, 0.16), 1.0)
 	if playhead >= 0.0:
-		draw_rect(Rect2(playhead * size.x, 0.0, 1.5, size.y), Ui.TEXT)
+		var x: float = playhead * size.x
+		draw_line(Vector2(x, 0.0), Vector2(x, size.y), Ui.TEXT, 1.2, true)
 
+## 가는 기둥. 위 끝만 또렷하고 아래로 갈수록 어둠에 묻힌다
 func _draw_bars(n: int) -> void:
 	var w: float = size.x / n
 	for i in n:
 		var u: float = float(i) / maxf(n - 1, 1)
 		var col: Color = color_a.lerp(color_b, u)
-		var passed: bool = playhead >= 0.0 and u <= playhead
-		col.a = 1.0 if passed or playhead < 0.0 else 0.55
-		var h: float = maxf(_shown[i] * size.y, 2.0)
-		draw_rect(Rect2(i * w + 0.5, size.y - h, maxf(w - 1.5, 1.0), h), col)
-
-## 바닥에서 올라오는 빈틈없는 면 + 위쪽 밝은 테두리
-func _draw_silhouette(n: int) -> void:
-	var w: float = size.x / n
-	for i in n:
-		var u: float = float(i) / maxf(n - 1, 1)
-		var passed: bool = playhead < 0.0 or u <= playhead
-		var col: Color = SILHOUETTE_DONE if passed else SILHOUETTE_REST
+		col.a = 1.0 if playhead < 0.0 or u <= playhead else 0.45
 		var h: float = maxf(_shown[i] * size.y, 1.0)
-		var r := Rect2(i * w, size.y - h, w + 0.5, h)
-		draw_rect(r, Color(col, 0.55))
-		draw_rect(Rect2(r.position, Vector2(r.size.x, minf(1.5, h))), col)
+		var x0: float = i * w + w * 0.2
+		var x1: float = (i + 1) * w - w * 0.2
+		_column(x0, x1, h, h, Color(col, col.a * 0.75), Color(col, col.a * 0.08))
+		draw_line(Vector2(x0, size.y - h), Vector2(x1, size.y - h), col.lightened(0.25), 1.5, true)
+
+## 산등성이처럼 이어진 면. 값과 값 사이를 곧은 선으로 잇는다
+func _draw_silhouette(n: int) -> void:
+	if n < 2:
+		return
+	var w: float = size.x / (n - 1)
+	var line := PackedVector2Array()
+	var cols := PackedColorArray()
+	for i in n:
+		var u: float = float(i) / (n - 1)
+		var col: Color = SILHOUETTE_DONE if playhead < 0.0 or u <= playhead else SILHOUETTE_REST
+		var h: float = maxf(_shown[i] * size.y, 1.0)
+		line.append(Vector2(i * w, size.y - h))
+		cols.append(Color(col, 0.9))
+		if i > 0:
+			# 진하기가 높이에만 비례해야 이웃한 조각 사이에 줄무늬가 안 생긴다
+			var h0: float = size.y - line[i - 1].y
+			draw_polygon(PackedVector2Array([line[i - 1], line[i], Vector2(i * w, size.y), Vector2((i - 1) * w, size.y)]),
+				PackedColorArray([Color(col, 0.42 * h0 / size.y), Color(col, 0.42 * h / size.y), Color(col, 0.0), Color(col, 0.0)]))
+	draw_polyline_colors(line, cols, 1.2, true)
+
+func _column(x0: float, x1: float, h0: float, h1: float, top: Color, bottom: Color) -> void:
+	draw_polygon(PackedVector2Array([Vector2(x0, size.y - h0), Vector2(x1, size.y - h1), Vector2(x1, size.y), Vector2(x0, size.y)]),
+		PackedColorArray([top, top, bottom, bottom]))

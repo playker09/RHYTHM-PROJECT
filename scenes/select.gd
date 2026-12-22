@@ -18,6 +18,8 @@ var _world: MenuWorld
 var _wheel: _Wheel
 var _disc: EclipseDisc
 var _info: VBoxContainer             # 원반 오른쪽: 제목, 아티스트, BPM/길이, 난이도
+var _info_shade: SoftShade
+var _limb: ColorRect                # 재킷 위의 명암
 var _detail_shade: SoftShade
 var _detail: VBoxContainer           # 원반 아래: 노트 수, 그래프, 최고 기록
 var _title: Label
@@ -49,6 +51,9 @@ func _ready() -> void:
 	var side := SoftShade.new(0.85, true)
 	Ui.place(side, 0.0, 0.0, 0.5, 1.0)
 	add_child(side)
+	var ground := SoftShade.from_bottom(0.9)
+	Ui.place(ground, 0.0, 0.42, 1.0, 1.0)
+	add_child(ground)
 	_build_disc()
 	_build_header()
 	_build_wheel()
@@ -100,6 +105,8 @@ func _build_disc() -> void:
 	add_child(_disc)
 
 	# --- 원반 오른쪽 ---
+	_info_shade = SoftShade.new(0.85)
+	add_child(_info_shade)
 	_info = Ui.vbox(0)
 	_info.alignment = BoxContainer.ALIGNMENT_CENTER
 	add_child(_info)
@@ -125,7 +132,7 @@ func _build_disc() -> void:
 		_tiles.append(tile)
 
 	# --- 원반 아래 ---
-	_detail_shade = SoftShade.new(0.8)
+	_detail_shade = SoftShade.new(0.92)
 	add_child(_detail_shade)
 	_detail = Ui.vbox(0)
 	add_child(_detail)
@@ -176,6 +183,8 @@ func _layout() -> void:
 	var x: float = c.x + r + 40.0
 	_info.position = Vector2(x, c.y - r)
 	_info.size = Vector2(size.x - MARGIN - x, r * 2.0)
+	_info_shade.position = _info.position + Vector2(-30.0, 0.0)
+	_info_shade.size = _info.size + Vector2(MARGIN + 60.0, 0.0)
 	for t in _tiles:
 		t.custom_minimum_size.x = minf(112.0, (size.x - MARGIN - x - 12.0) / 3.0)
 	var left: float = c.x - r
@@ -230,6 +239,8 @@ func _process(delta: float) -> void:
 	_wave.playhead = head
 	_density.playhead = head
 	_wheel.pulse = _world.pulse
+	if is_instance_valid(_limb):
+		(_limb.material as ShaderMaterial).set_shader_parameter("sun", _world.stage.sun_dir)
 
 func _input(event: InputEvent) -> void:
 	if _busy or _settings.is_open() or App.is_busy():
@@ -300,6 +311,13 @@ func _fill_disc(s: Dictionary) -> void:
 	jacket.set_song(String(s["title"]), String(s["jacket"]))
 	Ui.place(jacket, 0.0, 0.0, 1.0, 1.0)
 	_disc.content.add_child(jacket)
+	_limb = ColorRect.new()
+	_limb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://ui/shaders/disc_limb.gdshader")
+	_limb.material = mat
+	Ui.place(_limb, 0.0, 0.0, 1.0, 1.0)
+	_disc.content.add_child(_limb)
 
 func _move_slot(step: int) -> void:
 	if _songs.is_empty():
@@ -398,7 +416,7 @@ class _DiffTile extends Control:
 	func setup(slot: int) -> void:
 		_slot = slot
 		custom_minimum_size = Vector2(112.0, 56.0)
-		_name = Ui.d(Ui.DIFF_LONG[slot], 11, Ui.TEXT_2, 600, 3)
+		_name = Ui.d(Ui.DIFF_LONG[slot], 12, Ui.TEXT_2, 600, 1)
 		Ui.place(_name, 0.0, 0.0, 1.0, 0.0, 20.0, 7.0, 0.0, 24.0)
 		add_child(_name)
 		_lv = Ui.d("-", 30, Ui.TEXT, 600, 0)
@@ -444,11 +462,14 @@ class _DiffTile extends Control:
 		var skew: float = size.y * Ui.SLANT
 		var pts := PackedVector2Array([Vector2(skew, 0.0), Vector2(size.x, 0.0), Vector2(size.x - skew, size.y), Vector2(0.0, size.y)])
 		if _level < 0:
-			draw_colored_polygon(pts, Color(1, 1, 1, 0.03))
-			draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), Color(1, 1, 1, 0.12), 1.0, true)
+			draw_line(pts[3], pts[2], Color(1, 1, 1, 0.16), 1.0, true)
 			return
-		draw_colored_polygon(pts, Color(col, 0.1).lerp(col, _k))
-		draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), Color(col, 0.9), 1.5, true)
+		# 고르지 않은 난이도는 어두운 판 + 아래 가는 선, 고른 난이도만 색으로 찬다
+		var hover: float = 0.12 if get_global_rect().has_point(get_global_mouse_position()) else 0.0
+		var top: Color = Color(0.02, 0.015, 0.04, 0.55).lerp(col.lightened(0.12), _k)
+		var low: Color = Color(col, 0.2 + hover).lerp(col, _k)
+		draw_polygon(pts, PackedColorArray([top, top, low, low]))
+		draw_line(pts[3], pts[2], Color(col, 0.95).lerp(Color.WHITE, _k), 2.0, true)
 
 # ---------------- 곡 휠 ----------------
 ## 세로 곡 목록. 고른 곡이 가운데 흰 사선 슬랩 위에 오고 위아래 곡은 멀어질수록 흐려진다.
