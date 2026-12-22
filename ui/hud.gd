@@ -19,7 +19,9 @@ const JUDGE_NEON: Array = [
 	[Color("a9bfe2"), Color("5474c6")],
 	[Color("f2a394"), Color("d8382c")],
 ]
-const COUNT_SIZE := Vector2(400.0, 240.0)
+const COUNT_SIZE := Vector2(180.0, 140.0)
+const COUNT_MS := 3000.0               # 카운트다운 길이
+const INTRO_OUT_MS := 700.0           # 곡 소개가 사라지기 시작하는 때 (시작 전 ms)
 const BANNER_FONT_SIZE := 40
 const GUIDE_HILITE := Color("ffd64a")    # 안내 문구에서 [대괄호]로 감싼 부분의 색
 const SKY_ALERT_Y := 0.56             # 스카이 알림 패널의 세로 위치 (화면 높이 비율)
@@ -56,6 +58,7 @@ var _combo_punch: float = 0.0
 var _judge_punch: float = 0.0
 var _shown_score: float = 0.0
 var _count_shown: int = -1
+var _intro_out: bool = false
 var _score_mgr: ScoreManager
 var _sky: Array[_SkyAlert] = []     # 스카이 알림 패널 [왼쪽, 오른쪽]
 var _guide_box: Control
@@ -123,26 +126,36 @@ func set_speed(v: float) -> void:
 	_speed_flash = 1.0
 
 ## 곡 시작 전 카운트다운. now_ms < 0 인 동안 3·2·1, 0 을 지나면 GO 를 잠깐 보여 준다.
+## 일식 원반 자리(화면 px, Stage.eclipse_rect()). 카운트다운은 원반 안과 둘레에, 곡 소개는 원반 아래 빈 길 위에 놓는다. 매 프레임 호출.
+func set_disc(rect: Rect2) -> void:
+	_count_box.position = rect.get_center() - COUNT_SIZE * 0.5
+	_count_ring.rect = rect
+	_intro.position.y = rect.end.y + 30.0
+
 func set_countdown(now_ms: float) -> void:
 	var n: int = ceili(-now_ms / 1000.0) if now_ms < 0.0 else 0
-	if now_ms > 700.0:
-		if _count_box.visible:
-			_count_box.visible = false
+	if now_ms > 700.0 or (n == 0 and _combo_box.visible):      # 첫 노트가 이르면 콤보에 자리를 내준다
+		_count_box.visible = false
+		_count_ring.visible = false
 		return
 	if n != _count_shown:
 		_count_shown = n
 		_count_box.visible = true
 		_count.text = str(n) if n > 0 else "GO"
+		_count.add_theme_font_size_override("font_size", 84 if n > 0 else 58)
 		Ui.set_color(_count, Ui.TEXT if n > 0 else Ui.CYAN)
 		_count_box.scale = Vector2.ONE * 1.35
 		_count_box.modulate.a = 1.0
 		App.sfx("count" if n > 0 else "go", 0.45)
-		if n == 0:
-			var tw := create_tween()
-			tw.tween_property(_intro, "modulate:a", 0.0, 0.35)
-	_count_ring.value = fposmod(-now_ms, 1000.0) / 1000.0 if n > 0 else 0.0
+	if now_ms > -INTRO_OUT_MS and not _intro_out:      # 길 위의 곡 소개는 첫 노트가 지나가기 전에 걷는다
+		_intro_out = true
+		create_tween().tween_property(_intro, "modulate:a", 0.0, 0.4)
+	# 원반을 두르는 호가 시작 순간에 닫힌다
+	_count_ring.visible = true
+	_count_ring.value = clampf(1.0 + now_ms / COUNT_MS, 0.0, 1.0)
 	if n == 0:
 		_count_box.modulate.a = clampf(1.0 - now_ms / 600.0, 0.0, 1.0)
+		_count_ring.modulate.a = _count_box.modulate.a
 
 ## 스카이 알림: 곧 공중 노트가 나온다. v = AirAlert.sample() = (왼쪽 깜빡임, 왼쪽 떠 있는 정도, 오른쪽 깜빡임, 오른쪽 떠 있는 정도).
 ## 왼쪽 플릭 = LEFT 패널(파랑), 오른쪽 플릭 = RIGHT 패널(자홍). 한 번 떴다가 노트 시각에 사라진다. 매 프레임 호출.
@@ -412,6 +425,13 @@ func _build_intro() -> void:
 	_intro = Ui.vbox(0)
 	Ui.place(_intro, 0.0, 0.5, 1.0, 0.5, 0.0, -275.0, 0.0, -135.0)
 	_root.add_child(_intro)
+	# 길의 선 위에서도 읽히도록 뒤에 까는 그늘 (글자 자체에는 효과 없음)
+	var shade := SoftShade.new(0.95)
+	var holder := Control.new()
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_intro.add_child(holder)
+	Ui.place(shade, 0.5, 0.0, 0.5, 0.0, -400.0, -40.0, 400.0, 190.0)
+	holder.add_child(shade)
 
 func _fill_intro() -> void:
 	# 머리글(양옆 가는 선) / 제목 / 보라→자홍 짧은 선 / 아티스트 / 난이도 칩. 테두리·번짐 없음
@@ -424,13 +444,6 @@ func _fill_intro() -> void:
 	_intro.add_child(Ui.gap(2.0))
 	var t := Ui.f(String(_song["title"]), 48, Ui.TEXT, "supreme", 700, 0)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	# 제목이 일식의 밝은 테두리 위로 나가도 읽히도록, 글자 뒤에 양 끝이 사라지는 어두운 띠를 깐다 (글자 자체는 순백, 효과 없음)
-	var band := _GuideBand.new()
-	band.strength = 0.6
-	band.soft = true
-	band.show_behind_parent = true
-	Ui.place(band, 0.5, 0.0, 0.5, 1.0, -420.0, -16.0, 420.0, 18.0)
-	t.add_child(band)
 	# 위는 흰색, 아래로 갈수록 무대 빛과 같은 연보라 (글자 아랫부분에서만 색이 돈다)
 	Ui.gradient(t, Color(1, 1, 1), Color(0.66, 0.56, 1.0), 26.0)
 	(t.material as ShaderMaterial).set_shader_parameter("start", 28.0)
@@ -454,7 +467,7 @@ func _fill_intro() -> void:
 	# 차례로 나타난다: 머리글 -> 제목 -> 선이 가운데에서 자라남 -> 아티스트/난이도
 	var order: Array = _intro.get_children()
 	for i in order.size():
-		if order[i] is CanvasItem and order[i] != rule:
+		if order[i] is CanvasItem and order[i] != rule and i > 0:
 			Ui.reveal(order[i], 0.15 + 0.12 * minf(float(i), 4.0), 0.5)
 	var tw := create_tween()
 	tw.tween_property(rule, "custom_minimum_size:x", 64.0, 0.7).set_delay(0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
@@ -485,12 +498,11 @@ func _build_countdown() -> void:
 	_count_box.pivot_offset = COUNT_SIZE * 0.5
 	_count_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_count_box.visible = false
-	Ui.place(_count_box, 0.5, 0.5, 0.5, 0.5, -COUNT_SIZE.x * 0.5, -COUNT_SIZE.y * 0.5 + 10.0, COUNT_SIZE.x * 0.5, COUNT_SIZE.y * 0.5 + 10.0)
 	_root.add_child(_count_box)
 	_count_ring = _CountRing.new()
-	Ui.place(_count_ring, 0.0, 0.0, 1.0, 1.0)
-	_count_box.add_child(_count_ring)
-	_count = Ui.d("", 110, Ui.TEXT, 600, 0)
+	_count_ring.visible = false
+	_root.add_child(_count_ring)
+	_count = Ui.d("", 84, Ui.TEXT, 600, 0)
 	_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	Ui.place(_count, 0.0, 0.0, 1.0, 1.0)
@@ -681,8 +693,10 @@ class _CornerShade extends Control:
 		draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0.0), size, Vector2(0.0, size.y)]),
 			PackedColorArray([a, b, clear, clear]))
 
-## 카운트다운 숫자를 둘러싼 고리. value 1 -> 0 으로 줄어든다.
+## 일식 원반을 두르는 가는 호 (일시정지, 결과 화면과 같은 선). value 0 -> 1 로 닫힌다.
 class _CountRing extends Control:
+	const RING := 1.14
+	var rect := Rect2()
 	var value: float = 0.0:
 		set(v):
 			value = v
@@ -690,11 +704,14 @@ class _CountRing extends Control:
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 	func _draw() -> void:
-		var c: Vector2 = size * 0.5
-		var r: float = minf(size.x, size.y) * 0.5 - 14.0
-		draw_arc(c, r, 0.0, TAU, 96, Color(1, 1, 1, 0.1), 1.5, true)
-		if value > 0.0:
-			draw_arc(c, r, -PI * 0.5, -PI * 0.5 + TAU * value, 96, Ui.VIOLET.lerp(Ui.MAGENTA, 1.0 - value), 3.0, true)
+		var r: float = rect.size.y * 0.5 * RING
+		draw_set_transform(rect.get_center(), 0.0, Vector2(rect.size.x / maxf(rect.size.y, 1.0), 1.0))
+		draw_arc(Vector2.ZERO, r, 0.0, TAU, 128, Color(1, 1, 1, 0.14), 1.0, true)
+		var a: float = -PI * 0.5 + TAU * value
+		if value > 0.002:
+			draw_arc(Vector2.ZERO, r, -PI * 0.5, a, 128, Color(Ui.TEXT, 0.9), 1.6, true)
+		var p := Vector2.from_angle(a) * r
+		draw_colored_polygon(PackedVector2Array([p + Vector2(0, -5), p + Vector2(5, 0), p + Vector2(0, 5), p + Vector2(-5, 0)]), Ui.TEXT)
 
 ## 타이밍 오차 막대: 가운데 = 정확, 왼쪽 = 빠름, 오른쪽 = 느림. 최근 타격이 눈금으로 남았다 사라진다.
 class _ErrorMeter extends Control:
