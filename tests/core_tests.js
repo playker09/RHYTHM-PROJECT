@@ -241,6 +241,39 @@
     return (counts[0] < counts[1] && counts[1] < counts[2]) || JSON.stringify(counts);
   });
 
+  /* ---------------- .osu 불러오기 ---------------- */
+  // 150 BPM(한 박 400ms), 첫 박 1000ms. 레인 x = 64/192/320/448. 마지막 두 줄은 같은 레인 겹침
+  const osuText = (mode, keys) => ['osu file format v14', '', '[General]', 'AudioFilename: a.mp3', 'Mode: ' + mode, '', '[Metadata]', 'Title:T', 'TitleUnicode:제목', 'Version:x', '',
+    '[Difficulty]', 'CircleSize:' + keys, '', '[TimingPoints]', '1000,400,4,2,1,60,1,0', '1000,-100,4,2,1,60,0,0', '5000,400,4,2,1,60,1,0', '',
+    '[HitObjects]', '64,192,1000,1,0,0:0:0:0:', '192,192,1100,1,0,0:0:0:0:', '320,192,1133,1,0,0:0:0:0:', '448,192,1400,128,0,2200:0:0:0:0:', '448,192,2200,1,0,0:0:0:0:', '64,192,1005,1,0,0:0:0:0:'].join('\r\n');
+  const bad = (f) => { try { f(); return false; } catch (e) { return e.message; } };
+  const osuP = C.parseOsu(osuText(3, 4));
+  t('[osu] 읽기: 레인 / 홀드 끝 / BPM (스크롤 속도 줄과 같은 BPM 반복은 무시)', () =>
+    (osuP.points.length === 1 && osuP.points[0].bpm === 150 && osuP.title === '제목' && osuP.notes.length === 6
+      && osuP.notes.some((n) => n.type === 'hold' && n.lane === 3 && n.time === 1400 && n.end === 2200)) || JSON.stringify(osuP));
+  t('[osu] 다른 모드 / 다른 키 수 / 엉뚱한 파일은 거부', () => !!(bad(() => C.parseOsu(osuText(0, 4))) && bad(() => C.parseOsu(osuText(3, 7))) && bad(() => C.parseOsu('hello'))));
+  t('[osu] 박자도 가져오기: 첫 박 = 마디 첫 박, 소리 보정은 offset 으로, 겹친 노트 제거, 저장 가능', () => {
+    const c = C.defaultChart(), r = C.convertOsu(osuP, c, { useTiming: true, shift: 24 });
+    c.timing = r.timing; c.meta.offset = r.offset; c.notes = r.notes.map((n, i) => ({ ...n, id: i + 1 }));
+    const errs = C.validate(c).filter((i) => i.level === 'error');
+    const at = (l) => r.notes.filter((n) => n.lane === l).map((n) => n.time);
+    // 곡 시간 0 = 오디오 1000ms (+24). 1133 = 셋잇단(133.33) → 133
+    return (r.offset === -1024 && r.timing[0].bpm === 150 && at(0).join() === '0' && at(1).join() === '100' && at(2).join() === '133' && at(3).join() === '400,1200'
+      && r.notes.find((n) => n.type === 'hold').end === 1140 && r.dropped === 1 && !errs.length) || JSON.stringify([r, errs]);
+  });
+  t('[osu] 박자선 유지: 가까운 박에 맞추고 BPM/offset 은 그대로', () => {
+    const c = C.defaultChart(); c.timing = [{ time: 0, bpm: 150 }]; c.meta.offset = -230; // 박 = 오디오 230, 630, 1030 …
+    const r = C.convertOsu(osuP, c, { useTiming: false, shift: 24 });
+    return (r.sameBpm && Math.abs(r.move - 30) < 1e-6 && r.offset === -230 && r.notes[0].time === 800) || JSON.stringify(r);
+  });
+  t('[osu] 소리에 맞추기: 타격음이 17ms 늦으면 +17, 소리가 없으면 0', () => {
+    const sr = 44100, x = new Float32Array(sr * 10), times = [];
+    let seed = 3; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+    for (let k = 1; k < 24; k++) { times.push(k * 400); const o = Math.round(((k * 400 + 17) / 1000) * sr); for (let i = 0; i < 2000; i++) x[o + i] = 0.5 * rnd() * Math.exp(-i / 500); }
+    const a = AC.attackShift([x], sr, times, 48), z = AC.attackShift([new Float32Array(sr * 10)], sr, times, 48);
+    return (Math.abs(a.shift - 17) <= 1 && a.confidence > 1.8 && z.shift === 0) || JSON.stringify([a, z]);
+  });
+
   document.title = results.every((r) => r.ok) ? 'PASS' : 'FAIL';
   const pre = document.createElement('pre');
   pre.id = 'results';

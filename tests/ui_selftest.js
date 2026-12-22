@@ -170,6 +170,22 @@
     ev('mousedown', fxX(0), P.yOf(40000), { button: 2 });
     ok('우클릭 = 연출 삭제', S.chart.effects.length === 1 && S.chart.effects[0].type === 'glitch', JSON.stringify(S.chart.effects));
 
+    // --- .osu 불러오기: 바닥만 바뀌고 공중 노트/연출/박자선은 그대로
+    const osuTxt = ['osu file format v14', '[General]', 'Mode: 3', '[Difficulty]', 'CircleSize:4', '[TimingPoints]', '0,500,4,2,1,60,1,0', '[HitObjects]',
+      '64,192,1000,1,0,0:0:0:0:', '448,192,2000,128,0,3000:0:0:0:0:'].join('\n');
+    const isAir = (n) => n.type === 'field' || n.type === 'flick';
+    const airBefore = JSON.stringify(S.chart.notes.filter(isAir)), fxBefore = JSON.stringify(S.chart.effects), allBefore = S.chart.notes.length, offBefore = +S.chart.meta.offset || 0;
+    P.openOsu(osuTxt, 'a.osu');
+    ok('.osu 창: 공중 노트가 있으면 박자선 유지가 기본', document.querySelector('#dlgOsu').open && !document.querySelector('#osuTiming').checked && document.querySelector('#osuInfo').textContent.includes('홀드 1개'), document.querySelector('#osuInfo').textContent);
+    document.querySelector('#osuGo').click(); await sleep(60);
+    const floorNow = S.chart.notes.filter((n) => !isAir(n));
+    ok('.osu 불러오기: 바닥만 교체', !document.querySelector('#dlgOsu').open && floorNow.length === 2 && floorNow[0].lane === 0 && floorNow[1].type === 'hold' && floorNow[1].lane === 3 && floorNow[1].end - floorNow[1].time === 1000, JSON.stringify(floorNow));
+    ok('.osu 불러오기: 공중 노트와 연출은 그대로', JSON.stringify(S.chart.notes.filter(isAir)) === airBefore && airBefore !== '[]' && JSON.stringify(S.chart.effects) === fxBefore && (+S.chart.meta.offset || 0) === offBefore);
+    P.undo();
+    ok('.osu 불러오기 한 번에 되돌리기', S.chart.notes.length === allBefore, S.chart.notes.length);
+    P.openOsu('not osu', 'b.osu');
+    ok('엉뚱한 파일은 창을 안 연다', !document.querySelector('#dlgOsu').open);
+
     // 오류가 있으면 저장 거부
     P.mutate(() => { S.chart.notes.push({ id: 9999, type: 'tap', time: 1, lane: 7 }); });
     const before = JSON.stringify((await (await fetch('/api/chart?song=sample&t=' + encodeURIComponent(window.__TOKEN))).json()).chart);

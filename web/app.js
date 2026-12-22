@@ -1673,6 +1673,77 @@
   $('#autoDensity').oninput = (e) => { $('#autoDensityV').textContent = e.target.value + '%'; };
   $('#formAuto').addEventListener('submit', (e) => { e.preventDefault(); $('#dlgAuto').close(); runAuto(); });
 
+  /* ------------------------------------------------------------ .osu 불러오기 (바닥 노트만) */
+  let osu = null; // { data: Core.parseOsu 결과, auto: AutoChart.attackShift 결과 | null }
+  function pickOsu() {
+    if (!S.song) return toast('먼저 곡을 여세요');
+    const inp = h('input', { type: 'file', accept: '.osu', style: 'display:none' });
+    document.body.append(inp);
+    inp.onchange = async () => {
+      const f = inp.files[0];
+      inp.remove();
+      if (f) openOsu(await f.text(), f.name);
+    };
+    inp.addEventListener('cancel', () => inp.remove());
+    inp.click();
+  }
+  const isFloor = (n) => n.type === 'tap' || n.type === 'hold';
+  function openOsu(text, name) {
+    if (!S.song) return toast('먼저 곡을 여세요');
+    let data;
+    try { data = Core.parseOsu(text); } catch (err) { return toast(err.message, 5000); }
+    closeTest(); stop();
+    let auto = null;
+    if (S.audioBuf) {
+      const b = S.audioBuf, chans = [];
+      for (let c = 0; c < b.numberOfChannels; c++) chans.push(b.getChannelData(c));
+      // 옆 박자로 잘못 붙지 않게 한 박의 1/8 까지만 옮겨 본다
+      auto = AutoChart.attackShift(chans, b.sampleRate, data.notes.map((n) => n.time), Math.round(Math.min(60, 60000 / data.points[0].bpm / 8)));
+    }
+    osu = { data, auto };
+    const taps = data.notes.filter((n) => n.type === 'tap').length;
+    const floor = S.chart.notes.filter(isFloor).length, air = S.chart.notes.length - floor, fx = S.chart.effects.length;
+    $('#osuDiff').textContent = `— ${S.diff}`;
+    $('#osuInfo').textContent = `${name || ''} · 탭 ${taps}개, 홀드 ${data.notes.length - taps}개 · BPM ${data.points.map((p) => p.bpm).join('→')}`;
+    $('#osuReplace').textContent = `${floor ? `바닥 노트 ${floor}개를 지우고 새로 넣음` : '바닥 노트를 새로 넣음'}${air || fx ? ` (공중 노트 ${air}개, 연출 ${fx}개는 그대로)` : ''}`;
+    $('#osuShift').value = auto ? auto.shift : 0;
+    $('#osuTiming').checked = !air && !fx; // 이미 찍은 공중 노트/연출이 있으면 박자선을 옮기지 않는다
+    refreshOsu();
+    $('#dlgOsu').showModal();
+  }
+  const osuResult = () => Core.convertOsu(osu.data, S.chart, { useTiming: $('#osuTiming').checked, shift: Math.round(+$('#osuShift').value) || 0 });
+  function refreshOsu() {
+    const r = osuResult(), use = $('#osuTiming').checked, a = osu.auto;
+    const last = Math.max(...osu.data.notes.map((n) => (n.end || n.time)));
+    $('#osuTimingV').textContent = use ? `(BPM ${r.timing.map((p) => p.bpm).join('→')}, offset ${r.offset}ms)` : '';
+    $('#osuShift').disabled = !use && r.sameBpm;
+    $('#osuShiftV').textContent = !use && r.sameBpm ? `지금 박자선에 맞춰 ${r.move >= 0 ? '+' : ''}${Math.round(r.move)}ms 옮김`
+      : !a ? '오디오가 없어 자동으로 못 잼' : a.confidence >= 1.8 ? `자동으로 잰 값 ${a.shift >= 0 ? '+' : ''}${a.shift}` : '타격음이 뚜렷하지 않아 못 잼. 들어 보고 맞추세요';
+    const warn = [];
+    if (use && S.chart.notes.some((n) => !isFloor(n))) warn.push('⚠ 박자선이 바뀌면 이미 찍은 공중 노트의 박자가 어긋날 수 있습니다.');
+    if (!use && !r.sameBpm) warn.push('⚠ 파일과 지금 채보의 BPM 이 달라 박자선에 맞출 수 없습니다. 노트가 격자에서 벗어납니다.');
+    if (S.audioDur && last > S.audioDur + 1000) warn.push('⚠ 노트가 노래보다 깁니다. 다른 노래의 채보인지 확인하세요.');
+    if (r.dropped) warn.push(`겹치거나 노래 시작 전인 노트 ${r.dropped}개는 뺍니다.`);
+    $('#osuNote').textContent = warn.join(' ');
+  }
+  function runOsu() {
+    const r = osuResult();
+    mutate(() => {
+      S.chart.notes = S.chart.notes.filter((n) => !isFloor(n));
+      S.chart.timing = r.timing;
+      S.chart.meta.offset = r.offset;
+      for (const n of r.notes) addNote(n);
+      S.sel.clear();
+    });
+    renderPanels();
+    toast(`바닥 노트 ${r.notes.length}개를 불러왔습니다. 재생해서 박자를 확인하세요 — 저장해야 파일에 반영됩니다`, 4500);
+  }
+  $('#btnOsu').onclick = (e) => { e.currentTarget.blur(); pickOsu(); };
+  $('#osuCancel').onclick = () => $('#dlgOsu').close();
+  $('#osuTiming').onchange = refreshOsu;
+  $('#osuShift').oninput = refreshOsu;
+  $('#formOsu').addEventListener('submit', (e) => { e.preventDefault(); $('#dlgOsu').close(); runOsu(); });
+
   /* 새 곡 대화상자 */
   $('#btnNew').onclick = () => $('#dlgNew').showModal();
   $('#newCancel').onclick = () => $('#dlgNew').close();
@@ -1781,7 +1852,7 @@
 
   // 자동 테스트/디버그용 훅
   window.PT = {
-    S, L, Core, startTest, closeTest, openAuto, runAuto, addAudio, hit, mutate, changed, canvas, yOf, xAir, laneCx, setTool, save, undo, redo, commitDraft, mirrorSelected, deleteSelected,
+    S, L, Core, startTest, closeTest, openAuto, runAuto, openOsu, runOsu, addAudio, hit, mutate, changed, canvas, yOf, xAir, laneCx, setTool, save, undo, redo, commitDraft, mirrorSelected, deleteSelected,
     fxHit, fxSubW, quantizeSelected, setBpmHere, nudgeOffset, setDownbeatHere, detectTempo, setRec, setMetro, beatLabel, snapT,
     validate: () => Core.validate(S.chart, { durationMs: S.audioDur }),
   };

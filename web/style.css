@@ -41,9 +41,10 @@ label.chk { color: var(--text); }
 #toast { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); background: #000c; padding: 6px 12px; border-radius: 6px; opacity: 0; transition: opacity .25s; pointer-events: none; }
 #toast.show { opacity: 1; }
 
-#dlgAuto .form { grid-template-columns: 84px 1fr; }
-#dlgAuto label.chk { display: flex; }
-#dlgAuto { max-width: 560px; }
+#dlgAuto .form, #dlgOsu .form { grid-template-columns: 84px 1fr; }
+#dlgAuto label.chk, #dlgOsu label.chk { display: flex; flex-direction: row; align-items: baseline; }
+#dlgAuto label.chk input, #dlgOsu label.chk input { width: auto; flex: none; }
+#dlgAuto, #dlgOsu { max-width: 560px; }
 #testWrap { width: 46%; min-width: 420px; display: flex; flex-direction: column; border-left: 1px solid var(--line); background: #08070f; }
 #testWrap[hidden] { display: none; }
 #testBar { display: flex; gap: 10px; align-items: center; padding: 5px 8px; background: var(--panel); border-bottom: 1px solid var(--line); }

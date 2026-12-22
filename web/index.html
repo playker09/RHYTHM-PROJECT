@@ -14,6 +14,7 @@
       <span id="diffTabs" class="diffs" title="난이도 (곡 폴더의 ez.json / nm.json / hd.json)"></span>
       <button id="btnNew" title="새 곡 만들기">＋ 새 곡</button>
       <button id="btnAuto" title="노래를 분석해서 지금 난이도의 채보 초안을 만듭니다 (Ctrl+Z 로 되돌리기 가능)">✨ 자동 생성</button>
+      <button id="btnOsu" title="4키 osu!mania 채보(.osu)에서 바닥 노트(탭/홀드)만 가져옵니다. 찍어 둔 Field, Flick, 연출은 그대로 둡니다">📥 .osu 불러오기</button>
       <button id="btnSave" class="primary" title="저장 (Ctrl+S)">저장</button>
       <button id="btnUndo" title="되돌리기 (Ctrl+Z)">↶</button>
       <button id="btnRedo" title="다시 실행 (Ctrl+Y)">↷</button>
@@ -90,6 +91,21 @@
     <label>오디오 파일 (wav/ogg/mp3) <input id="newAudio" type="file" accept=".wav,.ogg,.mp3,audio/*"></label>
     <p class="hint">새 오디오는 Godot 에디터에서 프로젝트를 한 번 열어야 import 됩니다.</p>
     <div class="row"><button value="cancel" type="button" id="newCancel">취소</button><button class="primary" value="ok">만들기</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgOsu">
+  <form method="dialog" id="formOsu">
+    <h3>.osu 불러오기 <span class="dim" id="osuDiff"></span></h3>
+    <p class="hint">바닥 4레인(탭/홀드)만 바꿉니다. <b>Field, Flick, 연출은 그대로</b> 두니 그 위에 직접 추가하세요. <b>Ctrl+Z</b> 로 되돌릴 수 있습니다.</p>
+    <div class="form">
+      <span>파일</span><span id="osuInfo"></span>
+      <span>바뀌는 것</span><span id="osuReplace"></span>
+      <span>박자</span><label class="chk"><input id="osuTiming" type="checkbox"> <span>BPM 과 offset 도 파일에 맞추기 <b id="osuTimingV"></b></span></label>
+      <span>소리에 맞추기</span><span><input id="osuShift" type="number" step="1" min="-200" max="200" style="width:70px"> ms <span class="dim" id="osuShiftV"></span></span>
+    </div>
+    <p class="hint" id="osuNote"></p>
+    <div class="row"><button value="cancel" type="button" id="osuCancel">취소</button><button class="primary" id="osuGo" value="ok">불러오기</button></div>
   </form>
 </dialog>
 

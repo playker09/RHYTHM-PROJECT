@@ -168,6 +168,39 @@
     return { bpm, firstBeatMs: (ph + bar * P) % (4 * P), confidence: avg > 0 ? best.score / avg : 0 };
   }
 
+  /** 노트 시각들(오디오 ms)을 몇 ms 옮겨야 실제 타격음(높은 소리가 터지는 순간)에 맞는지. 1ms 단위로 잰다.
+   *  반환: { shift, confidence }. confidence = 가장 잘 맞는 자리의 세기 / 평균. 뚜렷하지 않으면 shift 0. */
+  function attackShift(channels, sampleRate, times, limit) {
+    const len = channels[0].length, h = sampleRate / 1000, frames = Math.floor(len / h);
+    const env = new Float32Array(frames), a = Math.exp((-2 * Math.PI * 2000) / sampleRate); // 2kHz 아래를 깎는다
+    let px = 0, y1 = 0, p1 = 0, y2 = 0;
+    for (let f = 0; f < frames; f++) {
+      const i1 = Math.floor((f + 1) * h);
+      let e = 0, n = 0;
+      for (let i = Math.floor(f * h); i < i1; i++, n++) {
+        let x = 0;
+        for (const ch of channels) x += ch[i];
+        y1 = a * (y1 + x - px); px = x;
+        y2 = a * (y2 + y1 - p1); p1 = y1;
+        e += y2 * y2;
+      }
+      env[f] = Math.sqrt(e / Math.max(1, n));
+    }
+    const floor = 0.03 * percentile(env, 0.98) + 1e-9;
+    for (let f = 0; f < frames; f++) env[f] = Math.log(env[f] + floor);
+    const rise = (ms) => { const i = Math.round(ms - 2.5); if (i < 0 || i + 4 >= frames) return 0; const d = env[i + 4] - env[i]; return d > 0.4 ? d : 0; };
+    const uniq = [...new Set(times.map(Math.round))], raw = [];
+    for (let s = -limit - 2; s <= limit + 2; s++) { let v = 0; for (const t of uniq) v += rise(t + s); raw.push(v); }
+    let best = 0, bestV = -1, sum = 0;
+    for (let s = -limit; s <= limit; s++) {
+      const i = s + limit + 2, v = raw[i - 2] + 2 * raw[i - 1] + 3 * raw[i] + 2 * raw[i + 1] + raw[i + 2];
+      sum += v;
+      if (v > bestV) { bestV = v; best = s; }
+    }
+    const confidence = sum > 0 ? bestV / (sum / (2 * limit + 1)) : 0;
+    return { shift: confidence >= 1.8 ? best : 0, confidence };
+  }
+
   /* ---------------- 생성 ---------------- */
   function rng(seed) { // mulberry32
     let a = seed >>> 0;
@@ -320,5 +353,5 @@
     }
   }
 
-  root.AutoChart = { analyze, estimateTempo, generate, PRESET };
+  root.AutoChart = { analyze, estimateTempo, attackShift, generate, PRESET };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -382,8 +382,83 @@
     return s;
   }
 
+  /* ---------------- osu!mania 채보(.osu) 불러오기: 4키의 일반/롱노트만 가져온다 ---------------- */
+  /** .osu 글 → { title, artist, version, points: [{time, bpm}], notes: [{type, time, end?, lane}] } (시간 = 오디오 시각 ms).
+   *  못 쓰는 파일이면 Error 를 던진다 (메시지를 그대로 보여 준다). */
+  function parseOsu(text) {
+    const sec = {}, kv = {};
+    let cur = '';
+    for (const raw of String(text).split(/\r?\n/)) {
+      const line = raw.trim(), m = /^\[(\w+)\]$/.exec(line);
+      if (m) { cur = m[1]; sec[cur] = sec[cur] || []; continue; }
+      if (!cur || !line || line.startsWith('//')) continue;
+      sec[cur].push(line);
+      if (cur !== 'TimingPoints' && cur !== 'HitObjects') { const i = line.indexOf(':'); if (i > 0) kv[line.slice(0, i).trim()] = line.slice(i + 1).trim(); }
+    }
+    if (!sec.HitObjects) throw new Error('.osu 채보 파일이 아닙니다 (HitObjects 없음)');
+    if (+kv.Mode !== 3) throw new Error('osu!mania 채보가 아닙니다 (건반형만 불러올 수 있습니다)');
+    if (Math.round(+kv.CircleSize) !== K.LANE_COUNT) throw new Error(`${kv.CircleSize}키 채보입니다. 4키만 불러올 수 있습니다`);
+    const points = (sec.TimingPoints || []).map((l) => l.split(',').map(Number))
+      .filter((p) => isNum(p[0]) && p[1] > 0 && isFinite(p[1]) && (p[6] === undefined || p[6] === 1)) // 음수 = 스크롤 속도 변화라 박자가 아니다
+      .map((p) => ({ time: p[0], bpm: Math.round(60000000 / p[1]) / 1000 }))
+      .sort((a, b) => a.time - b.time)
+      .filter((p, i, a) => i === 0 || p.bpm !== a[i - 1].bpm); // 같은 BPM 을 다시 적은 줄은 필요 없다
+    if (!points.length) throw new Error('BPM 정보가 없는 .osu 파일입니다');
+    const notes = [];
+    for (const l of sec.HitObjects) {
+      const a = l.split(','), x = +a[0], time = +a[2], kind = +a[3];
+      if (!isNum(x) || !isNum(time) || !isNum(kind)) continue;
+      const lane = clamp(Math.floor((x * K.LANE_COUNT) / 512), 0, K.LANE_COUNT - 1);
+      const end = kind & 128 ? parseFloat(a[5]) : NaN;
+      notes.push(end > time ? { type: 'hold', time, end, lane } : { type: 'tap', time, lane });
+    }
+    if (!notes.length) throw new Error('노트가 없는 .osu 파일입니다');
+    notes.sort((a, b) => a.time - b.time || a.lane - b.lane);
+    return { title: kv.TitleUnicode || kv.Title || '', artist: kv.ArtistUnicode || kv.Artist || '', version: kv.Version || '', points, notes };
+  }
+
+  /** parseOsu 결과를 우리 채보의 곡 시간으로 옮긴다.
+   *  opts.shift = 소리에 맞추려고 더할 ms. opts.useTiming = true 면 BPM/offset 도 파일 것을 쓰고, 아니면 지금 채보의 박자선에 맞춰 옮긴다.
+   *  반환: { notes, timing, offset, move(노트를 소리 기준으로 옮긴 ms), sameBpm, dropped } */
+  function convertOsu(osu, chart, opts) {
+    const p0 = osu.points[0], bar = 240000 / p0.bpm, mod = (v, m) => ((v % m) + m) % m;
+    const curOff = +chart.meta.offset || 0;
+    const cur = new Timing(chart.timing);
+    const sameBpm = osu.points.length === 1 && cur.pts.length === 1 && Math.abs(cur.pts[0].bpm - p0.bpm) < 0.02;
+    let timing = chart.timing, offset = curOff, toSong, move = opts.shift || 0, grid = null;
+    if (opts.useTiming) {
+      const base = mod(p0.time, bar); // 곡 시간 0 = 마디 첫 박
+      offset = -Math.round(base + move);
+      timing = osu.points.map((p, i) => ({ time: i ? Math.round(p.time - base) : 0, bpm: p.bpm }));
+      toSong = (t) => t - base;
+      grid = new Timing(timing);
+    } else {
+      if (sameBpm) { // 파일의 박을 지금 박자선에서 가장 가까운 박으로
+        const beat = 60000 / p0.bpm;
+        move = mod(cur.pts[0].time - curOff - p0.time + beat / 2, beat) - beat / 2;
+        grid = cur;
+      }
+      toSong = (t) => t + curOff + move;
+    }
+    // .osu 시각은 정수로 잘려 있다: 박을 48등분한 자리에서 몇 ms 안이면 정확한 자리로
+    const fix = (t) => { if (!grid) return Math.round(t); const g = grid.snap(t, 192); return Math.round(Math.abs(g - t) <= 2.5 ? g : t); };
+    const lanes = Array.from({ length: K.LANE_COUNT }, () => []);
+    let dropped = 0;
+    for (const n of osu.notes) {
+      const o = { type: n.type, time: fix(toSong(n.time)), lane: n.lane };
+      if (n.type === 'hold') o.end = fix(toSong(n.end));
+      const list = lanes[n.lane], prev = list[list.length - 1];
+      if (o.time < 0 || (prev && o.time - prev.time < K.SAME_NOTE_MS)) { dropped++; continue; }
+      if (prev && prev.type === 'hold' && o.time - prev.end < 60) prev.end = o.time - 60; // 손을 뗄 틈이 없는 홀드는 조금 일찍 끝낸다
+      list.push(o);
+    }
+    const notes = lanes.flat().map((n) => (n.type === 'hold' && n.end - n.time < 60 ? { type: 'tap', time: n.time, lane: n.lane } : n))
+      .sort((a, b) => a.time - b.time || a.lane - b.lane);
+    return { notes, timing, offset, move, sameBpm, dropped };
+  }
+
   /** 플릭의 폭 (0~1). 채보에 없으면 기본값. */
   const flickWidth = (n) => (isNum(n.width) ? n.width : K.FLICK_DEFAULT_WIDTH);
 
-  root.Core = { K, FX, FX_TYPES, Timing, clamp, round3, isNum, noteStart, noteEnd, fieldAt, flickWidth, newId, defaultChart, fromJSON, toJSON, validate, stats, dedupeLanes };
+  root.Core = { K, FX, FX_TYPES, Timing, clamp, round3, isNum, noteStart, noteEnd, fieldAt, flickWidth, newId, defaultChart, fromJSON, toJSON, validate, stats, dedupeLanes, parseOsu, convertOsu };
 })(typeof window !== 'undefined' ? window : globalThis);
