@@ -24,7 +24,7 @@ const COUNT_MS := 3000.0               # 카운트다운 길이
 const INTRO_OUT_MS := 700.0           # 곡 소개가 사라지기 시작하는 때 (시작 전 ms)
 const BANNER_FONT_SIZE := 40
 const GUIDE_HILITE := Color("ffdb6b")    # 안내 문구에서 [대괄호]로 감싼 부분의 색
-const SKY_ALERT_Y := 0.56             # 스카이 알림 패널의 세로 위치 (화면 높이 비율)
+const SKY_ALERT_Y := 0.6056             # 스카이 알림 패널의 세로 위치 (화면 높이 비율)
 const GUIDE_Y := 0.92               # 안내 문구(튜토리얼)의 세로 위치 (화면 높이 비율). 키 패드 아래: 내려오는 노트를 가리지 않는 자리
 
 var _root: Control
@@ -166,7 +166,8 @@ func set_air_alert(v: Vector4) -> void:
 		var level: float = v.y if i == 0 else v.w
 		_sky[i].visible = level > 0.01
 		_sky[i].modulate.a = level
-		_sky[i].shine = blink
+		_sky[i].show_at(blink, 1.0 - sqrt(blink))      # 번쩍임 = (1 - 진행)^2
+		_sky[i].position.x = (_root.size.x - _SkyAlert.W if i == 1 else 0.0) + (1.0 - level) * (18.0 if i == 1 else -18.0)
 		# 4:3 처럼 좁은 창에서는 공중 판정선 끝 눈금을 가리지 않게 줄인다
 		_sky[i].pivot_offset = Vector2(_SkyAlert.W if i == 1 else 0.0, _SkyAlert.H * 0.5)
 		_sky[i].scale = Vector2.ONE * clampf(_root.size.x / _root.size.y / 1.6, 0.8, 1.0)
@@ -184,23 +185,22 @@ func set_guide(text: String) -> void:
 		_guide_tween.tween_callback(_fill_guide.bind(text))
 		_guide_tween.tween_property(_guide_box, "modulate:a", 1.0, 0.25)
 
-## 문구를 조각 라벨로 나눠 넣는다. [대괄호] 안은 노란색 굵은 글씨(해야 할 동작).
 ## 문구 속 A S D F 중 지금 누를 키의 글자만 노랗게. levels = 레인별 0~1. 매 프레임 불러도 된다.
 func set_guide_keys(levels: Vector4) -> void:
 	for i in mini(_guide_keys.size(), 4):
 		_guide_keys[i].modulate = Ui.TEXT.lerp(GUIDE_HILITE, minf(levels[i] * 2.0, 1.0))
 
-func _fill_guide(text: String) -> void:
+## 문구를 조각 라벨로 나눠 넣는다. [대괄호] 안은 노란색 굵은 글씨(해야 할 동작).
 ## [A S D F] 처럼 한 글자씩이면 키 이름으로 보고 글자마다 따로 켠다(set_guide_keys).
+func _fill_guide(text: String) -> void:
 	for c in _guide.get_children():
 		c.queue_free()
-	var parts: PackedStringArray = text.replace("]", "[").split("[")
 	_guide_keys.clear()
+	var parts: PackedStringArray = text.replace("]", "[").split("[")
 	for i in parts.size():
 		if parts[i] == "":
 			continue
 		var hot: bool = i % 2 == 1
-		_guide.add_child(Ui.t(parts[i], 23, GUIDE_HILITE if hot else Ui.TEXT, 700 if hot else 500))
 		var names: PackedStringArray = parts[i].split(" ")
 		if hot and names.size() == 4 and parts[i].length() == 7:
 			for k in names.size():
@@ -210,6 +210,7 @@ func _fill_guide(text: String) -> void:
 				if k < names.size() - 1:
 					_guide.add_child(Ui.t(" ", 23, Ui.TEXT, 700))
 			continue
+		_guide.add_child(Ui.t(parts[i], 23, GUIDE_HILITE if hot else Ui.TEXT, 700 if hot else 500))
 
 ## 곡이 끝났을 때 잠깐 띄우는 문구 (FULL COMBO 등)
 func show_banner(text: String, color: Color) -> void:
@@ -528,7 +529,7 @@ func _build_countdown() -> void:
 	Ui.place(_count, 0.0, 0.0, 1.0, 1.0)
 	_count_box.add_child(_count)
 
-## 스카이 알림 패널: 화면 양옆 가장자리에 붙는 사선 패널 (왼쪽 LEFT 파랑, 오른쪽 RIGHT 자홍)
+## 스카이 알림: 화면 양옆 끝 (왼쪽 LEFT 파랑, 오른쪽 RIGHT 자홍). 세로 가운데 = 공중 판정선
 func _build_sky_alert() -> void:
 	for i in 2:
 		var p := _SkyAlert.new()
@@ -541,64 +542,81 @@ func _build_sky_alert() -> void:
 		_root.add_child(p)
 		_sky.append(p)
 
-## 게임의 다른 HUD 와 같은 결: 어두운 유리 바탕 + 화면 가장자리에서 번져 들어오는 색 + 가는 네온 선 + 사선 줄.
-## 색 덩어리 패널이 아니라 색은 선과 번짐으로만 쓴다. 깜빡임(shine)에 따라 선과 번짐이 밝아진다.
+## 손이 갈 쪽의 화면 끝에서 새어 나오는 초승달 빛 + LEFT/RIGHT + 공중 판정선 위의 꺾쇠. 상자는 없다.
+## 밝은 초승달은 노트가 다가오는 동안 양 끝에서 가운데로 모이고, 다 모이는 순간이 튕길 때다 (카운트다운/일시정지의 가는 호와 같은 언어).
 class _SkyAlert extends Control:
-	const W := 214.0
-	const H := 84.0
+	const W := 270.0
+	const H := 320.0
 	const LEFT_COLOR := Color("4a8dff")
 	const RIGHT_COLOR := Color("ff4f9e")
+	const INK := Color(0.012, 0.01, 0.03)
+	const REACH := 236.0          # 호의 가장 안쪽이 화면 끝에서 떨어진 거리
+	const R := 226.0              # 호의 반지름
+	const SPAN := 0.64            # 호의 절반 각도 (라디안)
+	const STEPS := 40
+	const TEXT_D := 112.0          # 글자와 꺾쇠의 가운데가 화면 끝에서 떨어진 거리
 	var right: bool = false
-	var shine: float = 0.0:
-		set(v):
-			shine = v
-			queue_redraw()
+	var shine: float = 0.0        # 나타나는 순간 1 -> 0
+	var progress: float = 0.0     # 0 = 막 떴다, 1 = 노트 시각
+
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var col: Color = RIGHT_COLOR if right else LEFT_COLOR
-		# 글자는 화면 가장자리 쪽에 붙인다 (안쪽 사선 끝은 비워 둔다)
-		var l: float = 62.0 if right else 52.0
-		var r: float = -52.0 if right else -62.0
-		var cap := Ui.f("SKY", 10, col.lerp(Color.WHITE, 0.55), "exo", 600, 6)
-		cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if right else HORIZONTAL_ALIGNMENT_LEFT
-		Ui.place(cap, 0.0, 0.0, 1.0, 0.0, l, 13.0, r, 29.0)
-		add_child(cap)
-		var big := Ui.f("RIGHT" if right else "LEFT", 34, Ui.TEXT, "supreme", 700, 2)
-		big.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if right else HORIZONTAL_ALIGNMENT_LEFT
-		Ui.place(big, 0.0, 0.0, 1.0, 0.0, l, 26.0, r, 74.0)
-		add_child(big)
+		var word := Ui.f("RIGHT" if right else "LEFT", 42, Ui.TEXT, "oxanium", 600, 5)
+		word.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var c: float = W - TEXT_D if right else TEXT_D
+		Ui.place(word, 0.0, 0.5, 0.0, 0.5, c - 110.0, -64.0, c + 115.0, -10.0)
+		add_child(word)
+
+	func show_at(p_shine: float, p_progress: float) -> void:
+		shine = p_shine
+		progress = p_progress
+		queue_redraw()
+
+	## 화면 끝에서 안쪽으로 잰 거리 d, 가운데에서 잰 높이 y -> 그리는 좌표 (오른쪽은 좌우를 뒤집는다)
+	func _at(d: float, y: float) -> Vector2:
+		return Vector2(W - d if right else d, H * 0.5 + y)
+
+	## 호를 따라가는 띠. 안쪽 반지름 r0 의 색 c0 에서 바깥 r1 의 색 c1 로 변하고, 양 끝(|각도| = half)으로 갈수록 가늘고 옅어진다.
+	func _band(r0: float, c0: Color, r1: float, c1: Color, half: float, taper: bool) -> void:
+		var pts := PackedVector2Array()
+		var cols := PackedColorArray()
+		var idx := PackedInt32Array()
+		var mid: float = (r0 + r1) * 0.5
+		for i in STEPS + 1:
+			var u: float = float(i) / STEPS * 2.0 - 1.0
+			var k: float = cos(u * PI * 0.5)
+			var dir := Vector2.from_angle(u * half)
+			for e in 2:
+				var r: float = r0 if e == 0 else r1
+				if taper:
+					r = lerpf(mid, r, k)
+				pts.append(_at(REACH - R + dir.x * r, dir.y * r))
+				var c: Color = c0 if e == 0 else c1
+				cols.append(Color(c, c.a * (minf(k * 2.0, 1.0) if taper else k * k)))
+			if i < STEPS:
+				var b: int = i * 2
+				idx.append_array([b, b + 1, b + 2, b + 1, b + 3, b + 2])
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), idx, pts, cols)
+
 	func _draw() -> void:
 		var col: Color = RIGHT_COLOR if right else LEFT_COLOR
-		var hot: Color = col.lerp(Color.WHITE, 0.25 + 0.45 * shine)
-		var skew: float = size.y * Ui.SLANT
-		var w: float = size.x
-		var h: float = size.y
-		# x 를 "화면 가장자리에서 안쪽으로 잰 거리"로 다룬다. 오른쪽 패널은 좌우를 뒤집어 그린다
-		var fx := func(d: float, y: float) -> Vector2:
-			var slant: float = skew * (1.0 - y / h) if right else skew * (y / h)
-			return Vector2(w - d + slant - skew, y) if right else Vector2(d - slant, y)
-		# 어두운 유리 바탕
-		draw_colored_polygon(PackedVector2Array([fx.call(-skew, 0.0), fx.call(w, 0.0), fx.call(w, h), fx.call(-skew, h)]),
-			Color(0.03, 0.025, 0.07, 0.8))
-		# 가장자리에서 번져 들어오는 색
-		var wash := Color(col, 0.34 + 0.22 * shine)
-		var none := Color(col, 0.0)
-		draw_polygon(PackedVector2Array([fx.call(-skew, 0.0), fx.call(w * 0.8, 0.0), fx.call(w * 0.8, h), fx.call(-skew, h)]),
-			PackedColorArray([wash, none, none, wash]))
-		# 위아래 가는 선
-		for y: float in [0.0, h - 1.5]:
-			draw_polygon(PackedVector2Array([fx.call(-skew, y), fx.call(w, y), fx.call(w, y + 1.5), fx.call(-skew, y + 1.5)]),
-				PackedColorArray([Color(hot, 0.95), Color(hot, 0.5), Color(hot, 0.5), Color(hot, 0.95)]))
-		# 안쪽 끝의 사선 줄 (굵은 줄 + 가는 줄)
-		for bar: Vector2 in [Vector2(8.0, 12.0), Vector2(28.0, 4.0)]:
-			draw_colored_polygon(PackedVector2Array([
-				fx.call(w + bar.x, 0.0), fx.call(w + bar.x + bar.y, 0.0), fx.call(w + bar.x + bar.y, h), fx.call(w + bar.x, h)]), Color(hot, 0.95))
-		# 방향 쐐기 두 겹 (바깥쪽을 가리킨다)
-		var cy: float = h * 0.5 + 6.0
-		for k: float in [0.0, 9.0]:
-			var tip: float = 14.0 + k
-			draw_polyline(PackedVector2Array([fx.call(tip + 9.0, cy - 11.0), fx.call(tip, cy), fx.call(tip + 9.0, cy + 11.0)]),
-				Color(hot, 0.95 - k * 0.05), 2.5, true)
+		var core: Color = col.lerp(Color.WHITE, 0.55 + 0.25 * shine)
+		# 글자 뒤 그늘: 호 안쪽만 어둡고 가장자리가 없다
+		_band(0.0, Color(INK, 0.9), R, Color(INK, 0.62), SPAN * 1.5, false)
+		# 호 안쪽으로 스미는 빛, 바깥으로 살짝 번지는 빛
+		var glow: float = 0.4 + 0.2 * shine
+		_band(R - 110.0, Color(col, 0.0), R, Color(col, glow), SPAN * 1.15, false)
+		_band(R, Color(col, glow * 0.8), R + 22.0, Color(col, 0.0), SPAN * 1.15, false)
+		# 가는 바탕 호 + 가운데로 모이는 초승달
+		_band(R - 1.0, Color(col, 0.6), R, Color(col, 0.6), SPAN, false)
+		var half: float = SPAN * lerpf(1.0, 0.08, progress)
+		_band(R - 7.0, Color(core, 1.0), R + 0.5, Color(core, 1.0), half, true)
+		# 공중 판정선 위에서 바깥으로 흘러가는 꺾쇠
+		for i in 3:
+			var u: float = (i + fposmod(progress * 2.0, 1.0)) / 3.0
+			var tip: float = TEXT_D + 42.0 - u * 96.0
+			draw_polyline(PackedVector2Array([_at(tip + 12.0, 26.0 - 13.0), _at(tip, 26.0), _at(tip + 12.0, 26.0 + 13.0)]),
+				Color(core, sin(u * PI)), 3.0, true)
 
 ## 안내 문구: 가장자리 없는 그늘 + 문구
 func _build_guide() -> void:

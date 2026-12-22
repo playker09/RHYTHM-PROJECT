@@ -60,7 +60,7 @@ func sample(now_ms: float, cursor_x: float) -> Vector4:
 		from = e.x
 		var u: float = (now_ms - (e.time - LEAD_MS)) / LEAD_MS
 		var blink: float = pow(1.0 - u, 2.0)
-		var level: float = smoothstep(0.0, 0.12, u) * (1.0 - smoothstep(0.85, 1.0, u))
+		var level: float = smoothstep(0.0, 0.12, u) * (1.0 - smoothstep(0.93, 1.0, u))
 		if e.side < 0.0 and level >= out.y:
 			out.x = blink
 			out.y = level
