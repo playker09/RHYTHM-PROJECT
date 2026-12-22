@@ -64,6 +64,7 @@ var _sky: Array[_SkyAlert] = []     # 스카이 알림 패널 [왼쪽, 오른쪽
 var _guide_box: Control
 var _guide: HBoxContainer
 var _guide_text: String = ""
+var _guide_keys: Array[Label] = []    # 문구 속 A S D F 글자 (누를 키만 노랗게)
 var _guide_tween: Tween
 
 var _judge_edge: Label              # 글자 둘레의 가는 색 선
@@ -184,15 +185,31 @@ func set_guide(text: String) -> void:
 		_guide_tween.tween_property(_guide_box, "modulate:a", 1.0, 0.25)
 
 ## 문구를 조각 라벨로 나눠 넣는다. [대괄호] 안은 노란색 굵은 글씨(해야 할 동작).
+## 문구 속 A S D F 중 지금 누를 키의 글자만 노랗게. levels = 레인별 0~1. 매 프레임 불러도 된다.
+func set_guide_keys(levels: Vector4) -> void:
+	for i in mini(_guide_keys.size(), 4):
+		_guide_keys[i].modulate = Ui.TEXT.lerp(GUIDE_HILITE, minf(levels[i] * 2.0, 1.0))
+
 func _fill_guide(text: String) -> void:
+## [A S D F] 처럼 한 글자씩이면 키 이름으로 보고 글자마다 따로 켠다(set_guide_keys).
 	for c in _guide.get_children():
 		c.queue_free()
 	var parts: PackedStringArray = text.replace("]", "[").split("[")
+	_guide_keys.clear()
 	for i in parts.size():
 		if parts[i] == "":
 			continue
 		var hot: bool = i % 2 == 1
 		_guide.add_child(Ui.t(parts[i], 23, GUIDE_HILITE if hot else Ui.TEXT, 700 if hot else 500))
+		var names: PackedStringArray = parts[i].split(" ")
+		if hot and names.size() == 4 and parts[i].length() == 7:
+			for k in names.size():
+				var key := Ui.t(names[k], 23, Color.WHITE, 700)
+				_guide.add_child(key)
+				_guide_keys.append(key)
+				if k < names.size() - 1:
+					_guide.add_child(Ui.t(" ", 23, Ui.TEXT, 700))
+			continue
 
 ## 곡이 끝났을 때 잠깐 띄우는 문구 (FULL COMBO 등)
 func show_banner(text: String, color: Color) -> void:

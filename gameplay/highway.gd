@@ -20,6 +20,8 @@ const CURSOR_OUT_COLOR := Color(1.0, 0.3, 0.32)
 const ALERT_COLOR := Color(0.92, 0.86, 1.0)      # 스카이 알림 (공중 판정선이 밝게 깜빡인다)
 const FOCUS_COLOR := Color(1.0, 0.78, 0.12)      # 튜토리얼에서 "여기를 조작하세요" 강조 (노랑)
 const FOCUS_TEXT := Color(1.0, 0.86, 0.42)
+const LABEL_COLOR := Color(0.82, 0.86, 1.0, 0.8)
+const CUE_ARROW_SIZE := Vector2(3.0, 0.5)
 
 # 그리는 순서 (반투명끼리). 작을수록 먼저 그린다.
 const ORDER_FLOOR := -4
@@ -34,6 +36,7 @@ const METAL_SHADER := preload("res://gameplay/shaders/metal.gdshader")
 const NEON_SHADER := preload("res://gameplay/shaders/neon.gdshader")
 const BEAM_SHADER := preload("res://gameplay/shaders/beam.gdshader")
 const RECEPTOR_SHADER := preload("res://gameplay/shaders/receptor.gdshader")
+const CUE_ARROW_SHADER := preload("res://gameplay/shaders/cue_arrow.gdshader")
 const CURSOR_SHADER := preload("res://gameplay/shaders/air_cursor.gdshader")
 const MARKER_SHADER := preload("res://gameplay/shaders/air_marker.gdshader")
 const MARKER_COUNT := 3                          # 동시에 띄울 수 있는 도착 지점 마커 수
@@ -58,12 +61,12 @@ var _cursor_pole: ShaderMaterial
 var _cursor_x: float = 0.0
 var _cursor_out: bool = false
 var _air_mats: Array[ShaderMaterial] = []
-var _focus: String = ""             # "" | "keys" | "air"
-var _focus_keys: float = 0.0        # 0~1 로 부드럽게 따라간다
-var _focus_air: float = 0.0
-var _cue := Vector4.ZERO             # 레인별 "이제 이 키" 정도 (0~1)
+var key_cue := Vector4.ZERO           # 튜토리얼: 레인별 "이제 이 키" 정도 (0~1, 부드럽게 따라간 값)
 var _cue_target := Vector4.ZERO
-var _focus_t: float = 0.0
+var _air_cue := Vector2.ZERO          # 튜토리얼: (커서 강조 정도, 움직일 쪽)
+var _air_target := Vector2.ZERO
+var _cue_arrow: MeshInstance3D
+var _cue_arrow_mat: ShaderMaterial
 var _alert: float = 0.0             # 스카이 알림 세기 0~1
 var _markers: Array[MeshInstance3D] = []     # 스카이 도착 지점 마커 풀
 
@@ -127,7 +130,7 @@ func _ready() -> void:
 		label.outline_size = 0
 		label.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
 		label.position = Vector3(x, 0.045, PAD_Z)
-		label.modulate = Color(0.82, 0.86, 1.0, 0.8)
+		label.modulate = LABEL_COLOR
 		label.render_priority = ORDER_NOTE
 		add_child(label)
 		_pad_labels.append(label)
@@ -237,6 +240,15 @@ func _build_air() -> void:
 	dot.material_override = _cursor_mat
 	dot.extra_cull_margin = 2.0
 	_cursor.add_child(dot)
+	# 튜토리얼: 움직일 쪽을 가리키는 꺾쇠 (평소엔 숨김)
+	_cue_arrow = MeshInstance3D.new()
+	var am := QuadMesh.new()
+	am.size = CUE_ARROW_SIZE
+	_cue_arrow.mesh = am
+	_cue_arrow_mat = fx_mat(CUE_ARROW_SHADER, ORDER_FX + 1, {"size": CUE_ARROW_SIZE, "color": FOCUS_COLOR})
+	_cue_arrow.material_override = _cue_arrow_mat
+	_cue_arrow.visible = false
+	_cursor.add_child(_cue_arrow)
 
 ## 곡 시간에 맞춰 바닥 박자선과 맥동을 움직인다. 매 프레임 호출. [박 수, 박 길이(m), 맥동] 을 돌려준다.
 func sync(now_ms: float, timing: TimingMap, speed_per_ms: float) -> Array[float]:
@@ -274,7 +286,7 @@ func _process(delta: float) -> void:
 	_floor_mat.set_shader_parameter("press", v)
 	if _cursor != null:
 		_cursor.position.x = lerpf(_cursor.position.x, _cursor_x, 1.0 - exp(-delta * 60.0))
-	_update_focus(delta)
+	_update_cue(delta)
 
 ## 스카이 알림: 곧 공중 노트가 나온다. strength 0~1 만큼 공중 판정선이 밝아진다 (옆 패널은 Hud 가 그린다). 매 프레임 호출.
 func set_air_alert(strength: float) -> void:
@@ -295,36 +307,28 @@ func set_air_markers(list: Array[Vector3]) -> void:
 		mat.set_shader_parameter("level", m.y)
 		mat.set_shader_parameter("approach", m.z)
 
-## 튜토리얼 강조: "keys" = 키 패드(A S D F), "air" = 공중 판정선과 커서, "" = 없음. 매 프레임 넘겨도 된다.
-func set_focus(kind: String) -> void:
-	_focus = kind
+## 튜토리얼 강조 (TutorialCue 결과). keys = 레인별 정도, air = (정도, 움직일 쪽). 매 프레임 넘긴다.
+func set_cue(keys: Vector4, air: Vector2) -> void:
+	_cue_target = keys
+	_air_target = air
 
-## 튜토리얼: 레인별로 다음 노트가 다가온 정도(0~1). 그 키만 밝아진다. 매 프레임 넘긴다.
-func set_key_cue(levels: Vector4) -> void:
-	_cue_target = levels
-
-func _update_focus(delta: float) -> void:
-	if _pad_mats.is_empty() or _cursor_mat == null:
-		return      # 메뉴의 길에는 키 패드와 커서가 없다
-	var k: float = 1.0 - exp(-delta * 8.0)
-	_focus_keys = lerpf(_focus_keys, 1.0 if _focus == "keys" else 0.0, k)
-	_focus_air = lerpf(_focus_air, 1.0 if _focus == "air" else 0.0, k)
-	_focus_t += delta
-	var pulse: float = 0.8 + 0.2 * sin(_focus_t * 3.0)      # 느린 숨
-	# 키 패드: 테두리에 가는 선이 켜지고, 눌러야 할 키가 노트를 따라 밝아진다
-	_cue = _cue.lerp(_cue_target, 1.0 - exp(-delta * 18.0))
-	for i in _pad_mats.size():
-		_pad_mats[i].set_shader_parameter("focus", _focus_keys)
-		_pad_mats[i].set_shader_parameter("cue", _cue[i])
-		var base: Color = Color(1.0, 1.0, 1.0) if _press_target[i] > 0.5 else Color(0.82, 0.86, 1.0, 0.8)
-		_pad_labels[i].modulate = base.lerp(FOCUS_TEXT, _focus_keys * (0.45 + 0.55 * _cue[i]) * (1.0 - _press[i]))
-	# 공중: 판정선과 양 끝 꺾쇠, 커서가 노랗게
-	var b: float = _focus_air * pulse
+func _update_cue(delta: float) -> void:
 	for m in _air_mats:
-		m.set_shader_parameter("color", AIR_LINE_COLOR.lerp(FOCUS_COLOR, b).lerp(ALERT_COLOR, _alert * 0.7))
-		m.set_shader_parameter("energy", 1.8 + 0.8 * b + 1.5 * _alert)
+		m.set_shader_parameter("color", AIR_LINE_COLOR.lerp(ALERT_COLOR, _alert * 0.7))
+		m.set_shader_parameter("energy", 1.8 + 1.5 * _alert)
+	if _cursor_mat == null or _pad_mats.is_empty():
+		return      # 메뉴의 길에는 키 패드와 커서가 없다
+	key_cue = key_cue.lerp(_cue_target, 1.0 - exp(-delta * 18.0))
+	_air_cue = _air_cue.lerp(_air_target, 1.0 - exp(-delta * 10.0))
+	for i in _pad_mats.size():
+		_pad_mats[i].set_shader_parameter("cue", key_cue[i])
+		var base: Color = LABEL_COLOR.lerp(FOCUS_TEXT, minf(key_cue[i] * 2.0, 1.0))
+		_pad_labels[i].modulate = base.lerp(Color.WHITE, _press_target[i])
+	_cue_arrow.visible = _air_cue.x * absf(_air_cue.y) > 0.01
+	_cue_arrow_mat.set_shader_parameter("level", _air_cue.x)
+	_cue_arrow_mat.set_shader_parameter("dir", _air_cue.y)
 	if not _cursor_out:
-		var c: Color = CURSOR_COLOR.lerp(FOCUS_COLOR, _focus_air * (0.5 + 0.5 * pulse))
+		var c: Color = CURSOR_COLOR.lerp(FOCUS_COLOR, _air_cue.x)
 		_cursor_mat.set_shader_parameter("color", c)
 		_cursor_pole.set_shader_parameter("color", c)
 
@@ -347,7 +351,7 @@ func set_lane_pressed(lane: int, pressed: bool) -> void:
 	if pressed:
 		_press[lane] = 1.0      # 누르는 순간은 즉시 밝아진다
 	if lane < _pad_labels.size():
-		_pad_labels[lane].modulate = Color(1.0, 1.0, 1.0) if pressed else Color(0.82, 0.86, 1.0, 0.8)
+		_pad_labels[lane].modulate = Color.WHITE if pressed else LABEL_COLOR
 
 # --- 헬퍼 ---
 func _add_plane(size: Vector2, pos: Vector3, mat: Material) -> MeshInstance3D:

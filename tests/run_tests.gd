@@ -459,7 +459,22 @@ func test_chart_summary() -> void:
 	_check(guides.size() >= 4, "tutorial guides load")
 	_check(ChartLoader.guide_at(guides, 5000.0, false).contains("A S D F"), "guide_at picks the active text")
 	_check(ChartLoader.guide_at(guides, 25000.0, true) != ChartLoader.guide_at(guides, 25000.0, false), "guide_at controller variant")
-	_check(ChartLoader.focus_at(guides, 5000.0) == "keys" and ChartLoader.focus_at(guides, 25000.0) == "air" and ChartLoader.focus_at(guides, -1000.0) == "", "focus_at picks the control to highlight")
+	# 튜토리얼 강조: 지금 조작할 것 하나만
+	var cue: Vector4 = TutorialCue.keys(tut.notes, 3900.0)
+	_check(cue.x > 0.8 and cue.y == 0.0 and cue.z == 0.0 and cue.w == 0.0, "cue lights only the next key")
+	_check(TutorialCue.keys(tut.notes, 1000.0) == Vector4.ZERO, "no key cue when nothing is near")
+	for n in tut.notes:
+		n.judged = n.time < 17000.0 and n.type == NoteData.Type.TAP
+	cue = TutorialCue.keys(tut.notes, 17900.0)
+	_check(cue.y == 1.0 and cue.z == 0.0, "hold stays lit until its end")
+	_check(TutorialCue.keys(tut.notes, 18000.0).y == 0.0, "hold cue ends with the hold")
+	_check(TutorialCue.keys(tut.notes, 25000.0) == Vector4.ZERO, "no key cue during the mouse part")
+	_check(TutorialCue.air(tut.notes, 5000.0, 0.5, Vector4.ZERO) == Vector2.ZERO, "no cursor cue during the key part")
+	_check(TutorialCue.air(tut.notes, 25500.0, 0.9, Vector4.ZERO).y == -1.0 and TutorialCue.air(tut.notes, 27200.0, 0.2, Vector4.ZERO).y == 1.0, "field cue points to the area")
+	_check(TutorialCue.air(tut.notes, 25700.0, 0.3, Vector4.ZERO).y == 0.0, "field cue has no arrow when already there")
+	_check(TutorialCue.air(tut.notes, 32000.0, 0.5, Vector4(0.0, 0.0, 0.2, 1.0)) == Vector2(1.0, 1.0), "flick cue follows the sky alert")
+	for n in tut.notes:
+		n.reset_runtime()
 	_check(ChartLoader.guide_at(guides, -1000.0, false) == "" and ChartLoader.load_guides("res://charts/sample").is_empty(), "no guide outside ranges / without guide.json")
 	# 오디오 4초 중 채보 2초 구간만 쓰고, 그 구간 최댓값을 1로 맞춘다
 	var w: PackedFloat32Array = ChartLoader.resample_peaks(PackedFloat32Array([0.5, 0.25, 1.0, 1.0]), 4000.0, 2000.0, 2)

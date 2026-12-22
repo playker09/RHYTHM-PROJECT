@@ -65,8 +65,7 @@ static func _load_song(base: String, fallback_title: String) -> Dictionary:
 	return song
 
 ## 곡 폴더의 guide.json(화면 안내 문구, 튜토리얼용)을 읽는다. 없으면 빈 배열.
-## 항목 = {time, end, text, pad, focus}  (ms. pad = 컨트롤러용 문구, 없으면 text 와 같다.
-##   focus = 그동안 노랗게 강조할 조작 부위: "keys"(키 패드) | "air"(공중 판정선·커서) | "")
+## 항목 = {time, end, text, pad}  (ms. pad = 컨트롤러용 문구, 없으면 text 와 같다)
 static func load_guides(base_dir: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var path := base_dir.path_join("guide.json")
@@ -86,8 +85,7 @@ static func load_guides(base_dir: String) -> Array[Dictionary]:
 			continue
 		var text: String = d["text"]
 		out.append({"time": float(d["time"]), "end": float(d["end"]), "text": text,
-			"pad": str(d["pad"]) if typeof(d.get("pad")) == TYPE_STRING else text,
-			"focus": str(d["focus"]) if typeof(d.get("focus")) == TYPE_STRING else ""})
+			"pad": str(d["pad"]) if typeof(d.get("pad")) == TYPE_STRING else text})
 	return out
 
 ## 곡 시간 t 에 띄울 안내 문구. 없으면 "".
@@ -95,13 +93,6 @@ static func guide_at(guides: Array[Dictionary], t: float, controller: bool) -> S
 	for g in guides:
 		if t >= g["time"] and t < g["end"]:
 			return g["pad"] if controller else g["text"]
-	return ""
-
-## 곡 시간 t 에 강조할 조작 부위("keys" | "air"). 없으면 "".
-static func focus_at(guides: Array[Dictionary], t: float) -> String:
-	for g in guides:
-		if t >= g["time"] and t < g["end"]:
-			return g["focus"]
 	return ""
 
 static func find_jacket(base: String) -> String:

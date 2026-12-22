@@ -1,14 +1,13 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never;
 // 키 패드: 레인이 카메라 쪽으로 이어진 검은 금속 판. 판정선 쪽 가장자리에만 빛이 얇게 걸리고, 누르면 그쪽부터 빛이 차오른다.
-// 튜토리얼에서는 테두리에 노란 가는 선이 켜지고(focus), 눌러야 할 키만 노트가 다가올수록 밝아진다(cue).
+// 튜토리얼에서는 지금 눌러야 할 키만 노트가 다가올수록 노랗게 켜진다(cue). 누르고 있어도 테두리는 남는다(Hold: 아직 떼지 말 것).
 uniform vec2 size = vec2(1.1, 0.84);
 uniform vec2 body = vec2(0.98, 0.6);
 uniform vec3 color : source_color = vec3(0.6, 0.64, 1.0);
 uniform vec3 hot : source_color = vec3(0.6, 0.94, 1.0);
 uniform vec3 guide : source_color = vec3(1.0, 0.8, 0.2);
 uniform float press = 0.0;
-uniform float focus = 0.0;
 uniform float cue = 0.0;
 
 void fragment() {
@@ -28,9 +27,8 @@ void fragment() {
 	c = mix(c, hot * (0.09 + 0.95 * exp(-v * 2.6) + line * 0.9), press);
 	// 튜토리얼 강조
 	float frame = max(max(top, side), bottom);
-	float g = focus * (1.0 - press * 0.75);
-	c = mix(c, guide * mix(0.42, 1.25, cue), frame * g);
-	c += guide * g * cue * 0.34 * exp(-v * 1.6);
+	c = mix(c, guide * 1.25, frame * smoothstep(0.0, 0.5, cue));
+	c += guide * (1.0 - press) * cue * 0.4 * exp(-v * 1.4);
 
 	ALBEDO = c;
 	ALPHA = inside * mix(0.86, 0.95, press);
