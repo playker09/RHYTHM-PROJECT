@@ -104,7 +104,7 @@ func _ready() -> void:
 	_root.add_child(_disc)
 	_preview_note = Ui.t("", 14, Ui.TEXT_2)
 	_preview_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	right.add_child(_preview_note)
+	_root.add_child(_preview_note)
 
 	# --- 아래 ---
 	var foot := Ui.hbox(0)
@@ -179,11 +179,13 @@ func _input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if not visible:
 		return
-	var r: float = minf(_area.size.y * 0.5 - 22.0, _area.size.x * 0.3)
+	var r: float = minf(_area.size.y * 0.5 - 32.0, _area.size.x * 0.3)
 	var c: Vector2 = _area.global_position + _area.size * 0.5
 	_disc.follow(Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0))
 	_glow.size = Vector2(r, r) * 2.0 * GLOW_SPAN
 	_glow.position = c - _glow.size * 0.5
+	_preview_note.position = Vector2(c.x - 240.0, c.y + r + 24.0)
+	_preview_note.size = Vector2(480.0, 0.0)
 	var key: String = _rows[_index].key
 	var want: float = _read(key) if key in ["volume", "hit"] else 0.35
 	_reach = lerpf(_reach, want, 1.0 - exp(-delta * 9.0))

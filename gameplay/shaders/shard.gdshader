@@ -7,6 +7,7 @@ uniform float pulse = 0.0;
 uniform float fade_far = 170.0;
 uniform float scroll = 0.0;
 uniform float range_z = 180.0;
+uniform float amount = 1.0;            // 조각 크기 (0 = 사라짐, 결과 화면)
 varying vec3 wn;
 varying vec3 wpos;
 
@@ -17,7 +18,7 @@ void vertex() {
 	mat3 ry = mat3(vec3(cos(a), 0.0, -sin(a)), vec3(0.0, 1.0, 0.0), vec3(sin(a), 0.0, cos(a)));
 	float b = TIME * sp * 0.6 + ph * 2.0;
 	mat3 rx = mat3(vec3(1.0, 0.0, 0.0), vec3(0.0, cos(b), sin(b)), vec3(0.0, -sin(b), cos(b)));
-	vec3 v = ry * rx * VERTEX;
+	vec3 v = ry * rx * VERTEX * amount;
 	vec3 n = ry * rx * NORMAL;
 	vec4 w = MODEL_MATRIX * vec4(v, 1.0);
 	// 카메라 쪽으로 천천히 흘러오고, 지나가면 뒤로 돌아간다

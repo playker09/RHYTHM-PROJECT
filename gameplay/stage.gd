@@ -101,6 +101,10 @@ func set_reveal(v: float) -> void:
 	for m: ShaderMaterial in [_sky_mat, _abyss_mat, _stone_mat, _shard_mat]:
 		m.set_shader_parameter("reveal", v)
 
+## 떠다니는 결정을 거둔다 (글자와 그래프 뒤에 겹치지 않게)
+func hide_shards(time: float) -> void:
+	create_tween().tween_method(func(v: float): _shard_mat.set_shader_parameter("amount", v), 1.0, 0.0, time)
+
 ## 플레이 중에는 1: 회랑의 빛을 줄여 노트가 배경보다 먼저 보이게 한다. 메뉴는 0.
 func set_calm(v: float) -> void:
 	_stone_mat.set_shader_parameter("calm", v)

@@ -166,6 +166,9 @@ func set_air_alert(v: Vector4) -> void:
 		_sky[i].visible = level > 0.01
 		_sky[i].modulate.a = level
 		_sky[i].shine = blink
+		# 4:3 처럼 좁은 창에서는 공중 판정선 끝 눈금을 가리지 않게 줄인다
+		_sky[i].pivot_offset = Vector2(_SkyAlert.W if i == 1 else 0.0, _SkyAlert.H * 0.5)
+		_sky[i].scale = Vector2.ONE * clampf(_root.size.x / _root.size.y / 1.6, 0.8, 1.0)
 
 ## 화면 가운데 아래의 안내 문구(튜토리얼). "" 이면 사라진다. 같은 문구를 매 프레임 넘겨도 된다.
 func set_guide(text: String) -> void:

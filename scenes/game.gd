@@ -182,6 +182,8 @@ func _process(_delta: float) -> void:
 func _open_result(is_new: bool) -> void:
 	stage.set_view("result", ResultScreen.CAMERA_TIME)
 	stage.set_calm(0.6)
+	stage.hide_shards(0.9)
+	hit_fx.visible = false
 	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	tw.tween_property(highway, "position:y", Stage.ABYSS_Y - 2.0, 0.9)
 	tw.tween_callback(highway.hide)

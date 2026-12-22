@@ -133,7 +133,8 @@ func _process(_delta: float) -> void:
 	_disc.follow(_stage.eclipse_rect())
 	var c: Vector2 = _disc.center
 	_ring.center = c
-	_ring.radius = _disc.radius * RING
+	# 좁은 창에서는 호가 화면 왼쪽 끝에 닿지 않게 줄인다
+	_ring.radius = minf(_disc.radius * RING, (c.x - 20.0) * _disc.size.y / maxf(_disc.size.x, 1.0))
 	_ring.stretch = _disc.size.x / maxf(_disc.size.y, 1.0)
 	_ring.queue_redraw()
 	var top: float = c.y + _disc.radius * RING + 8.0
