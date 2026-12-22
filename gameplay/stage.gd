@@ -107,7 +107,8 @@ func hide_shards(time: float) -> void:
 
 ## 플레이 중에는 1: 회랑의 빛을 줄여 노트가 배경보다 먼저 보이게 한다. 메뉴는 0.
 func set_calm(v: float) -> void:
-	_stone_mat.set_shader_parameter("calm", v)
+	for m: ShaderMaterial in [_stone_mat, _shard_mat]:
+		m.set_shader_parameter("calm", v)
 
 ## 일식을 소실점에서 이만큼 올린다 (라디안)
 func set_eclipse_lift(v: float) -> void:

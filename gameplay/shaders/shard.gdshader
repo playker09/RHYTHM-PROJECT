@@ -7,6 +7,7 @@ uniform float pulse = 0.0;
 uniform float fade_far = 170.0;
 uniform float scroll = 0.0;
 uniform float range_z = 180.0;
+uniform float calm = 0.0;              // 1 = 플레이 중: 반사광을 거의 끈다 (노트로 착각하지 않게)
 uniform float amount = 1.0;            // 조각 크기 (0 = 사라짐, 결과 화면)
 varying vec3 wn;
 varying vec3 wpos;
@@ -37,7 +38,7 @@ void fragment() {
 	float nv = clamp(dot(n, -view_dir), 0.0, 1.0);
 	float ang = acos(clamp(-reflect(view_dir, n).z, -1.0, 1.0));
 	float sheen = exp(-ang * 2.4) * (0.15 + 0.85 * pow(1.0 - nv, 2.0));
-	vec3 c = tone * 0.006 + mix(tone, vec3(1.0, 0.92, 1.0), 0.5) * sheen * 1.1;
+	vec3 c = tone * 0.006 + mix(tone, vec3(1.0, 0.92, 1.0), 0.5) * sheen * mix(1.1, 0.1, calm);
 	float d = max(-wpos.z, 0.0);
 	float fog = max(1.0 - exp(-d * d / 5200.0), smoothstep(fade_far * 0.7, fade_far * 0.95, d));
 	ALBEDO = mix(c, atmosphere(view_dir, pulse), fog);
