@@ -16,7 +16,7 @@ void fragment() {
 	// 테는 네 꼭짓점 근처만 남긴다
 	ring *= smoothstep(0.1, 0.2, abs(abs(p.x) - abs(p.y)));
 	float flare = exp(-abs(p.y) * 46.0) * (1.0 - abs(p.x)) * (1.0 - abs(p.x)) + exp(-abs(p.x) * 46.0) * (1.0 - abs(p.y)) * (1.0 - abs(p.y)) * 0.55;
-	float halo = max(exp(-length(p) * 4.5) - 0.011, 0.0) * 0.5;
+	float halo = max(exp(-length(p) * 4.5) - 0.011, 0.0) * 0.28;
 	vec3 c = mix(color, vec3(1.0), body * 0.8) * 2.0;
 	ALBEDO = c;
 	ALPHA = clamp(body + ring * 0.9 + flare * 0.8 + halo, 0.0, 1.0);

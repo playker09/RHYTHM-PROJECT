@@ -1,7 +1,7 @@
 class_name HitFx
 extends Node3D
 ## 판정 성공 이펙트. 풀로 재사용하고 판정 로직에는 관여하지 않는다.
-## 레인 노트 = 노트 자리의 판이 벌어지는 빛 + 불꽃 + 낮은 빛기둥, 플릭 = 튕긴 방향으로 지나가는 빛, tick = 작은 반짝임.
+## 레인 노트 = 판정선에서 앞뒤로 퍼지는 파문 + 작은 불티 + 낮은 빛기둥, 플릭 = 튕긴 방향으로 지나가는 빛, tick = 작은 반짝임.
 
 const BURST_POOL := 32
 const SPARK_POOL := 10
@@ -55,25 +55,33 @@ func setup(judge: Judge, field: FieldController) -> void:
 func _make_sparks() -> GPUParticles3D:
 	var p := GPUParticles3D.new()
 	p.amount = 12
-	p.lifetime = 0.42
+	p.lifetime = 0.5
 	p.one_shot = true
 	p.explosiveness = 1.0
 	p.interpolate = false
 	p.fract_delta = false
 	p.local_coords = true
 	p.emitting = false
-	p.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Z_BILLBOARD_Y_TO_VELOCITY
+	p.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Z_BILLBOARD
 	p.visibility_aabb = AABB(Vector3(-4.0, -2.0, -4.0), Vector3(8.0, 6.0, 8.0))
 	var pm := ParticleProcessMaterial.new()
 	pm.direction = Vector3(0.0, 1.0, 0.1)
-	pm.spread = 34.0
-	pm.initial_velocity_min = 2.0
-	pm.initial_velocity_max = 6.5
-	pm.gravity = Vector3(0.0, -9.0, 0.0)
-	pm.damping_min = 2.0
-	pm.damping_max = 4.0
-	pm.scale_min = 0.5
-	pm.scale_max = 1.25
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(GameConst.LANE_WIDTH * 0.32, 0.02, 0.05)
+	pm.spread = 26.0
+	pm.initial_velocity_min = 0.8
+	pm.initial_velocity_max = 4.2
+	pm.gravity = Vector3(0.0, -1.5, 0.0)
+	pm.damping_min = 4.0
+	pm.damping_max = 8.0
+	pm.scale_min = 0.35
+	pm.scale_max = 1.0
+	var shrink := Curve.new()
+	shrink.add_point(Vector2(0.0, 1.0))
+	shrink.add_point(Vector2(1.0, 0.0))
+	var shrink_tex := CurveTexture.new()
+	shrink_tex.curve = shrink
+	pm.scale_curve = shrink_tex
 	var ramp := Gradient.new()
 	ramp.set_color(0, Color(1.0, 1.0, 1.0, 1.0))
 	ramp.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
@@ -82,7 +90,7 @@ func _make_sparks() -> GPUParticles3D:
 	pm.color_ramp = tex
 	p.process_material = pm
 	var q := QuadMesh.new()
-	q.size = Vector2(0.016, 0.17)
+	q.size = Vector2(0.125, 0.125)
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -90,12 +98,29 @@ func _make_sparks() -> GPUParticles3D:
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.vertex_color_use_as_albedo = true
 	m.albedo_color = Color(1.6, 1.6, 1.6)
+	m.albedo_texture = _ember_texture()
 	m.no_depth_test = true
 	m.render_priority = Highway.ORDER_FX
 	q.material = m
 	p.draw_pass_1 = q
 	add_child(p)
 	return p
+
+static var _ember: GradientTexture2D
+## 불티 하나: 가운데가 또렷하고 둘레가 부드러운 점
+static func _ember_texture() -> GradientTexture2D:
+	if _ember == null:
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([0.0, 0.22, 0.45, 1.0])
+		g.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0.9), Color(1, 1, 1, 0.16), Color(1, 1, 1, 0.0)])
+		_ember = GradientTexture2D.new()
+		_ember.gradient = g
+		_ember.width = 48
+		_ember.height = 48
+		_ember.fill = GradientTexture2D.FILL_RADIAL
+		_ember.fill_from = Vector2(0.5, 0.5)
+		_ember.fill_to = Vector2(1.0, 0.5)
+	return _ember
 
 func _on_judged(note: NoteData, grade: int, _delta: float, is_tick: bool) -> void:
 	if grade == JudgeLogic.Grade.MISS:

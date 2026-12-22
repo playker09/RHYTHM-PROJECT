@@ -1,6 +1,6 @@
 class_name Stage
 extends Node3D
-## 무대(세계): 하늘/일식, 글로우 환경, 카메라, 석조 회랑(기둥/아치/바깥 탑), 검은 수면, 떠다니는 결정, 먼지, 화면 마무리.
+## 무대(세계): 하늘/일식, 글로우 환경, 카메라, 석조 회랑(기둥/아치/바깥 탑), 검은 수면, 떠다니는 결정, 화면 마무리.
 ## 회랑의 빛은 조명 노드가 아니라 stone 셰이더가 일식 하나를 광원으로 계산한다(역광 + 대기 원근).
 ## 게임과 메뉴가 같은 무대를 쓴다. 판정 로직과 무관한 순수 비주얼이고 sync() 로 박자를 받는다.
 
@@ -58,8 +58,6 @@ func _init() -> void:
 	_build_abyss()
 	_build_colonnade()
 	_build_shards()
-	_build_dust(-11.0)
-	_build_dust(11.0)
 	_build_post()
 	set_view("game")
 
@@ -396,40 +394,6 @@ func _add_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
 	for p: Vector3 in [a, b, c]:
 		st.set_normal(n)
 		st.add_vertex(p)
-
-## 길 옆을 스쳐 지나가는 빛 입자
-func _build_dust(x: float) -> void:
-	var p := GPUParticles3D.new()
-	p.amount = 70
-	p.lifetime = 4.0
-	p.preprocess = 4.0
-	p.position = Vector3(x, 4.0, -60.0)
-	p.visibility_aabb = AABB(Vector3(-12.0, -10.0, -20.0), Vector3(24.0, 26.0, 100.0))
-	var pm := ParticleProcessMaterial.new()
-	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	pm.emission_box_extents = Vector3(6.0, 5.0, 6.0)
-	pm.direction = Vector3(0.0, 0.0, 1.0)
-	pm.spread = 0.0
-	pm.initial_velocity_min = 11.0
-	pm.initial_velocity_max = 22.0
-	pm.gravity = Vector3.ZERO
-	pm.scale_min = 0.5
-	pm.scale_max = 1.3
-	p.process_material = pm
-	var q := QuadMesh.new()
-	q.size = Vector2(0.03, 1.1)
-	q.orientation = PlaneMesh.FACE_Y
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var c: Color = LEFT if x < 0.0 else RIGHT
-	m.albedo_color = Color(c.r, c.g, c.b, 0.2)
-	m.render_priority = -2
-	q.material = m
-	p.draw_pass_1 = q
-	add_child(p)
 
 func _build_post() -> void:
 	var layer := CanvasLayer.new()
