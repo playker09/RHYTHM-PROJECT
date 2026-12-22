@@ -1,14 +1,13 @@
 class_name SettingsPanel
 extends CanvasLayer
-## 설정 드로어. 어느 화면에서나 오른쪽에서 밀려 나온다. 값은 즉시 저장된다.
+## 설정 화면. 어느 화면에서나 그 위에 뜬다. 왼쪽 = 항목, 오른쪽 = 고른 항목의 값과 설명(배속은 움직이는 미리보기). 값은 즉시 저장된다.
 ## ↑↓ 항목, ←→ 값, Esc 닫기, 마우스 드래그 가능.
 
 signal changed
 signal closed
 
-const WIDTH := 540.0
 const ROWS := [
-	{"key": "section", "name": "PLAY", "sub": "플레이"},
+	{"key": "section", "name": "플레이"},
 	{"key": "speed", "name": "배속", "lo": 0.5, "hi": 4.0, "step": 0.1, "fmt": "%.1f",
 		"help": "노트가 내려오는 속도입니다. 플레이 중에도 1, 2 키로 바꿀 수 있습니다."},
 	{"key": "offset", "name": "싱크 오프셋", "lo": -200.0, "hi": 200.0, "step": 1.0, "fmt": "%+.0f ms",
@@ -17,7 +16,7 @@ const ROWS := [
 		"help": "공중 커서가 마우스 이동에 반응하는 정도입니다."},
 	{"key": "controller", "name": "컨트롤러 사용", "toggle": true,
 		"help": "켜면 튜토리얼의 조작 안내가 컨트롤러 기준으로 나옵니다."},
-	{"key": "section", "name": "AUDIO / DISPLAY", "sub": "소리 / 화면"},
+	{"key": "section", "name": "소리와 화면"},
 	{"key": "volume", "name": "전체 음량", "lo": 0.0, "hi": 1.0, "step": 0.05, "fmt": "pct",
 		"help": "게임 전체 음량입니다."},
 	{"key": "hit", "name": "타격음", "lo": 0.0, "hi": 1.0, "step": 0.05, "fmt": "pct",
@@ -26,51 +25,39 @@ const ROWS := [
 		"help": "F11 또는 Alt+Enter 로도 전환할 수 있습니다."},
 ]
 
-var _drawer: Control
-var _dim: ColorRect
+var _root: Control
 var _rows: Array[_Row] = []
 var _index: int = 0
+var _name: Label
+var _big: Label
 var _help: Label
+var _preview: _SpeedPreview
+var _preview_note: Label
 var _is_open: bool = false
+var _tween: Tween
 
 func _ready() -> void:
 	layer = 40
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
 
-	_dim = ColorRect.new()
-	_dim.color = Color(0.02, 0.015, 0.04, 0.5)
-	Ui.place(_dim, 0.0, 0.0, 1.0, 1.0)
-	_dim.gui_input.connect(_on_dim_input)
-	add_child(_dim)
-
-	_drawer = Control.new()
-	Ui.place(_drawer, 1.0, 0.0, 1.0, 1.0, -WIDTH, 0.0, 0.0, 0.0)
-	add_child(_drawer)
-	var bg := Ui.backdrop(3.5, Color(0.04, 0.034, 0.08, 0.86))
+	_root = Control.new()
+	Ui.place(_root, 0.0, 0.0, 1.0, 1.0)
+	add_child(_root)
+	var bg := Ui.backdrop(3.5, Color(0.02, 0.016, 0.045, 0.88))
 	bg.mouse_filter = Control.MOUSE_FILTER_STOP
-	_drawer.add_child(bg)
-	var edge := _Edge.new()
-	Ui.place(edge, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 2.0, 0.0)
-	_drawer.add_child(edge)
+	_root.add_child(bg)
 
+	# --- 왼쪽: 항목 ---
 	var v := Ui.vbox(0)
-	Ui.place(v, 0.0, 0.0, 1.0, 1.0, 44.0, 40.0, -44.0, -30.0)
-	_drawer.add_child(v)
-	v.add_child(Ui.caption("SETTINGS", Ui.VIOLET, 13))
-	v.add_child(Ui.t("설정", 36, Ui.TEXT, 700))
-	v.add_child(Ui.gap(4.0))
-
+	Ui.place(v, 0.0, 0.0, 0.5, 1.0, 56.0, 32.0, 0.0, -80.0)
+	_root.add_child(v)
+	v.add_child(Ui.t("설정", 30, Ui.TEXT, 700))
 	for spec in ROWS:
 		if String(spec["key"]) == "section":
-			v.add_child(Ui.gap(16.0))
-			var head := Ui.hbox(10)
+			v.add_child(Ui.gap(18.0))
+			var head := Ui.t(String(spec["name"]), 14, Ui.TEXT_2, 500)
 			v.add_child(head)
-			head.add_child(Ui.caption(String(spec["name"]), Ui.TEXT_2, 12))
-			var line := Ui.rule(Ui.LINE_SOFT)
-			line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			head.add_child(line)
 			v.add_child(Ui.gap(4.0))
 			continue
 		var row := _Row.new()
@@ -80,13 +67,39 @@ func _ready() -> void:
 		_rows.append(row)
 		v.add_child(row)
 
-	v.add_child(Ui.gap(16.0))
-	_help = Ui.t("", 13, Ui.TEXT_2)
+	# --- 오른쪽: 고른 항목 ---
+	var right := Ui.vbox(0)
+	Ui.place(right, 0.5, 0.0, 1.0, 1.0, 96.0, 84.0, -56.0, -80.0)
+	_root.add_child(right)
+	_name = Ui.t("", 17, Ui.TEXT_2, 500)
+	right.add_child(_name)
+	_big = Ui.d("", 72, Ui.TEXT, 600)
+	right.add_child(_big)
+	right.add_child(Ui.gap(4.0))
+	_help = Ui.t("", 16, Ui.TEXT_2)
 	_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_help.custom_minimum_size = Vector2(0.0, 44.0)
-	v.add_child(_help)
-	v.add_child(Ui.expander())
-	v.add_child(Ui.hints([["↑↓", "항목"], ["←→", "값 조절"], ["Esc", "닫기"]]))
+	_help.custom_minimum_size = Vector2(0.0, 52.0)
+	right.add_child(_help)
+	right.add_child(Ui.gap(14.0))
+	_preview = _SpeedPreview.new()
+	_preview.custom_minimum_size = Vector2(0.0, 270.0)
+	_preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right.add_child(_preview)
+	_preview_note = Ui.t("", 14, Ui.TEXT_2)
+	_preview_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	right.add_child(_preview_note)
+
+	# --- 아래 ---
+	var foot := Ui.hbox(0)
+	Ui.place(foot, 0.0, 1.0, 1.0, 1.0, 56.0, -68.0, -56.0, -22.0)
+	_root.add_child(foot)
+	var hints := Ui.hints([["↑↓", "항목"], ["←→", "값 조절"], ["Esc", "닫기"]])
+	hints.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	foot.add_child(hints)
+	foot.add_child(Ui.expander())
+	var done := Ui.button("닫기", true)
+	done.pressed.connect(close)
+	foot.add_child(done)
 
 func open() -> void:
 	if _is_open:
@@ -96,29 +109,25 @@ func open() -> void:
 	_sync()
 	_select_row(0)
 	App.sfx("confirm")
-	_drawer.offset_left = -WIDTH + 80.0
-	_drawer.offset_right = 80.0
-	_drawer.modulate.a = 0.0
-	_dim.modulate.a = 0.0
-	var tw := create_tween().set_parallel().set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
-	tw.tween_property(_drawer, "offset_left", -WIDTH, 0.3)
-	tw.tween_property(_drawer, "offset_right", 0.0, 0.3)
-	tw.tween_property(_drawer, "modulate:a", 1.0, 0.16)
-	tw.tween_property(_dim, "modulate:a", 1.0, 0.2)
+	_fade(1.0, 0.18)
 
 func close() -> void:
 	if not _is_open:
 		return
 	_is_open = false
 	App.sfx("back")
-	var tw := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	tw.tween_property(_drawer, "offset_left", -WIDTH + 80.0, 0.14)
-	tw.tween_property(_drawer, "offset_right", 80.0, 0.14)
-	tw.tween_property(_drawer, "modulate:a", 0.0, 0.14)
-	tw.tween_property(_dim, "modulate:a", 0.0, 0.14)
-	tw.chain().tween_callback(func():
+	_fade(0.0, 0.12)
+	_tween.tween_callback(func():
 		visible = false
 		closed.emit())
+
+func _fade(to: float, time: float) -> void:
+	if _tween != null and _tween.is_valid():
+		_tween.kill()
+	if to > 0.5:
+		_root.modulate.a = 0.0
+	_tween = create_tween()
+	_tween.tween_property(_root, "modulate:a", to, time)
 
 func is_open() -> bool:
 	return _is_open
@@ -150,21 +159,30 @@ func _input(event: InputEvent) -> void:
 				if not k.echo:
 					_rows[_index].nudge(1)
 
-func _on_dim_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
-		close()
-
 func _select_row(i: int, with_sound: bool = false) -> void:
 	_index = i
 	for k in _rows.size():
 		_rows[k].set_selected(k == i)
-	_help.text = _rows[i].help
+	_refresh_detail()
 	if with_sound:
 		App.sfx("move")
 
 func _sync() -> void:
 	for r in _rows:
 		r.set_value(_read(r.key))
+	_refresh_detail()
+
+func _refresh_detail() -> void:
+	var r: _Row = _rows[_index]
+	_name.text = r.label()
+	_big.text = r.value_text()
+	_help.text = r.help
+	var speed: bool = r.key == "speed"
+	_preview.visible = speed
+	_preview_note.visible = speed
+	if speed:
+		_preview.speed = GameConst.SCROLL_UNITS_PER_SEC * Settings.hispeed
+		_preview_note.text = "노트가 나타나서 판정선에 닿기까지 %.2f초" % (GameConst.VIEW_DEPTH / _preview.speed)
 
 func _read(key: String) -> float:
 	match key:
@@ -206,15 +224,58 @@ func _on_row_value(v: float, key: String) -> void:
 	Settings.save_settings()
 	if key != "hit":
 		App.sfx("tab", 0.3)
+	_refresh_detail()
 	changed.emit()
 
-## 드로어 왼쪽 가장자리의 보라→자홍 선
-class _Edge extends Control:
+## 배속 미리보기: 실제 게임과 같은 카메라 비율, 같은 속도로 노트가 내려온다 (120 BPM 기준 한 박에 하나)
+class _SpeedPreview extends Control:
+	const CAM_Y := 3.7
+	const CAM_Z := 7.4
+	const BEAT := 0.5
+	const LANES := [0, 2, 1, 3, 1, 0, 3, 2]
+	var speed: float = 20.0          # m/s
+	var _t: float = 0.0
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	func _process(delta: float) -> void:
+		if is_visible_in_tree():
+			_t = fposmod(_t + delta, BEAT * LANES.size() * 100.0)
+			queue_redraw()
+	func _at(x: float, z: float) -> Vector2:
+		var k: float = size.y * 0.9 * (CAM_Z + 1.4 - 2.0) / CAM_Y * 1.05
+		var d: float = CAM_Z - z
+		return Vector2(size.x * 0.5 + x * k / d, k * (CAM_Y / d - CAM_Y / (CAM_Z + GameConst.VIEW_DEPTH)))
+	func _quad(x0: float, x1: float, z0: float, z1: float, near: Color, far: Color) -> void:
+		draw_polygon(PackedVector2Array([_at(x0, z0), _at(x1, z0), _at(x1, z1), _at(x0, z1)]), PackedColorArray([near, near, far, far]))
 	func _draw() -> void:
-		draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0.0), size, Vector2(0.0, size.y)]),
-			PackedColorArray([Ui.VIOLET, Ui.VIOLET, Ui.MAGENTA, Ui.MAGENTA]))
+		var w: float = GameConst.LANE_WIDTH
+		var half: float = w * 2.0
+		var end: float = -GameConst.VIEW_DEPTH
+		_quad(-half, half, 0.6, end, Color(0.0, 0.0, 0.0, 0.5), Color(0.0, 0.0, 0.0, 0.1))
+		for i in 5:
+			var edge: bool = i == 0 or i == 4
+			var col: Color = (Ui.VIOLET if i == 0 else Ui.MAGENTA) if edge else Color(1, 1, 1, 0.2)
+			var t: float = 0.03 if edge else 0.012
+			var x: float = (i - 2) * w
+			_quad(x - t, x + t, 0.6, end, col, Color(col, 0.0))
+		# 노트
+		var beat: float = _t / BEAT
+		var first: int = ceili(beat)
+		var n: int = floori(GameConst.VIEW_DEPTH / (speed * BEAT)) + 1
+		for i in range(first + n, first - 1, -1):
+			var z: float = -(i - beat) * BEAT * speed
+			if z < end:
+				continue
+			var x: float = (int(LANES[posmod(i, LANES.size())]) - 2) * w
+			var a: float = clampf((z - end) / (GameConst.VIEW_DEPTH * 0.1), 0.0, 1.0)
+			var c := Color(NoteView.TAP_COLOR.lightened(0.25), a)
+			_quad(x + w * 0.05, x + w * 0.95, z + 0.22, z - 0.22, c, Color(NoteView.TAP_COLOR, a))
+		_quad(-half, half, 0.05, -0.05, Ui.TEXT, Ui.TEXT)
+		# 방금 닿은 노트 자리의 빛
+		var since: float = beat - floorf(beat)
+		var hx: float = (int(LANES[posmod(floori(beat), LANES.size())]) - 2) * w
+		var glow: float = pow(1.0 - since, 3.0) * 0.8
+		_quad(hx, hx + w, 0.4, -0.5, Color(Ui.GOLD, glow), Color(Ui.GOLD, 0.0))
 
 ## 설정 한 줄: 이름 + 값 + 슬라이더(또는 토글)
 class _Row extends Control:
@@ -239,13 +300,19 @@ class _Row extends Control:
 		help = String(spec.get("help", ""))
 		custom_minimum_size = Vector2(0.0, H)
 		_name = Ui.t(String(spec["name"]), 17, Ui.TEXT_2, 500)
-		Ui.place(_name, 0.0, 0.0, 0.6, 0.0, 16.0, 6.0, 0.0, 34.0)
+		Ui.place(_name, 0.0, 0.0, 0.6, 0.0, 0.0, 6.0, 0.0, 34.0)
 		add_child(_name)
 		_val = Ui.d("", 19, Ui.TEXT, 600, 1)
 		_val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		Ui.place(_val, 0.4, 0.0, 1.0, 0.0, 0.0, 5.0, -16.0, 34.0)
+		Ui.place(_val, 0.4, 0.0, 1.0, 0.0, 0.0, 5.0, -24.0, 34.0)
 		add_child(_val)
 		mouse_entered.connect(func(): hovered.emit())
+
+	func label() -> String:
+		return _name.text
+
+	func value_text() -> String:
+		return _val.text
 
 	func is_toggle() -> bool:
 		return bool(_spec.get("toggle", false))
@@ -258,8 +325,8 @@ class _Row extends Control:
 	func set_value(v: float) -> void:
 		_value = v
 		if is_toggle():
-			_val.text = "ON" if v > 0.5 else "OFF"
-			Ui.set_color(_val, Ui.CYAN if v > 0.5 else Ui.TEXT_3)
+			_val.text = "켬" if v > 0.5 else "끔"
+			Ui.set_color(_val, Ui.TEXT if v > 0.5 else Ui.TEXT_3)
 		elif String(_spec["fmt"]) == "pct":
 			_val.text = "%d%%" % roundi(v * 100.0)
 		else:
@@ -295,7 +362,7 @@ class _Row extends Control:
 			_set_from_x((event as InputEventMouseMotion).position.x)
 
 	func _set_from_x(x: float) -> void:
-		var u: float = clampf((x - 16.0) / maxf(size.x - 32.0, 1.0), 0.0, 1.0)
+		var u: float = clampf(x / maxf(size.x - 24.0, 1.0), 0.0, 1.0)
 		_commit(lerpf(float(_spec["lo"]), float(_spec["hi"]), u))
 
 	func _process(delta: float) -> void:
@@ -305,12 +372,12 @@ class _Row extends Control:
 
 	func _draw() -> void:
 		if _selected:
-			draw_rect(Rect2(0.0, 2.0, size.x, size.y - 4.0), Color(1, 1, 1, 0.055))
-			draw_rect(Rect2(0.0, 2.0, 3.0, size.y - 4.0), Ui.TEXT)
+			# 화면 왼쪽 끝에서 뻗는 옅은 슬랩 (메뉴의 선택 표시와 같은 모양)
+			Ui.draw_slab(self, -56.0, size.x - 14.0, 1.0, size.y - 1.0, Color(1, 1, 1, 0.1), false)
 		if is_toggle():
 			return
-		var x0: float = 16.0
-		var w: float = size.x - 32.0
+		var x0: float = 0.0
+		var w: float = size.x - 24.0
 		var y: float = size.y - 14.0
 		var u: float = inverse_lerp(float(_spec["lo"]), float(_spec["hi"]), _value)
 		draw_rect(Rect2(x0, y, w, 2.0), Color(1, 1, 1, 0.12))

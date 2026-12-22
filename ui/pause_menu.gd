@@ -9,6 +9,7 @@ signal settings_changed
 
 var _root: Control
 var _list: MenuList
+var _where: Label                    # 멈춘 곡과 위치
 var _settings: SettingsPanel
 
 func _ready() -> void:
@@ -19,15 +20,20 @@ func _ready() -> void:
 	_root = Control.new()
 	Ui.place(_root, 0.0, 0.0, 1.0, 1.0)
 	add_child(_root)
-	var veil := Ui.backdrop(3.2, Color(0.03, 0.025, 0.06, 0.74))
+	# 멈춘 플레이 화면이 비쳐 보이게 가볍게 덮고, 글자가 있는 왼쪽만 짙게 한다
+	var veil := Ui.backdrop(1.6, Color(0.02, 0.016, 0.045, 0.5))
 	veil.mouse_filter = Control.MOUSE_FILTER_STOP
 	_root.add_child(veil)
+	var side := SoftShade.new(0.9, true)
+	Ui.place(side, 0.0, 0.0, 0.62, 1.0)
+	_root.add_child(side)
 
 	var head := Ui.vbox(0)
-	Ui.place(head, 0.0, 0.5, 1.0, 0.5, 72.0, -230.0, 0.0, -136.0)
+	Ui.place(head, 0.0, 0.5, 1.0, 0.5, 72.0, -222.0, 0.0, -124.0)
 	_root.add_child(head)
-	head.add_child(Ui.caption("PAUSED", Ui.VIOLET, 14))
-	head.add_child(Ui.t("일시정지", 44, Ui.TEXT, 700))
+	head.add_child(Ui.t("일시정지", 40, Ui.TEXT, 700))
+	_where = Ui.t("", 15, Ui.TEXT_2)
+	head.add_child(_where)
 
 	_list = MenuList.new()
 	_list.setup([
@@ -64,7 +70,9 @@ func _input(event: InputEvent) -> void:
 			# "다시 시작"을 고르면 씬이 바로 다시 로드돼 이 노드가 트리에서 빠진다
 			get_viewport().set_input_as_handled()
 
-func open_pause() -> void:
+## where = 제목 아래에 보여 줄 곡과 위치 ("곡 이름   0:12 / 0:32")
+func open_pause(where: String = "") -> void:
+	_where.text = where
 	visible = true
 	_list.select(0, false)
 	_root.modulate.a = 0.0

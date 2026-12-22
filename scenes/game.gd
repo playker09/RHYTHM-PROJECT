@@ -16,6 +16,7 @@ var _finished: bool = false
 var _banner_done: bool = false
 var _best_before: Dictionary = {}
 var _chart_path: String = ""
+var _title: String = ""
 var _tutorial: bool = false           # 튜토리얼: 기록/결과 화면 없이 끝나면 메인 메뉴로
 var _guides: Array[Dictionary] = []   # 곡 폴더 guide.json 의 화면 안내 문구
 
@@ -109,6 +110,7 @@ func _ready() -> void:
 	})
 	hud.result_action.connect(_on_result_action)
 	_timing = chart.timing
+	_title = chart.title
 
 	pause_menu = PauseMenu.new()
 	add_child(pause_menu)
@@ -198,7 +200,7 @@ func _pause() -> void:
 	conductor.pause()
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	pause_menu.open_pause()
+	pause_menu.open_pause("%s   %s / %s" % [_title, Ui.fmt_time(clampf(conductor.get_song_time_ms(), 0.0, _chart_end_ms)), Ui.fmt_time(_chart_end_ms)])
 
 func _resume() -> void:
 	pause_menu.close()
