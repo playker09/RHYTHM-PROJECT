@@ -6,7 +6,6 @@ extends CanvasLayer
 signal answered(yes: bool)
 
 var _root: Control
-var _cap: Label
 var _title: Label
 var _body: Label
 var _list: MenuList
@@ -20,18 +19,19 @@ func _ready() -> void:
 	_root = Control.new()
 	Ui.place(_root, 0.0, 0.0, 1.0, 1.0)
 	add_child(_root)
-	var veil := Ui.backdrop(3.2, Color(0.03, 0.025, 0.06, 0.74))
+	var veil := Ui.backdrop(3.2, Color(0.02, 0.016, 0.045, 0.62))
 	veil.mouse_filter = Control.MOUSE_FILTER_STOP
 	_root.add_child(veil)
+	var side := SoftShade.new(0.9, true)
+	Ui.place(side, 0.0, 0.0, 0.8, 1.0)
+	_root.add_child(side)
 
-	var head := Ui.vbox(2)
-	Ui.place(head, 0.0, 0.5, 1.0, 0.5, 72.0, -190.0, -72.0, -60.0)
+	var head := Ui.vbox(10)
+	Ui.place(head, 0.0, 0.5, 1.0, 0.5, 72.0, -170.0, -72.0, -50.0)
 	_root.add_child(head)
-	_cap = Ui.caption("", Ui.VIOLET, 14)
-	head.add_child(_cap)
 	_title = Ui.t("", 40, Ui.TEXT, 700)
 	head.add_child(_title)
-	_body = Ui.t("", 15, Ui.TEXT_2)
+	_body = Ui.t("", 16, Ui.TEXT_2)
 	head.add_child(_body)
 
 	_list = MenuList.new()
@@ -39,7 +39,7 @@ func _ready() -> void:
 		{"id": "yes", "name": "예"},
 		{"id": "no", "name": "아니오"},
 	], 32, 58.0, false)
-	Ui.place(_list, 0.0, 0.5, 1.0, 0.5, 0.0, -40.0, 0.0, 76.0)
+	Ui.place(_list, 0.0, 0.5, 1.0, 0.5, 0.0, -24.0, 0.0, 92.0)
 	_root.add_child(_list)
 	_list.activated.connect(func(id: String): _answer(id == "yes"))
 
@@ -47,8 +47,7 @@ func _ready() -> void:
 	Ui.place(foot, 0.0, 1.0, 1.0, 1.0, 72.0, -60.0, 0.0, -28.0)
 	_root.add_child(foot)
 
-func open(caption: String, title: String, body: String = "") -> void:
-	_cap.text = caption
+func open(title: String, body: String = "") -> void:
 	_title.text = title
 	_body.text = body
 	_is_open = true

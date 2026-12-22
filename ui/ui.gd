@@ -119,6 +119,11 @@ static func gradient(l: CanvasItem, top: Color, bottom: Color, span: float) -> v
 	m.set_shader_parameter("span", span)
 	l.material = m
 
+## 폭이 모자라면 "…" 로 줄인다
+static func ellipsis(l: Label) -> void:
+	l.clip_text = true
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+
 static func set_color(l: Label, c: Color) -> void:
 	l.add_theme_color_override("font_color", c)
 

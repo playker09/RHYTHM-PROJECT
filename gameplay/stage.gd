@@ -20,18 +20,22 @@ const SPRING_Y := 8.0               # 아치가 시작되는 높이
 const CROWN_Y := 19.5               # 아치 꼭대기
 const ABYSS_Y := -10.0
 
-## 카메라 구도. 게임 구도는 판정 가독성 기준이라 바꾸지 않는다.
+const ECLIPSE_R := 0.1                # 일식 반지름 (라디안). atmosphere.gdshaderinc 와 같은 값
 const PLAY_LIFT := 0.015             # 플레이 화면에서 일식을 올리는 각도: 노트가 나타나는 길 끝이 테두리 바로 아래에 오게 한다
+## 카메라 구도. 게임 구도는 판정 가독성 기준이라 바꾸지 않는다.
 const VIEWS := {
 	"game": {"pos": Vector3(0.0, 3.7, 7.4), "at": Vector3(0.0, 0.4, -6.0), "fov": 46.0},
-	"title": {"pos": Vector3(0.0, 1.6, 9.5), "at": Vector3(0.0, -2.05, -30.0), "fov": 44.0},
-	"menu": {"pos": Vector3(0.9, 3.3, 9.0), "at": Vector3(-5.4, 3.1, -24.0), "fov": 54.0},
-	"select": {"pos": Vector3(-2.6, 5.4, 10.5), "at": Vector3(1.2, 1.8, -26.0), "fov": 50.0},
+	# 메뉴는 망원 렌즈로 일식을 크게 잡는다. 일식 자리: 타이틀 = 가운데 위, 메인 = 오른쪽, 선곡 = 가운데 오른쪽, 결과 = 왼쪽
+	"title": {"pos": Vector3(0.0, 3.4, 9.5), "at": Vector3(0.0, 0.64, -30.0), "fov": 28.0},
+	"menu": {"pos": Vector3(0.6, 3.2, 9.0), "at": Vector3(-5.98, 1.67, -23.3), "fov": 32.0},
+	"select": {"pos": Vector3(0.0, 3.2, 9.0), "at": Vector3(-1.27, 0.08, -24.0), "fov": 31.0},
+	"result": {"pos": Vector3(0.0, 3.7, 7.4), "at": Vector3(7.93, 2.6, -24.6), "fov": 27.0},
 }
 
 var camera: Camera3D
 var sway: float = 0.0               # 메뉴에서 카메라가 천천히 흔들리는 정도 (m)
 
+var _lift: float = 0.0
 var _env: Environment
 var _sky_mat: ShaderMaterial
 var _abyss_mat: ShaderMaterial
@@ -74,12 +78,21 @@ func set_view(view: String, duration: float = 0.0) -> void:
 	_view_tween.tween_property(self, "_view_at", v["at"], duration)
 	_view_tween.tween_property(self, "_view_fov", v["fov"], duration)
 
+## 일식 원반이 화면에서 차지하는 자리: Vector3(중심 x, 중심 y, 반지름) px
+func eclipse_on_screen() -> Vector3:
+	var dir := Vector3(0.0, _lift, -1.0).normalized()
+	var from: Vector3 = camera.global_position
+	var c: Vector2 = camera.unproject_position(from + dir * 100.0)
+	var edge: Vector2 = camera.unproject_position(from + dir.rotated(Vector3.RIGHT, ECLIPSE_R) * 100.0)
+	return Vector3(c.x, c.y, c.distance_to(edge))
+
 ## 플레이 중에는 1: 회랑의 빛을 줄여 노트가 배경보다 먼저 보이게 한다. 메뉴는 0.
 func set_calm(v: float) -> void:
 	_stone_mat.set_shader_parameter("calm", v)
 
 ## 일식을 소실점에서 이만큼 올린다 (라디안)
 func set_eclipse_lift(v: float) -> void:
+	_lift = v
 	for m: ShaderMaterial in [_sky_mat, _abyss_mat, _stone_mat, _shard_mat]:
 		m.set_shader_parameter("lift", v)
 

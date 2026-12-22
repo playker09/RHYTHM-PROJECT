@@ -310,11 +310,11 @@ func _build_song() -> void:
 	h.add_child(v)
 	_title = Ui.song("", 20)
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_title.clip_text = true
+	Ui.ellipsis(_title)
 	v.add_child(_title)
 	_artist = Ui.t("", 13, Ui.TEXT_2)
 	_artist.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_artist.clip_text = true
+	Ui.ellipsis(_artist)
 	v.add_child(_artist)
 	v.add_child(Ui.gap(3.0))
 	_chip_slot = Ui.hbox(10)

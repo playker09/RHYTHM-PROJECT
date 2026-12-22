@@ -12,7 +12,7 @@ var pulse: float = 0.0               # 박 직후 1 -> 0 (UI 가 읽어 쓴다)
 
 var _beats: float = 0.0
 
-func _init(view: String = "menu", dim: float = 0.0, blur: float = 0.0) -> void:
+func _init(view: String = "menu", dim: float = 0.0, blur: float = 0.0, road: bool = true) -> void:
 	stage = Stage.new()
 	stage.sway = 0.35
 	stage.set_view(view)
@@ -20,6 +20,7 @@ func _init(view: String = "menu", dim: float = 0.0, blur: float = 0.0) -> void:
 	add_child(stage)
 	highway = Highway.new()
 	highway.idle = true
+	highway.visible = road
 	add_child(highway)
 
 func _process(delta: float) -> void:
