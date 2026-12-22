@@ -3,7 +3,7 @@ shader_type canvas_item;
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
 uniform float dim = 0.0;            // 0~1 잉크색으로 덮는 정도
 uniform float blur = 0.0;           // mip 단계
-uniform float aberration = 1.0;
+uniform float aberration = 0.3;
 uniform float vignette = 0.55;
 uniform float glitch = 0.0;         // 0~1 연출용 글리치
 uniform vec2 flash = vec2(0.0);     // 연출 발광 (왼쪽, 오른쪽) 0~1: 화면 가장자리에서 번지는 빛

@@ -1,7 +1,9 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled;
 // 하이웨이 바닥: 검은 유리 + 레인 선 + 실제 박자에 맞춰 흐르는 박자선/마디선 + 일식 반사 + 누른 레인 빛.
+#include "res://gameplay/shaders/atmosphere.gdshaderinc"
 uniform float depth = 34.0;
+uniform float rim_end = 0.0;       // 1 = 일식 테두리에서 길이 끝난다 (메뉴)
 uniform float lane_w = 1.1;
 uniform float half_w = 2.2;
 uniform float next_beat = 0.0;     // 판정선에서 다음 박까지 거리 (m)
@@ -36,10 +38,11 @@ void fragment() {
 	// 중앙으로 내려오는 일식 반사 띠
 	c += mix(tone, vec3(1.0), 0.5) * exp(-abs(wp.x) * 1.6) * smoothstep(4.0, depth, d) * (0.012 + pulse * 0.014);
 
-	// 레인 선
+	// 레인 선 (먼 곳에서 한 덩어리로 뭉치기 전에 지운다)
+	float thin = 1.0 - smoothstep(0.12, 0.5, fwidth(wp.x / lane_w));
 	float lx = wp.x / lane_w;
 	float dl = abs(fract(lx + 0.5) - 0.5) * lane_w;
-	c += vec3(0.5, 0.52, 0.95) * line(dl, 0.008) * 0.14 * far_soft;
+	c += vec3(0.5, 0.52, 0.95) * line(dl, 0.008) * 0.14 * far_soft * thin;
 	// 레인 선 옆 옅은 번짐
 	c += vec3(0.4, 0.4, 0.9) * exp(-dl * 26.0) * 0.012 * far_soft;
 
@@ -66,5 +69,5 @@ void fragment() {
 	c *= 1.0 - smoothstep(1.6, 6.0, z) * 0.75;
 
 	ALBEDO = c;
-	ALPHA = smoothstep(depth, depth * 0.7, d) * 0.96;
+	ALPHA = smoothstep(depth, depth * 0.93, d) * mix(1.0, rim_mask(wp, CAMERA_POSITION_WORLD), rim_end);
 }

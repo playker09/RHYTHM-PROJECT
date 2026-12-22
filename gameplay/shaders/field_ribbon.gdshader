@@ -22,5 +22,5 @@ void fragment() {
 	float fill = 0.13 + pow(e, 3.0) * 0.3 + scan * 0.1;
 	vec3 c = color * (0.9 + scan * 0.6);
 	ALBEDO = mix(c, edge * 2.4, rail);
-	ALPHA = clamp(fill + rail, 0.0, 1.0) * smoothstep(depth, depth * 0.66, d);
+	ALPHA = clamp(fill + rail, 0.0, 1.0) * smoothstep(depth, depth * 0.85, d);
 }

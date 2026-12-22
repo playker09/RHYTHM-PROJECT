@@ -428,8 +428,9 @@ func _fill_intro() -> void:
 	# 제목이 일식의 밝은 테두리 위로 나가도 읽히도록, 글자 뒤에 양 끝이 사라지는 어두운 띠를 깐다 (글자 자체는 순백, 효과 없음)
 	var band := _GuideBand.new()
 	band.strength = 0.6
+	band.soft = true
 	band.show_behind_parent = true
-	Ui.place(band, 0.5, 0.0, 0.5, 1.0, -380.0, 6.0, 380.0, -4.0)
+	Ui.place(band, 0.5, 0.0, 0.5, 1.0, -420.0, -16.0, 420.0, 18.0)
 	t.add_child(band)
 	# 위는 흰색, 아래로 갈수록 무대 빛과 같은 연보라 (글자 아랫부분에서만 색이 돈다)
 	Ui.gradient(t, Color(1, 1, 1), Color(0.66, 0.56, 1.0), 26.0)
@@ -585,12 +586,28 @@ func _build_guide() -> void:
 
 class _GuideBand extends Control:
 	var strength: float = 0.82
+	var soft: bool = false        # 위아래 가장자리도 사라지게 (각진 상자로 보이지 않게)
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 	func _draw() -> void:
 		var strong := Color(0.02, 0.015, 0.05, strength)
 		var clear := Color(0.02, 0.015, 0.05, 0.0)
 		var m: float = size.x * 0.5
+		if soft:
+			# 부드러운 타원꼴: 가로/세로로 잘게 나눠 가장자리로 갈수록 옅어진다
+			const NX := 24
+			const NY := 10
+			for iy in NY:
+				for ix in NX:
+					var pts := PackedVector2Array()
+					var cols := PackedColorArray()
+					for o: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]:
+						var uv := Vector2((ix + o.x) / NX, (iy + o.y) / NY)
+						var k: float = smoothstep(0.0, 0.7, sin(uv.x * PI)) * smoothstep(0.0, 0.9, sin(uv.y * PI))
+						pts.append(uv * size)
+						cols.append(Color(strong, strength * k))
+					draw_polygon(pts, cols)
+			return
 		draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(m, 0.0), Vector2(m, size.y), Vector2(0.0, size.y)]),
 			PackedColorArray([clear, strong, strong, clear]))
 		draw_polygon(PackedVector2Array([Vector2(m, 0.0), Vector2(size.x, 0.0), size, Vector2(m, size.y)]),

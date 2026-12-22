@@ -27,5 +27,5 @@ void fragment() {
 	// 옆면: 카메라 쪽 면은 밝은 색 띠, 나머지는 어둡게 (윗면과 명암 차이를 크게)
 	vec3 side_c = mix(color * 0.22, mix(color, hi, 0.3) * 1.1, face);
 	ALBEDO = mix(side_c, top_c, top) * energy;
-	ALPHA = alpha * smoothstep(depth, depth * 0.74, max(-wp.z, 0.0));
+	ALPHA = alpha * smoothstep(depth, depth * 0.9, max(-wp.z, 0.0));
 }

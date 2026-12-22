@@ -5,6 +5,7 @@ extends Node3D
 ## 주변 무대(하늘/기둥/아치)는 Stage 가 담당한다.
 
 const PAD_Z := 0.92
+const IDLE_DEPTH := 150.0               # 메뉴에서는 길이 일식까지 이어진다
 const SIDE_WIDTH := 2.1                 # 옆 패널 경사면 길이 (m)
 const SIDE_TILT_DEG := 40.0             # 바닥 기준 기울기
 const LEFT_EDGE := Color(0.56, 0.48, 1.0)
@@ -81,21 +82,22 @@ static func lane_x(lane: int) -> float:
 func _ready() -> void:
 	var w: float = GameConst.LANE_WIDTH
 	var count: int = GameConst.LANE_COUNT
-	var depth: float = GameConst.VIEW_DEPTH
+	var depth: float = IDLE_DEPTH if idle else GameConst.VIEW_DEPTH
+	var ends := {"depth": depth, "rim_end": 1.0 if idle else 0.0}      # 길 방향으로 뻗는 것들의 끝 처리
 	var length: float = depth + 14.0      # 카메라 아래까지 덮는다
 	var center_z: float = 11.0 - length * 0.5
 	var half: float = count * w * 0.5
 
 	# 바닥
-	_floor_mat = fx_mat(FLOOR_SHADER, ORDER_FLOOR, {"lane_w": w, "half_w": half, "tone_left": LEFT_EDGE, "tone_right": RIGHT_EDGE})
+	_floor_mat = fx_mat(FLOOR_SHADER, ORDER_FLOOR, {"lane_w": w, "half_w": half, "tone_left": LEFT_EDGE, "tone_right": RIGHT_EDGE}.merged(ends))
 	_add_plane(Vector2(w * count, length), Vector3(0.0, 0.0, center_z), _floor_mat)
 
 	# 양쪽 레일 (밝은 네온) + 바깥의 가는 보조선
 	for side: float in [-1.0, 1.0]:
 		var col: Color = LEFT_EDGE if side < 0.0 else RIGHT_EDGE
-		_add_plane(Vector2(0.075, length), Vector3(side * half, 0.012, center_z), fx_mat(NEON_SHADER, ORDER_DECOR, {"color": col, "energy": 2.6}))
-		_add_plane(Vector2(0.02, length), Vector3(side * (half + 0.16), 0.012, center_z), fx_mat(NEON_SHADER, ORDER_DECOR, {"color": col, "energy": 1.0, "alpha": 0.6}))
-		_add_side(side, half, length, center_z)
+		_add_plane(Vector2(0.075, length), Vector3(side * half, 0.012, center_z), fx_mat(NEON_SHADER, ORDER_DECOR, {"color": col, "energy": 1.5}.merged(ends)))
+		_add_plane(Vector2(0.02, length), Vector3(side * (half + 0.16), 0.012, center_z), fx_mat(NEON_SHADER, ORDER_DECOR, {"color": col, "energy": 0.8, "alpha": 0.4}.merged(ends)))
+		_add_side(side, half, length, center_z, ends)
 
 	# 판정선: 굵은 선 + 앞뒤 가는 선 + 레인 경계의 마름모
 	_hit_mat = fx_mat(NEON_SHADER, ORDER_DECOR, {"color": HIT_COLOR, "energy": 2.6})
@@ -154,9 +156,9 @@ func _ready() -> void:
 	_build_air()
 
 ## 옆 구조물: 레인 가장자리에서 바깥 위로 기운 유리판
-func _add_side(side: float, half: float, length: float, center_z: float) -> void:
+func _add_side(side: float, half: float, length: float, center_z: float, ends: Dictionary) -> void:
 	var rim: Color = LEFT_EDGE if side < 0.0 else RIGHT_EDGE
-	var mat := fx_mat(SIDE_SHADER, ORDER_SIDE, {"rim": rim})
+	var mat := fx_mat(SIDE_SHADER, ORDER_SIDE, {"rim": rim}.merged(ends))
 	_side_mats.append(mat)
 	var tilt: float = deg_to_rad(SIDE_TILT_DEG)
 	var dir := Vector2(side * cos(tilt), sin(tilt))

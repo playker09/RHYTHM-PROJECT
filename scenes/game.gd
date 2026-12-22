@@ -47,6 +47,7 @@ func _ready() -> void:
 		return
 
 	stage = Stage.new()
+	stage.set_calm(1.0)
 	add_child(stage)
 
 	highway = Highway.new()

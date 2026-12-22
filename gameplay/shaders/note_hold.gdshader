@@ -26,5 +26,5 @@ void fragment() {
 	vec3 c = color * (0.7 + chev * 0.5 + held * 0.2);
 	c = mix(c, mix(color, vec3(max(color.r, max(color.g, color.b))), 0.5) * (1.2 + held * 0.4), rail);
 	ALBEDO = c * energy;
-	ALPHA = clamp(a, 0.0, 1.0) * alpha * smoothstep(depth, depth * 0.74, d);
+	ALPHA = clamp(a, 0.0, 1.0) * alpha * smoothstep(depth, depth * 0.9, d);
 }

@@ -1,13 +1,12 @@
 shader_type spatial;
 render_mode unshaded, cull_back;
 // 멀리 떠다니는 결정 조각(MultiMesh). 면 방향으로 가짜 반사광을 낸다.
-// INSTANCE_CUSTOM: x = 위상, y = 색 섞임, z = 회전 속도.
-uniform vec3 tone_a : source_color = vec3(0.56, 0.48, 1.0);
-uniform vec3 tone_b : source_color = vec3(1.0, 0.31, 0.62);
+// 회랑과 같은 일식 역광을 받고 먼 곳은 대기색에 묻힌다. INSTANCE_CUSTOM: x = 위상, z = 회전 속도.
+#include "res://gameplay/shaders/atmosphere.gdshaderinc"
+uniform float pulse = 0.0;
 uniform float fade_far = 170.0;
 uniform float scroll = 0.0;
 uniform float range_z = 180.0;
-varying float mixv;
 varying vec3 wn;
 varying vec3 wpos;
 
@@ -24,20 +23,21 @@ void vertex() {
 	// 카메라 쪽으로 천천히 흘러오고, 지나가면 뒤로 돌아간다
 	w.z = mod(w.z + scroll + range_z, range_z) - range_z + 12.0;
 	w.y += sin(TIME * 0.3 + ph) * 0.6;
+	w.xyz = lens(w.xyz, CAMERA_POSITION_WORLD);
 	wpos = w.xyz;
 	wn = normalize(mat3(MODEL_MATRIX) * n);
-	mixv = INSTANCE_CUSTOM.y;
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * w;
 }
 
 void fragment() {
-	vec3 tone = mix(tone_a, tone_b, mixv);
+	vec3 view_dir = normalize(wpos - CAMERA_POSITION_WORLD);
+	vec3 tone = atmo_tone(view_dir);
 	vec3 n = normalize(wn);
-	float l = clamp(dot(n, normalize(vec3(-0.3, 0.5, 0.8))), 0.0, 1.0);
-	float l2 = clamp(dot(n, normalize(vec3(0.2, -0.6, -0.7))), 0.0, 1.0);
-	vec3 c = tone * (0.015 + pow(l, 3.0) * 0.4 + l2 * 0.06);
-	c += vec3(1.0) * pow(l, 16.0) * 0.5;
+	float nv = clamp(dot(n, -view_dir), 0.0, 1.0);
+	float ang = acos(clamp(-reflect(view_dir, n).z, -1.0, 1.0));
+	float sheen = exp(-ang * 2.4) * (0.15 + 0.85 * pow(1.0 - nv, 2.0));
+	vec3 c = tone * 0.006 + mix(tone, vec3(1.0, 0.92, 1.0), 0.5) * sheen * 1.1;
 	float d = max(-wpos.z, 0.0);
-	float fade = smoothstep(fade_far, fade_far * 0.5, d) * smoothstep(10.0, -8.0, wpos.z);
-	ALBEDO = c * fade;
+	float fog = max(1.0 - exp(-d * d / 5200.0), smoothstep(fade_far * 0.7, fade_far * 0.95, d));
+	ALBEDO = mix(c, atmosphere(view_dir, pulse), fog);
 }

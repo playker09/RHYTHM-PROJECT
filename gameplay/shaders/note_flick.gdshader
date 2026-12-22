@@ -37,5 +37,5 @@ void fragment() {
 	float halo = exp(-length(vec2(p.x - 0.6, p.y * 1.6)) * 3.2) * 0.16;
 	vec3 c = mix(color, vec3(max(color.r, max(color.g, color.b))), c1 * 0.5) * energy;
 	ALBEDO = c;
-	ALPHA = clamp(a + tail + halo, 0.0, 1.0) * alpha * smoothstep(depth, depth * 0.74, max(-wp.z, 0.0));
+	ALPHA = clamp(a + tail + halo, 0.0, 1.0) * alpha * smoothstep(depth, depth * 0.9, max(-wp.z, 0.0));
 }

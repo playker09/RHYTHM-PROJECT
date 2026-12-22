@@ -23,12 +23,13 @@ func _build_logo() -> void:
 
 	_logo = Control.new()
 	_logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	Ui.place(_logo, 0.0, 0.42, 1.0, 0.42, 0.0, -130.0, 0.0, 130.0)
+	# 0.38 = 타이틀 카메라에서 일식 중심이 보이는 높이. 어떤 화면 비율에서도 글자 가운데에 일식이 온다
+	Ui.place(_logo, 0.0, 0.38, 1.0, 0.38, 0.0, -101.0, 0.0, 159.0)
 	add_child(_logo)
 
 	var tag := Ui.caption("4 KEYS   ·   AIR FIELD   ·   FLICK", Ui.TEXT_2, 13)
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	Ui.place(tag, 0.0, 0.0, 1.0, 0.0, 0.0, 18.0, 0.0, 40.0)
+	Ui.place(tag, 0.0, 0.0, 1.0, 0.0, 0.0, -20.0, 0.0, 2.0)
 	_logo.add_child(tag)
 
 	var big := Ui.d(main_word, 132, Ui.TEXT, 700, 14, true)

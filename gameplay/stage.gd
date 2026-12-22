@@ -1,31 +1,30 @@
 class_name Stage
 extends Node3D
-## 무대(세계): 하늘/일식, 글로우 환경, 카메라, 길 아래 격자, 양옆 기둥과 아치, 떠다니는 결정, 먼지, 화면 마무리.
+## 무대(세계): 하늘/일식, 글로우 환경, 카메라, 석조 회랑(기둥/아치/바깥 탑), 검은 수면, 떠다니는 결정, 먼지, 화면 마무리.
+## 회랑의 빛은 조명 노드가 아니라 stone 셰이더가 일식 하나를 광원으로 계산한다(역광 + 대기 원근).
 ## 게임과 메뉴가 같은 무대를 쓴다. 판정 로직과 무관한 순수 비주얼이고 sync() 로 박자를 받는다.
 
 const SKY_SHADER := preload("res://gameplay/shaders/sky.gdshader")
 const ABYSS_SHADER := preload("res://gameplay/shaders/abyss.gdshader")
-const PILLAR_SHADER := preload("res://gameplay/shaders/pillar.gdshader")
+const STONE_SHADER := preload("res://gameplay/shaders/stone.gdshader")
 const SHARD_SHADER := preload("res://gameplay/shaders/shard.gdshader")
-const NEON_SHADER := preload("res://gameplay/shaders/neon.gdshader")
 const POST_SHADER := preload("res://gameplay/shaders/post.gdshader")
 
 const LEFT := Color(0.56, 0.48, 1.0)
 const RIGHT := Color(1.0, 0.31, 0.62)
 const FAR := 150.0                  # 기둥/아치가 보이기 시작하는 거리 (m)
-const PILLAR_ROWS := 12
-const GATE_COUNT := 6
-const INNER_X := 9.6
-const OUTER_X := 15.5
-const INNER_H := 12.0
-const OUTER_H := 20.0
+const BAY_COUNT := 14               # 회랑 칸 수 (칸 간격 11~22m, FAR 까지 채운다)
+const INNER_X := 9.8                # 안쪽 기둥 중심
+const OUTER_X := 23.5               # 바깥 탑 중심
+const SPRING_Y := 8.0               # 아치가 시작되는 높이
+const CROWN_Y := 19.5               # 아치 꼭대기
 const ABYSS_Y := -10.0
 
 ## 카메라 구도. 게임 구도는 판정 가독성 기준이라 바꾸지 않는다.
 const VIEWS := {
 	"game": {"pos": Vector3(0.0, 3.7, 7.4), "at": Vector3(0.0, 0.4, -6.0), "fov": 46.0},
-	"title": {"pos": Vector3(0.0, 1.6, 9.5), "at": Vector3(0.0, -0.8, -30.0), "fov": 44.0},
-	"menu": {"pos": Vector3(3.6, 2.5, 9.0), "at": Vector3(-2.2, 2.4, -24.0), "fov": 54.0},
+	"title": {"pos": Vector3(0.0, 1.6, 9.5), "at": Vector3(0.0, -2.05, -30.0), "fov": 44.0},
+	"menu": {"pos": Vector3(0.9, 3.3, 9.0), "at": Vector3(-5.4, 3.1, -24.0), "fov": 54.0},
 	"select": {"pos": Vector3(-2.6, 5.4, 10.5), "at": Vector3(1.2, 1.8, -26.0), "fov": 50.0},
 }
 
@@ -35,12 +34,11 @@ var sway: float = 0.0               # 메뉴에서 카메라가 천천히 흔들
 var _env: Environment
 var _sky_mat: ShaderMaterial
 var _abyss_mat: ShaderMaterial
-var _pillar_mats: Array[ShaderMaterial] = []
+var _stone_mat: ShaderMaterial
 var _shard_mat: ShaderMaterial
 var _post_mat: ShaderMaterial
-var _gate_mat: ShaderMaterial
-var _pillars: Array[Array] = []     # [node, x, row_offset(0/0.5)]
-var _gates: Array[MeshInstance3D] = []
+var _bays: Array[Node3D] = []       # 기둥 + 아치 한 칸 (물에 비친 복사본 포함)
+var _towers: Array[Node3D] = []     # 바깥 탑 (반 칸 어긋남)
 var _view_pos := Vector3(0.0, 3.7, 7.4)
 var _view_at := Vector3(0.0, 0.4, -6.0)
 var _view_fov: float = 46.0
@@ -51,8 +49,7 @@ var _time: float = 0.0
 func _init() -> void:
 	_build_environment()
 	_build_abyss()
-	_build_pillars()
-	_build_gates()
+	_build_colonnade()
 	_build_shards()
 	_build_dust(-11.0)
 	_build_dust(11.0)
@@ -76,6 +73,10 @@ func set_view(view: String, duration: float = 0.0) -> void:
 	_view_tween.tween_property(self, "_view_at", v["at"], duration)
 	_view_tween.tween_property(self, "_view_fov", v["fov"], duration)
 
+## 플레이 중에는 1: 회랑의 빛을 줄여 노트가 배경보다 먼저 보이게 한다. 메뉴는 0.
+func set_calm(v: float) -> void:
+	_stone_mat.set_shader_parameter("calm", v)
+
 ## 화면 마무리 값. dim = 어둡게(0~1), blur = 흐림(mip 단계).
 func set_post(dim: float, blur: float, duration: float = 0.0) -> void:
 	if _post_tween != null:
@@ -93,8 +94,7 @@ func set_post(dim: float, blur: float, duration: float = 0.0) -> void:
 ## 채보 연출 값. flash = 왼쪽/오른쪽 발광(0~1, 기둥 + 화면 가장자리 빛), glitch = 화면 글리치(0~1).
 ## 전부 0 이면 원래 화면 그대로다.
 func set_fx(flash_left: float, flash_right: float, glitch: float) -> void:
-	for i in _pillar_mats.size():
-		_pillar_mats[i].set_shader_parameter("flash", flash_left if i % 2 == 0 else flash_right)
+	_stone_mat.set_shader_parameter("flash", Vector2(flash_left, flash_right))
 	_post_mat.set_shader_parameter("glitch", glitch)
 	_post_mat.set_shader_parameter("flash", Vector2(flash_left, flash_right))
 
@@ -106,24 +106,21 @@ func set_sky_energy(v: float) -> void:
 func sync(beats: float, beat_len: float, pulse: float) -> void:
 	var travelled: float = beats * beat_len
 	_sky_mat.set_shader_parameter("pulse", pulse)
-	_abyss_mat.set_shader_parameter("scroll", fposmod(travelled, 8.0))
+	_abyss_mat.set_shader_parameter("scroll", fposmod(travelled, 64.0))
 	_abyss_mat.set_shader_parameter("pulse", pulse)
 	_shard_mat.set_shader_parameter("scroll", fposmod(travelled * 0.35, 180.0))
-	for m in _pillar_mats:
-		m.set_shader_parameter("pulse", pulse)
-	_gate_mat.set_shader_parameter("energy", 0.7 + pulse * 0.9)
-	# 기둥/아치: 마디 간격(너무 촘촘하거나 성기면 2배씩 조정)으로 흘러온다
+	_shard_mat.set_shader_parameter("pulse", pulse)
+	_stone_mat.set_shader_parameter("pulse", pulse)
+	# 회랑: 마디 간격(너무 촘촘하거나 성기면 2배씩 조정)으로 흘러온다
 	var spacing: float = beat_len * 4.0
 	while spacing < 11.0:
 		spacing *= 2.0
 	while spacing > 22.0:
 		spacing *= 0.5
 	var z0: float = fposmod(travelled, spacing) + spacing
-	for p: Array in _pillars:
-		var node: Node3D = p[0]
-		node.position.z = z0 - (float(p[2]) + float(p[3])) * spacing
-	for i in _gates.size():
-		_gates[i].position.z = z0 - float(i * 2) * spacing
+	for i in BAY_COUNT:
+		_bays[i].position.z = z0 - float(i) * spacing
+		_towers[i].position.z = z0 - (float(i) + 0.5) * spacing
 
 func _process(delta: float) -> void:
 	_time += delta
@@ -176,8 +173,6 @@ func _build_abyss() -> void:
 	_abyss_mat = ShaderMaterial.new()
 	_abyss_mat.shader = ABYSS_SHADER
 	_abyss_mat.render_priority = -8
-	_abyss_mat.set_shader_parameter("tone_left", LEFT)
-	_abyss_mat.set_shader_parameter("tone_right", RIGHT)
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(700.0, 700.0)
 	var mi := MeshInstance3D.new()
@@ -186,62 +181,131 @@ func _build_abyss() -> void:
 	mi.position = Vector3(0.0, ABYSS_Y, -200.0)
 	add_child(mi)
 
-func _build_pillars() -> void:
-	# [x, 높이, 폭, 줄 어긋남(0/0.5), 색]
-	var rows: Array = [
-		[-INNER_X, INNER_H, 1.3, 0.0, LEFT], [INNER_X, INNER_H, 1.3, 0.0, RIGHT],
-		[-OUTER_X, OUTER_H, 1.9, 0.5, LEFT], [OUTER_X, OUTER_H, 1.9, 0.5, RIGHT],
-	]
-	for r: Array in rows:
-		var mat := ShaderMaterial.new()
-		mat.shader = PILLAR_SHADER
-		mat.render_priority = -6
-		mat.set_shader_parameter("rim", r[4])
-		mat.set_shader_parameter("depth", FAR)
-		_pillar_mats.append(mat)
-		var qm := QuadMesh.new()
-		qm.size = Vector2(float(r[2]), float(r[1]))
-		var x: float = r[0]
-		for i in PILLAR_ROWS:
-			var mi := MeshInstance3D.new()
-			mi.mesh = qm
-			mi.material_override = mat
-			# 판이 길 쪽을 비스듬히 보게 돌린다. 바닥 아래에서 솟아오른다.
-			mi.rotation.y = (PI * 0.5 - 0.62) * (1.0 if x < 0.0 else -1.0)
-			mi.position = Vector3(x, float(r[1]) * 0.5 - 4.0, 0.0)
-			add_child(mi)
-			_pillars.append([mi, x, float(i), float(r[3])])
+func _build_colonnade() -> void:
+	_stone_mat = ShaderMaterial.new()
+	_stone_mat.shader = STONE_SHADER
+	_stone_mat.set_shader_parameter("depth", FAR)
+	_stone_mat.set_shader_parameter("water_y", ABYSS_Y)
+	_stone_mat.set_shader_parameter("rim_left", LEFT)
+	_stone_mat.set_shader_parameter("rim_right", RIGHT)
+	var bay: ArrayMesh = _bay_mesh()
+	var tower: ArrayMesh = _tower_mesh()
+	for i in BAY_COUNT:
+		_bays.append(_add_mirrored(bay))
+		_towers.append(_add_mirrored(tower))
 
-## 안쪽 기둥 위를 잇는 뾰족한 아치
-func _build_gates() -> void:
-	var top: float = INNER_H - 4.0
-	var pts: Array[Vector2] = [
-		Vector2(-INNER_X, top - 2.2), Vector2(-INNER_X * 0.5, top + 1.4), Vector2(0.0, top + 3.2),
-		Vector2(INNER_X * 0.5, top + 1.4), Vector2(INNER_X, top - 2.2)]
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var t: float = 0.035
-	for i in pts.size() - 1:
-		var a: Vector2 = pts[i]
-		var b: Vector2 = pts[i + 1]
-		var n: Vector2 = (b - a).normalized().orthogonal() * t
-		for p: Vector2 in [a + n, a - n, b + n, b + n, a - n, b - n]:
-			st.add_vertex(Vector3(p.x, p.y, 0.0))
-	var mesh: ArrayMesh = st.commit()
-	_gate_mat = ShaderMaterial.new()
-	_gate_mat.shader = NEON_SHADER
-	_gate_mat.render_priority = -5
-	_gate_mat.set_shader_parameter("depth", FAR)
-	_gate_mat.set_shader_parameter("color", Color(0.78, 0.68, 1.0))
-	_gate_mat.set_shader_parameter("energy", 0.8)
-	_gate_mat.set_shader_parameter("alpha", 0.55)
-	_gate_mat.set_shader_parameter("near_z", 4.0)
-	for i in GATE_COUNT:
+## 메시와, 수면 아래로 뒤집힌 복사본(물에 비친 모습)을 한 노드에 넣는다.
+func _add_mirrored(mesh: ArrayMesh) -> Node3D:
+	var root := Node3D.new()
+	add_child(root)
+	for flip: bool in [false, true]:
 		var mi := MeshInstance3D.new()
 		mi.mesh = mesh
-		mi.material_override = _gate_mat
-		add_child(mi)
-		_gates.append(mi)
+		mi.material_override = _stone_mat
+		mi.extra_cull_margin = 24.0      # 셰이더가 일식 둘레로 꼭짓점을 옮긴다 (lens)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if flip:
+			mi.scale = Vector3(1.0, -1.0, 1.0)
+			mi.position.y = ABYSS_Y * 2.0
+		root.add_child(mi)
+	return root
+
+## 회랑 한 칸: 좌우 기둥(받침 -> 몸통 -> 머리), 길 쪽 가는 기둥, 뾰족한 아치 두 겹, 바깥 가는 기둥까지 이어지는 옆 아치
+func _bay_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for sd: float in [-1.0, 1.0]:
+		var x: float = sd * INNER_X
+		# [높이, 반폭, 반깊이, 모서리 깎기]
+		_column(st, x, 0.0, [
+			[ABYSS_Y - 0.5, 1.9, 1.9, 0.25], [-6.6, 1.9, 1.9, 0.25], [-6.1, 1.45, 1.45, 0.3], [-5.4, 1.45, 1.45, 0.3],
+			[-5.0, 1.0, 1.0, 0.32], [6.6, 0.86, 0.86, 0.28], [7.1, 1.2, 1.2, 0.2], [7.5, 1.2, 1.2, 0.2],
+			[7.7, 1.45, 1.45, 0.16], [SPRING_Y + 0.3, 1.45, 1.45, 0.16]])
+		_column(st, x - sd * 1.12, 0.0, [[-5.4, 0.2, 0.2, 0.08], [7.2, 0.2, 0.2, 0.08]])
+		# 앞면의 빛 홈
+		_column(st, x, 0.93, [[-4.4, 0.05, 0.1, 0.01], [6.2, 0.05, 0.02, 0.005]], Color(1.0, 0.0, 0.0))
+		# 옆 회랑: 바깥 기둥과 작은 아치
+		_column(st, x + sd * 8.0, 0.0, [
+			[ABYSS_Y - 0.5, 1.0, 1.0, 0.2], [-6.4, 1.0, 1.0, 0.2], [-6.0, 0.6, 0.6, 0.2], [2.2, 0.55, 0.55, 0.18],
+			[2.6, 0.85, 0.85, 0.14], [3.2, 0.85, 0.85, 0.14]])
+		_beam(st, _arch_points(3.7, 2.8, 7.4, x + sd * 4.2), 0.32, 0.5)
+	_beam(st, _arch_points(INNER_X, SPRING_Y, CROWN_Y), 0.55, 0.85)
+	_beam(st, _arch_points(INNER_X - 0.85, SPRING_Y, CROWN_Y - 1.0), 0.22, 0.4)
+	return st.commit()
+
+func _tower_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for sd: float in [-1.0, 1.0]:
+		var x: float = sd * OUTER_X
+		_column(st, x, 0.0, [
+			[ABYSS_Y - 0.5, 2.8, 2.8, 0.4], [-4.0, 2.8, 2.8, 0.4], [-3.2, 2.2, 2.2, 0.5], [11.0, 2.0, 2.0, 0.45],
+			[11.6, 1.5, 1.5, 0.35], [19.0, 1.3, 1.3, 0.3], [19.5, 0.85, 0.85, 0.2], [30.0, 0.05, 0.05, 0.01]])
+	return st.commit()
+
+## 두 원호가 만나는 뾰족한 아치의 중심선. 높이(y1 - y0)가 half 보다 커야 뾰족하다.
+func _arch_points(half: float, y0: float, y1: float, cx: float = 0.0) -> Array[Vector2]:
+	var rise: float = y1 - y0
+	var r: float = (half * half + rise * rise) / (2.0 * half)      # 양 끝에서 수직으로 시작하는 원호
+	var end: float = asin(clampf(rise / r, 0.0, 1.0))
+	var left: Array[Vector2] = []
+	for i in 13:
+		var a: float = end * i / 12.0
+		left.append(Vector2(cx - half + r - r * cos(a), y0 + r * sin(a)))
+	var out: Array[Vector2] = left.duplicate()
+	for i in range(11, -1, -1):
+		out.append(Vector2(2.0 * cx - left[i].x, left[i].y))
+	return out
+
+## 세로 기둥: 높이마다 모서리를 깎은 사각 단면을 쌓는다.
+func _column(st: SurfaceTool, x: float, z: float, rows: Array, color: Color = Color.BLACK) -> void:
+	var rings: Array = []
+	var mids: Array[Vector3] = []
+	for i in rows.size():
+		var r: Array = rows[i]
+		var prev: Array = rows[maxi(i - 1, 0)]
+		# 긴 몸통은 3m 마다 나눈다 (lens 로 매끈하게 휘도록)
+		var steps: int = maxi(1, ceili(absf(float(r[0]) - float(prev[0])) / 3.0))
+		for k in range(1, steps + 1):
+			var t: float = float(k) / steps
+			var c := Vector3(x, lerpf(prev[0], r[0], t), z)
+			rings.append(_ring(c, Vector3.RIGHT, Vector3.BACK, lerpf(prev[1], r[1], t), lerpf(prev[2], r[2], t), lerpf(prev[3], r[3], t)))
+			mids.append(c)
+	_loft(st, rings, mids, color)
+
+## 길과 직각인 면 위의 꺾은선을 따라가는 보
+func _beam(st: SurfaceTool, pts: Array[Vector2], half_t: float, half_d: float) -> void:
+	var rings: Array = []
+	var mids: Array[Vector3] = []
+	for i in pts.size():
+		var t: Vector2 = (pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)]).normalized()
+		var c := Vector3(pts[i].x, pts[i].y, 0.0)
+		rings.append(_ring(c, Vector3(-t.y, t.x, 0.0), Vector3.BACK, half_t, half_d, half_t * 0.35))
+		mids.append(c)
+	_loft(st, rings, mids, Color.BLACK)
+
+func _ring(c: Vector3, u: Vector3, v: Vector3, hu: float, hv: float, ch: float) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for q: Vector2 in [Vector2(hu, hv - ch), Vector2(hu - ch, hv), Vector2(ch - hu, hv), Vector2(-hu, hv - ch),
+			Vector2(-hu, ch - hv), Vector2(ch - hu, -hv), Vector2(hu - ch, -hv), Vector2(hu, ch - hv)]:
+		out.append(c + u * q.x + v * q.y)
+	return out
+
+func _loft(st: SurfaceTool, rings: Array, mids: Array[Vector3], color: Color) -> void:
+	for i in rings.size() - 1:
+		var mid: Vector3 = (mids[i] + mids[i + 1]) * 0.5
+		for k in 8:
+			var a: Vector3 = rings[i][k]
+			var b: Vector3 = rings[i][(k + 1) % 8]
+			var c: Vector3 = rings[i + 1][(k + 1) % 8]
+			var d: Vector3 = rings[i + 1][k]
+			var n: Vector3 = (c - a).cross(d - b).normalized()
+			if n.dot((a + b + c + d) * 0.25 - mid) < 0.0:
+				n = -n
+			for p: Vector3 in [a, b, c, a, c, d]:
+				st.set_color(color)
+				st.set_normal(n)
+				st.add_vertex(p)
 
 func _build_shards() -> void:
 	var st := SurfaceTool.new()
@@ -257,18 +321,16 @@ func _build_shards() -> void:
 	var mesh: ArrayMesh = st.commit()
 	_shard_mat = ShaderMaterial.new()
 	_shard_mat.shader = SHARD_SHADER
-	_shard_mat.set_shader_parameter("tone_a", LEFT)
-	_shard_mat.set_shader_parameter("tone_b", RIGHT)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
 	mm.mesh = mesh
-	mm.instance_count = 90
+	mm.instance_count = 56
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20240
 	for i in mm.instance_count:
 		var side: float = -1.0 if i % 2 == 0 else 1.0
-		var x: float = side * rng.randf_range(17.0, 60.0)
+		var x: float = side * rng.randf_range(13.0, 60.0)
 		var y: float = rng.randf_range(-6.0, 34.0)
 		var z: float = rng.randf_range(-180.0, 0.0)
 		var s: float = rng.randf_range(0.35, 1.9)
@@ -315,7 +377,7 @@ func _build_dust(x: float) -> void:
 	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var c: Color = LEFT if x < 0.0 else RIGHT
-	m.albedo_color = Color(c.r, c.g, c.b, 0.32)
+	m.albedo_color = Color(c.r, c.g, c.b, 0.2)
 	m.render_priority = -2
 	q.material = m
 	p.draw_pass_1 = q

@@ -19,5 +19,5 @@ void fragment() {
 	float sd = length(max(q, vec2(0.0)));
 	float edge = 1.0 - smoothstep(0.75, 1.0, max(abs(UV.x - 0.5), abs(UV.y - 0.5)) * 2.0);
 	float g = exp(-sd * 11.0) * edge;
-	ALBEDO = color * g * energy * alpha * smoothstep(depth, depth * 0.74, max(-wp.z, 0.0));
+	ALBEDO = color * g * energy * alpha * smoothstep(depth, depth * 0.9, max(-wp.z, 0.0));
 }
