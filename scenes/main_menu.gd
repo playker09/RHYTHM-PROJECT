@@ -70,6 +70,7 @@ func _process(_delta: float) -> void:
 ## 고른 메뉴 항목의 내용을 원반에 띄운다
 func _show(id: String, animated: bool = true) -> void:
 	_disc.swap(_fill_disc.bind(id), animated)
+	_world.stage.set_post(0.4 if id == "quit" else 0.0, 0.0, 0.5 if animated else 0.0)      # 종료를 고르면 회랑이 어두워진다
 	if _info_tween != null and _info_tween.is_valid():
 		_info_tween.kill()
 	if not animated:
@@ -93,21 +94,23 @@ func _fill_disc(id: String) -> void:
 			Ui.place(road, 0.0, 0.0, 1.0, 1.0)
 			_disc.content.add_child(road)
 		"tutorial":
-			_disc_text(Ui.d("A S D F", 38, Ui.TEXT, 600), "")
+			_disc_glyph(MenuGlyphs.new(MenuGlyphs.Kind.CONTROLS))
 		"settings":
-			_disc_text(Ui.d("%.1f" % Settings.hispeed, 62, Ui.TEXT, 600), "배속")
+			var dial := MenuGlyphs.new(MenuGlyphs.Kind.SPEED)
+			dial.value = Settings.hispeed
+			_disc_glyph(dial)
+			_disc_caption("배속")
 
-## 원반 한가운데의 큰 글자 + 위쪽 작은 설명
-func _disc_text(big: Label, cap: String) -> void:
-	big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	big.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	Ui.place(big, 0.0, 0.0, 1.0, 1.0)
-	_disc.content.add_child(big)
-	if cap != "":
-		var c := Ui.t(cap, 15, Ui.TEXT_2)
-		c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		Ui.place(c, 0.0, 0.5, 1.0, 0.5, 0.0, -66.0, 0.0, -42.0)
-		_disc.content.add_child(c)
+func _disc_glyph(g: MenuGlyphs) -> void:
+	Ui.place(g, 0.0, 0.0, 1.0, 1.0)
+	_disc.content.add_child(g)
+
+## 원반 안 위쪽의 작은 설명
+func _disc_caption(cap: String) -> void:
+	var c := Ui.t(cap, 15, Ui.TEXT_2)
+	c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	Ui.place(c, 0.0, 0.5, 1.0, 0.5, 0.0, -62.0, 0.0, -38.0)
+	_disc.content.add_child(c)
 
 func _fill_info(id: String) -> void:
 	for c in _info.get_children():

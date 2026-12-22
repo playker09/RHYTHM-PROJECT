@@ -96,8 +96,11 @@ func _ready() -> void:
 	for side: float in [-1.0, 1.0]:
 		_add_side(side, half, length, center_z, ends)
 
-	# 판정선: 굵은 선 + 앞뒤 가는 선 + 레인 경계의 마름모
 	_hit_mat = fx_mat(NEON_SHADER, ORDER_DECOR, {"color": HIT_COLOR, "energy": 2.6})
+	if idle:
+		return      # 메뉴의 길에는 판정선이 없다 (화면 아래 끝에 조각이 걸린다)
+
+	# 판정선: 굵은 선 + 앞뒤 가는 선 + 레인 경계의 마름모
 	_add_plane(Vector2(w * count + 0.12, 0.07), Vector3(0.0, 0.02, 0.0), _hit_mat)
 	var thin := fx_mat(NEON_SHADER, ORDER_DECOR, {"color": HIT_COLOR, "energy": 1.0, "alpha": 0.4})
 	_add_plane(Vector2(w * count, 0.014), Vector3(0.0, 0.02, -0.2), thin)
@@ -106,9 +109,6 @@ func _ready() -> void:
 	for i in count + 1:
 		var d := _add_plane(Vector2(0.15, 0.15), Vector3((i - count * 0.5) * w, 0.03, 0.0), gem)
 		d.rotation.y = PI * 0.25
-
-	if idle:
-		return
 
 	# 키 패드 + 라벨 + 입력 빔
 	var pad_font: Font = Ui.font(true, 600)
