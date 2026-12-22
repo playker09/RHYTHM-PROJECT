@@ -1,9 +1,12 @@
 extends Control
-## 타이틀 화면. 게임과 같은 3D 무대(일식을 향해 뻗은 길) 위에 워드마크를 올린다. 아무 키나 누르면 메인 메뉴로.
+## 타이틀 화면. 게임과 같은 3D 무대(일식과 검은 물) 위에 워드마크를 올린다. 글자는 물에 비친다. 아무 키나 누르면 메인 메뉴로.
+
+const MARK_H := 104.0                # 글자 높이
 
 var _world: MenuWorld
 var _logo: Control
 var _mark: Wordmark
+var _mirror: Wordmark
 var _press: Control
 var _leaving: bool = false
 var _t: float = 0.0
@@ -11,7 +14,7 @@ var _t: float = 0.0
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	App.bgm_play("menu")
-	_world = MenuWorld.new("title")
+	_world = MenuWorld.new("title", 0.0, 0.0, false)      # 길 없이 검은 물 위에 일식과 글자만 둔다
 	add_child(_world)
 	_build_logo()
 	_build_press()
@@ -22,19 +25,16 @@ func _build_logo() -> void:
 	var main_word: String = words[0] if words.size() > 0 else "RHYTHM"
 	var rest: String = " ".join(words.slice(1))
 
-	# 워드마크는 일식 바로 아래, 어두운 길 위에 놓는다 (테두리 빛이 글자를 가로지르지 않게). 자리는 _process 가 일식을 따라 정한다
+	# 워드마크는 일식 바로 아래, 검은 물 위에 놓는다 (테두리 빛이 글자를 가로지르지 않게). 자리는 _process 가 일식을 따라 정한다
 	_logo = Control.new()
 	_logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_logo)
-	var shade := SoftShade.new(0.85)
-	Ui.place(shade, 0.5, 0.0, 0.5, 0.0, -560.0, -50.0, 560.0, 210.0)
+	var shade := SoftShade.new(0.8)
+	Ui.place(shade, 0.5, 0.0, 0.5, 0.0, -620.0, -60.0, 620.0, 250.0)
 	_logo.add_child(shade)
 	if Wordmark.can_draw(main_word):
-		_mark = Wordmark.new()
-		_mark.text = main_word
-		_mark.cap_height = 104.0
-		Ui.place(_mark, 0.0, 0.0, 1.0, 0.0, 0.0, 8.0, 0.0, 112.0)
-		_logo.add_child(_mark)
+		_mark = _add_mark(main_word, false)
+		_mirror = _add_mark(main_word, true)
 	else:
 		var big := Ui.d(main_word, 104, Ui.TEXT, 700, 20)
 		big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -42,7 +42,7 @@ func _build_logo() -> void:
 		_logo.add_child(big)
 	var small := Ui.f(rest, 19, Ui.TEXT_2, "exo", 500, 18)
 	small.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	Ui.place(small, 0.0, 0.0, 1.0, 0.0, 9.0, 132.0, 9.0, 160.0)
+	Ui.place(small, 0.0, 0.0, 1.0, 0.0, 9.0, 172.0, 9.0, 200.0)
 	_logo.add_child(small)
 
 	# 글자가 좁게 모여 있다가 벌어진다
@@ -50,12 +50,33 @@ func _build_logo() -> void:
 	var tw := create_tween().set_parallel().set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_logo, "modulate:a", 1.0, 0.9).set_delay(0.2)
 	if _mark != null:
-		tw.tween_property(_mark, "tracking", 0.3, 1.5).from(0.08).set_delay(0.2)
+		for m: Wordmark in [_mark, _mirror]:
+			tw.tween_property(m, "tracking", 0.3, 1.5).from(0.08).set_delay(0.2)
+
+## 글자 하나 벌. mirror = 물에 비친 뒤집힌 모습 (세로로 눌려 보인다)
+func _add_mark(word: String, mirror: bool) -> Wordmark:
+	var m := Wordmark.new()
+	m.text = word
+	m.cap_height = MARK_H
+	m.smooth = not mirror
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://ui/shaders/wordmark.gdshader")
+	mat.set_shader_parameter("height", MARK_H)
+	mat.set_shader_parameter("mirror", 1.0 if mirror else 0.0)
+	m.material = mat
+	m.resized.connect(func(): mat.set_shader_parameter("width", m.size.x))
+	Ui.place(m, 0.0, 0.0, 1.0, 0.0, 0.0, 8.0, 0.0, 8.0 + MARK_H)
+	if mirror:
+		m.scale.y = -0.62
+		m.offset_top = 8.0 + MARK_H * 1.62 + 5.0
+		m.offset_bottom = m.offset_top + MARK_H
+	_logo.add_child(m)
+	return m
 
 func _build_press() -> void:
 	_press = Ui.t("아무 키나 누르세요", 18, Ui.TEXT, 500)
 	(_press as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	Ui.place(_press, 0.0, 0.87, 1.0, 0.87, 0.0, -16.0, 0.0, 16.0)
+	Ui.place(_press, 0.0, 1.0, 1.0, 1.0, 0.0, -48.0, 0.0, -16.0)      # 아래 줄의 키 안내와 같은 높이
 	add_child(_press)
 	Ui.reveal(_press, 1.5, 0.6)
 

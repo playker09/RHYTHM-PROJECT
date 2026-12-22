@@ -9,6 +9,7 @@ const STEM := 0.115                  # 굵은 획
 const HAIR := 0.034                  # 가는 획
 const FLARE := 0.055                 # 획 끝이 벌어지는 정도
 
+var smooth: bool = true              # 가장자리를 다듬는다. 반투명하게 쓸 때(물에 비친 글자)는 겹쳐 보이므로 끈다
 var text: String = ""
 var cap_height: float = 100.0
 var tracking: float = 0.3:           # 글자 사이 (높이의 배수)
@@ -101,6 +102,8 @@ func _fill(unit: Array[Vector2]) -> void:
 		pts.append(q)
 		cols.append(_light(q))
 	draw_polygon(pts, cols)
+	if not smooth:
+		return
 	# 폴리곤은 가장자리가 계단져 보이므로 같은 색의 부드러운 선을 덧그린다
 	pts.append(pts[0])
 	cols.append(cols[0])
