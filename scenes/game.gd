@@ -8,6 +8,7 @@ const SPEED_STEP := 0.1
 const SPEED_MIN := 0.5
 const SPEED_MAX := 4.0
 const JUDGE_TEXT_Z := 5.0             # 판정 글자를 판정선에서 안쪽으로 얼마나 띄울지 (m)
+const KEY_CUE_MS := 1100.0            # 튜토리얼: 노트가 이만큼 앞에 오면 그 키가 밝아지기 시작한다
 
 var _timing: TimingMap
 var _chart_end_ms: float = 0.0
@@ -19,6 +20,7 @@ var _chart_path: String = ""
 var _title: String = ""
 var _tutorial: bool = false           # 튜토리얼: 기록/결과 화면 없이 끝나면 메인 메뉴로
 var _guides: Array[Dictionary] = []   # 곡 폴더 guide.json 의 화면 안내 문구
+var _notes: Array[NoteData] = []
 
 var stage: Stage
 var conductor: Conductor
@@ -126,6 +128,7 @@ func _ready() -> void:
 
 	_best_before = App.get_record(_chart_path)
 	_guides = ChartLoader.load_guides(chart.base_dir)
+	_notes = chart.notes
 	_chart_end_ms = chart.end_time_ms()
 	_end_ms = _chart_end_ms + (TUTORIAL_END_MS if _tutorial else END_PADDING_MS)
 	Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN
@@ -160,6 +163,7 @@ func _process(_delta: float) -> void:
 	if not _guides.is_empty():
 		hud.set_guide(ChartLoader.guide_at(_guides, now, Settings.controller))
 		highway.set_focus(ChartLoader.focus_at(_guides, now))
+		highway.set_key_cue(_key_cue(now))
 	hud.set_progress(now, _chart_end_ms)
 	if not _banner_done and now > _chart_end_ms + BANNER_DELAY_MS:
 		_banner_done = true
@@ -177,6 +181,17 @@ func _process(_delta: float) -> void:
 			return
 		var is_new: bool = App.submit_record(_chart_path, score.score, score.rank(), score.max_combo, score.accuracy(), score.is_full_combo())
 		_open_result(is_new)
+
+## 튜토리얼: 레인별로 다음 노트가 얼마나 다가왔나 (0~1). Hold 는 끝날 때까지 1. 표시용이고 판정과 무관하다.
+func _key_cue(now: float) -> Vector4:
+	var v := Vector4.ZERO
+	for n in _notes:
+		if n.time > now + KEY_CUE_MS:
+			break
+		if n.type == NoteData.Type.TAP and not n.judged or n.type == NoteData.Type.HOLD and now < n.end_time:
+			var near: float = clampf(1.0 - (n.time - now) / KEY_CUE_MS, 0.0, 1.0)
+			v[n.lane] = maxf(v[n.lane], near * near)
+	return v
 
 ## 결과 화면: 길이 물속으로 가라앉고 카메라가 일식으로 다가간다
 func _open_result(is_new: bool) -> void:

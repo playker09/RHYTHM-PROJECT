@@ -13,12 +13,13 @@ const LEFT_EDGE := Color(0.56, 0.48, 1.0)
 const RIGHT_EDGE := Color(1.0, 0.31, 0.62)
 const HIT_COLOR := Color(0.82, 0.96, 1.0)
 const PRESS_COLOR := Color(0.5, 0.9, 1.0)
-const PAD_COLOR := Color(0.5, 0.52, 0.95)
+const PAD_COLOR := Color(0.66, 0.64, 0.88)
 const AIR_LINE_COLOR := Color(0.82, 0.7, 1.0)
 const CURSOR_COLOR := Color(0.75, 0.97, 1.0)
 const CURSOR_OUT_COLOR := Color(1.0, 0.3, 0.32)
 const ALERT_COLOR := Color(0.92, 0.86, 1.0)      # 스카이 알림 (공중 판정선이 밝게 깜빡인다)
 const FOCUS_COLOR := Color(1.0, 0.78, 0.12)      # 튜토리얼에서 "여기를 조작하세요" 강조 (노랑)
+const FOCUS_TEXT := Color(1.0, 0.86, 0.42)
 
 # 그리는 순서 (반투명끼리). 작을수록 먼저 그린다.
 const ORDER_FLOOR := -4
@@ -60,9 +61,9 @@ var _air_mats: Array[ShaderMaterial] = []
 var _focus: String = ""             # "" | "keys" | "air"
 var _focus_keys: float = 0.0        # 0~1 로 부드럽게 따라간다
 var _focus_air: float = 0.0
+var _cue := Vector4.ZERO             # 레인별 "이제 이 키" 정도 (0~1)
+var _cue_target := Vector4.ZERO
 var _focus_t: float = 0.0
-var _key_frame: Node3D
-var _key_frame_mat: ShaderMaterial
 var _alert: float = 0.0             # 스카이 알림 세기 0~1
 var _markers: Array[MeshInstance3D] = []     # 스카이 도착 지점 마커 풀
 
@@ -115,7 +116,7 @@ func _ready() -> void:
 	for i in count:
 		var x: float = lane_x(i)
 		var mat := fx_mat(RECEPTOR_SHADER, ORDER_DECOR, {
-			"size": Vector2(w, 0.84), "body": Vector2(w * 0.9, 0.62), "color": PAD_COLOR, "hot": PRESS_COLOR})
+			"size": Vector2(w, 0.84), "body": Vector2(w * 0.9, 0.62), "color": PAD_COLOR, "hot": PRESS_COLOR, "guide": FOCUS_COLOR})
 		_add_plane(Vector2(w, 0.84), Vector3(x, 0.02, PAD_Z), mat)
 		_pad_mats.append(mat)
 		var label := Label3D.new()
@@ -136,19 +137,6 @@ func _ready() -> void:
 		_add_beam(beam, Vector2(w * 0.96, 10.0), Vector3(0.0, 0.06, -5.0), true, 0.3, 2.2)
 		_add_beam(beam, Vector2(w * 0.96, 2.6), Vector3(0.0, 1.3, 0.0), false, 0.16, 2.4)
 		_beams.append(beam)
-
-	# 튜토리얼 강조용: 키 패드 줄을 두르는 노란 테두리 (평소엔 숨김)
-	_key_frame = Node3D.new()
-	_key_frame.visible = false
-	add_child(_key_frame)
-	_key_frame_mat = fx_mat(NEON_SHADER, ORDER_FX, {"color": FOCUS_COLOR, "energy": 1.6})
-	var fw2: float = w * count + 0.3
-	for dz: float in [-0.56, 0.56]:
-		var bar := _add_plane(Vector2(fw2, 0.045), Vector3(0.0, 0.05, PAD_Z + dz), _key_frame_mat)
-		bar.reparent(_key_frame)
-	for dx: float in [-0.5, 0.5]:
-		var post := _add_plane(Vector2(0.045, 1.12), Vector3(dx * fw2, 0.05, PAD_Z), _key_frame_mat)
-		post.reparent(_key_frame)
 
 	_build_air()
 
@@ -311,23 +299,25 @@ func set_air_markers(list: Array[Vector3]) -> void:
 func set_focus(kind: String) -> void:
 	_focus = kind
 
+## 튜토리얼: 레인별로 다음 노트가 다가온 정도(0~1). 그 키만 밝아진다. 매 프레임 넘긴다.
+func set_key_cue(levels: Vector4) -> void:
+	_cue_target = levels
+
 func _update_focus(delta: float) -> void:
-	if _key_frame == null:
-		return
+	if _pad_mats.is_empty() or _cursor_mat == null:
+		return      # 메뉴의 길에는 키 패드와 커서가 없다
 	var k: float = 1.0 - exp(-delta * 8.0)
 	_focus_keys = lerpf(_focus_keys, 1.0 if _focus == "keys" else 0.0, k)
 	_focus_air = lerpf(_focus_air, 1.0 if _focus == "air" else 0.0, k)
 	_focus_t += delta
-	var pulse: float = 0.62 + 0.38 * sin(_focus_t * 6.0)
-	# 키 패드: 패드와 글자가 노랗게 맥동하고 둘레에 테두리가 켜진다
-	var a: float = _focus_keys * pulse
+	var pulse: float = 0.8 + 0.2 * sin(_focus_t * 3.0)      # 느린 숨
+	# 키 패드: 테두리에 가는 선이 켜지고, 눌러야 할 키가 노트를 따라 밝아진다
+	_cue = _cue.lerp(_cue_target, 1.0 - exp(-delta * 18.0))
 	for i in _pad_mats.size():
-		_pad_mats[i].set_shader_parameter("color", PAD_COLOR.lerp(FOCUS_COLOR, a))
+		_pad_mats[i].set_shader_parameter("focus", _focus_keys)
+		_pad_mats[i].set_shader_parameter("cue", _cue[i])
 		var base: Color = Color(1.0, 1.0, 1.0) if _press_target[i] > 0.5 else Color(0.82, 0.86, 1.0, 0.8)
-		_pad_labels[i].modulate = base.lerp(Color(1.0, 0.86, 0.3), _focus_keys)
-	_hit_mat.set_shader_parameter("color", HIT_COLOR.lerp(FOCUS_COLOR, a * 0.85))    # 노트를 맞히는 판정선도 같이
-	_key_frame.visible = _focus_keys > 0.02
-	_key_frame_mat.set_shader_parameter("alpha", a)
+		_pad_labels[i].modulate = base.lerp(FOCUS_TEXT, _focus_keys * (0.45 + 0.55 * _cue[i]) * (1.0 - _press[i]))
 	# 공중: 판정선과 양 끝 꺾쇠, 커서가 노랗게
 	var b: float = _focus_air * pulse
 	for m in _air_mats:

@@ -23,9 +23,9 @@ const COUNT_SIZE := Vector2(180.0, 140.0)
 const COUNT_MS := 3000.0               # 카운트다운 길이
 const INTRO_OUT_MS := 700.0           # 곡 소개가 사라지기 시작하는 때 (시작 전 ms)
 const BANNER_FONT_SIZE := 40
-const GUIDE_HILITE := Color("ffd64a")    # 안내 문구에서 [대괄호]로 감싼 부분의 색
+const GUIDE_HILITE := Color("ffdb6b")    # 안내 문구에서 [대괄호]로 감싼 부분의 색
 const SKY_ALERT_Y := 0.56             # 스카이 알림 패널의 세로 위치 (화면 높이 비율)
-const GUIDE_Y := 0.695               # 안내 문구(튜토리얼)의 세로 위치 (화면 높이 비율). 공중 판정선과 바닥 판정선 사이
+const GUIDE_Y := 0.92               # 안내 문구(튜토리얼)의 세로 위치 (화면 높이 비율). 키 패드 아래: 내려오는 노트를 가리지 않는 자리
 
 var _root: Control
 var _score_lead: Label
@@ -583,49 +583,20 @@ class _SkyAlert extends Control:
 			draw_polyline(PackedVector2Array([fx.call(tip + 9.0, cy - 11.0), fx.call(tip, cy), fx.call(tip + 9.0, cy + 11.0)]),
 				Color(hot, 0.95 - k * 0.05), 2.5, true)
 
-## 안내 문구 띠: 양 끝이 사라지는 어두운 바탕 + 문구
+## 안내 문구: 가장자리 없는 그늘 + 문구
 func _build_guide() -> void:
 	_guide_box = Control.new()
 	_guide_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_guide_box.modulate.a = 0.0
 	Ui.place(_guide_box, 0.0, GUIDE_Y, 1.0, GUIDE_Y, 0.0, -27.0, 0.0, 27.0)
 	_root.add_child(_guide_box)
-	var band := _GuideBand.new()
-	Ui.place(band, 0.5, 0.0, 0.5, 1.0, -520.0, 0.0, 520.0, 0.0)
-	_guide_box.add_child(band)
+	var shade := SoftShade.new(0.95)
+	Ui.place(shade, 0.5, 0.5, 0.5, 0.5, -480.0, -44.0, 480.0, 44.0)
+	_guide_box.add_child(shade)
 	_guide = Ui.hbox(0)
 	_guide.alignment = BoxContainer.ALIGNMENT_CENTER
 	Ui.place(_guide, 0.0, 0.0, 1.0, 1.0)
 	_guide_box.add_child(_guide)
-
-class _GuideBand extends Control:
-	var strength: float = 0.82
-	var soft: bool = false        # 위아래 가장자리도 사라지게 (각진 상자로 보이지 않게)
-	func _ready() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-	func _draw() -> void:
-		var strong := Color(0.02, 0.015, 0.05, strength)
-		var clear := Color(0.02, 0.015, 0.05, 0.0)
-		var m: float = size.x * 0.5
-		if soft:
-			# 부드러운 타원꼴: 가로/세로로 잘게 나눠 가장자리로 갈수록 옅어진다
-			const NX := 24
-			const NY := 10
-			for iy in NY:
-				for ix in NX:
-					var pts := PackedVector2Array()
-					var cols := PackedColorArray()
-					for o: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]:
-						var uv := Vector2((ix + o.x) / NX, (iy + o.y) / NY)
-						var k: float = smoothstep(0.0, 0.7, sin(uv.x * PI)) * smoothstep(0.0, 0.9, sin(uv.y * PI))
-						pts.append(uv * size)
-						cols.append(Color(strong, strength * k))
-					draw_polygon(pts, cols)
-			return
-		draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(m, 0.0), Vector2(m, size.y), Vector2(0.0, size.y)]),
-			PackedColorArray([clear, strong, strong, clear]))
-		draw_polygon(PackedVector2Array([Vector2(m, 0.0), Vector2(size.x, 0.0), size, Vector2(m, size.y)]),
-			PackedColorArray([strong, clear, clear, strong]))
 
 ## 끝났을 때의 문구 뒤 슬랩: 가운데에서 좌우로 열리는 어두운 평행사변형 + 위아래 가는 선 + 양옆 보라→자홍 줄
 class _BannerSlab extends Control:
