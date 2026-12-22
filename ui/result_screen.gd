@@ -1,13 +1,15 @@
 class_name ResultScreen
 extends Control
 ## 결과 화면. 곡이 끝나면 카메라가 일식으로 다가가고(Stage 의 "result" 구도) 등급이 원반 안에서 드러난다.
-## 원반을 두르는 호 = 정확도. 오른쪽 = 판정 수, 콤보, 타이밍 분포.
+## 등급이 높을수록 달이 많이 비켜나 해가 드러나고 회랑이 새벽빛으로 바뀐다. 원반을 두르는 가는 호 = 정확도. 오른쪽 = 판정 수, 콤보, 타이밍 분포.
 ## 숫자는 전부 ScoreManager 와 기록(user://records.cfg)의 실제 값이다.
 
 signal action(id: String)    # "retry" | "quit"
 
 const MARGIN := 56.0
 const CAMERA_TIME := 1.5             # 카메라가 일식으로 다가가는 시간 (초). 등급은 도착한 뒤에 드러난다
+const RING := 1.25                   # 정확도 호의 반지름 (원반의 배수). 드러난 해보다 바깥
+const DAWN := {"AP": 1.0, "S": 0.72, "A": 0.45, "B": 0.24, "C": 0.1, "D": 0.0}      # 등급마다 해가 드러나는 정도
 
 var _stage: Stage
 var _disc: EclipseDisc
@@ -131,10 +133,10 @@ func _process(_delta: float) -> void:
 	_disc.follow(_stage.eclipse_rect())
 	var c: Vector2 = _disc.center
 	_ring.center = c
-	_ring.radius = _disc.radius * 1.13
+	_ring.radius = _disc.radius * RING
 	_ring.stretch = _disc.size.x / maxf(_disc.size.y, 1.0)
 	_ring.queue_redraw()
-	var top: float = c.y + _disc.radius * 1.13 + 18.0
+	var top: float = c.y + _disc.radius * RING + 8.0
 	_score_box.position = Vector2(c.x - 260.0, top)
 	_score_box.size = Vector2(520.0, 0.0)
 	_score_shade.position = Vector2(c.x - 340.0, top - 40.0)
@@ -182,7 +184,7 @@ func _add_bar(parent: Control, caption: String, count: int, total: int, color: C
 	top.add_child(Ui.expander())
 	top.add_child(Ui.d(Ui.fmt_int(count), 26, Ui.TEXT, 600))
 	var bar := _Bar.new()
-	bar.custom_minimum_size = Vector2(0.0, 5.0)
+	bar.custom_minimum_size = Vector2(0.0, 2.0)
 	bar.color = color
 	bar.target = float(count) / maxf(total, 1)
 	v.add_child(bar)
@@ -211,6 +213,7 @@ func _animate(score: ScoreManager, rank: String, side: Control, right: Control, 
 		tw.parallel().tween_property(b, "shown", b.target, 0.9)
 	tw.tween_callback(func():
 		_disc.swap(_fill_rank.bind(rank))
+		create_tween().tween_method(_stage.set_reveal, 0.0, float(DAWN[rank]), 2.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		App.sfx("result", 0.5)
 		# 등급 효과음이 지나간 뒤 결과 배경 음악 (연출 순서를 밀지 않게 따로 센다. 화면이 닫히면 같이 취소된다)
 		create_tween().tween_callback(func(): App.bgm_play("result")).set_delay(0.9))
@@ -240,13 +243,18 @@ class _Ring extends Control:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 	func _draw() -> void:
 		draw_set_transform(center, 0.0, Vector2(stretch, 1.0))
-		draw_arc(Vector2.ZERO, radius, 0.0, TAU, 128, Color(1, 1, 1, 0.16), 2.0, true)
+		draw_arc(Vector2.ZERO, radius, 0.0, TAU, 160, Color(1, 1, 1, 0.1), 1.0, true)
 		if shown > 0.001:
-			draw_arc(Vector2.ZERO, radius, -PI * 0.5, -PI * 0.5 + TAU * shown, 128, color, 5.0, true)
+			var end: float = -PI * 0.5 + TAU * shown
+			draw_arc(Vector2.ZERO, radius, -PI * 0.5, end, 160, Color(color, 0.9), 1.6, true)
+			# 100% 자리의 눈금과 지금 자리의 마름모
+			draw_line(Vector2(0.0, -radius - 6.0), Vector2(0.0, -radius + 6.0), Color(1, 1, 1, 0.5), 1.0, true)
+			var p := Vector2.from_angle(end) * radius
+			draw_colored_polygon(PackedVector2Array([p + Vector2(0, -5), p + Vector2(5, 0), p + Vector2(0, 5), p + Vector2(-5, 0)]), color)
 
-## 타이밍 오차 분포 (빠름 <- 0 -> 느림). 타격(머리/플릭)의 실제 오차를 10ms 칸으로 센다.
+## 타이밍 오차 분포 (빠름 <- 0 -> 느림). 타격(머리/플릭)의 실제 오차를 5ms 칸으로 센다.
 class _Histogram extends Control:
-	const BIN_MS := 10.0
+	const BIN_MS := 5.0
 	var _bins := PackedInt32Array()
 	var _top: int = 1
 	var _fast: String = ""
@@ -278,8 +286,13 @@ class _Histogram extends Control:
 			var ms: float = (i - n * 0.5 + 0.5) * BIN_MS
 			var col: Color = Ui.GOLD if absf(ms) <= GameConst.PERFECT_MS else Ui.CYAN
 			var h: float = base * float(_bins[i]) / float(_top)
-			draw_rect(Rect2(i * w + 1.5, base - h, w - 3.0, h), Color(col, 0.9))
-			draw_rect(Rect2(i * w + 1.5, base - 2.0, w - 3.0, 2.0), Color(col, 0.3))
+			if h > 0.0:
+				# 꼭대기만 밝고 아래로 옅어지는 기둥
+				var x0: float = i * w + 2.0
+				var x1: float = (i + 1) * w - 2.0
+				draw_polygon(PackedVector2Array([Vector2(x0, base - h), Vector2(x1, base - h), Vector2(x1, base), Vector2(x0, base)]),
+					PackedColorArray([Color(col, 0.75), Color(col, 0.75), Color(col, 0.12), Color(col, 0.12)]))
+				draw_rect(Rect2(x0, base - h, x1 - x0, 2.0), col)
 		draw_rect(Rect2(size.x * 0.5 - 0.5, 0.0, 1.0, base), Color(1, 1, 1, 0.3))
 		draw_string(f, Vector2(0.0, size.y - 2.0), _fast, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 13, Ui.TEXT_2)
 		draw_string(f, Vector2(0.0, size.y - 2.0), "0", HORIZONTAL_ALIGNMENT_CENTER, size.x, 13, Ui.TEXT_2)

@@ -7,6 +7,7 @@ uniform float spectrum_amount = 0.0;
 uniform vec2 bead = vec2(0.58, 0.815);  // 테두리에서 햇빛이 새어 나오는 점의 방향. Stage 가 천천히 움직인다
 uniform float bead_power = 1.0;
 uniform float drift = 0.0;              // 흐른 시간 (초). 빛살이 천천히 일렁인다
+uniform float reveal = 0.0;             // 결과 화면: 달이 비켜나며 해가 드러난 정도 0~1. 빛도 밤에서 새벽으로 바뀐다
 const vec3 TONE_L = vec3(0.145, 0.089, 1.0);
 const vec3 TONE_R = vec3(1.0, 0.055, 0.296);
 
@@ -67,7 +68,8 @@ float sound_at(vec2 ray) {
 }
 
 vec3 atmo_tone(vec3 dir) {
-	return mix(TONE_L, TONE_R, clamp(dir.x * 1.6 + 0.5, 0.0, 1.0));
+	float x = clamp(dir.x * 1.6 + 0.5, 0.0, 1.0);
+	return mix(mix(TONE_L, TONE_R, x), mix(vec3(0.42, 0.13, 0.62), vec3(1.0, 0.33, 0.13), x), reveal * 0.85);
 }
 
 // 별/성운을 뺀 하늘색
@@ -116,6 +118,15 @@ vec3 atmosphere(vec3 dir, float pulse) {
 	float along = exp(-(1.0 - dot(ray, bead)) * 28.0) * exp(-out_d * 260.0);
 	c += vec3(1.0, 0.95, 1.0) * (exp(-l * l * 420.0) * 1.3 + along * 0.4) * bead_power;
 	c += hot * (exp(-l * 9.0) * 0.12 + glint * exp(-l * 4.2) * 0.28) * bead_power;
+	// 드러난 해: 달 뒤에서 bead 쪽으로 비켜 나온 초승달 모양
+	if (reveal > 0.001) {
+		float sd = (length(ray * a - bead * ECLIPSE_R * 0.15 * reveal) - ECLIPSE_R * 0.985) / ECLIPSE_R;
+		float toward_sun = smoothstep(0.1, 0.97, dot(ray, bead));                  // 한가운데는 희고 양 끝으로 갈수록 주황으로 식는다
+		vec3 day = mix(vec3(0.95, 0.36, 0.16), vec3(1.7, 1.42, 1.08), toward_sun);
+		day *= mix(0.72, 1.0, smoothstep(0.0, 0.09, -sd));                         // 해의 가장자리는 조금 어둡다
+		c += vec3(1.0, 0.6, 0.36) * exp(-max(sd, 0.0) * 9.0) * toward_sun * 0.3 * reveal;
+		c = mix(c, day, smoothstep(0.008, -0.008, sd));
+	}
 	// 원반: 가장자리 안쪽에 비치는 아주 옅은 빛으로 평평한 구멍이 아니라 둥근 천체로 보이게 한다
 	vec3 disc = tone * (0.004 + 0.05 * pow(clamp(a / ECLIPSE_R, 0.0, 1.0), 9.0)) * lit;
 	return mix(disc, c, edge);

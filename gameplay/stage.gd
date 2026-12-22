@@ -97,6 +97,11 @@ func set_spectrum(levels: PackedFloat32Array, amount: float) -> void:
 		m.set_shader_parameter("spectrum", levels)
 		m.set_shader_parameter("spectrum_amount", amount)
 
+## 결과 화면: 달이 비켜나 해가 드러나는 정도 (0 = 개기식 그대로, 1 = 가장 많이). 회랑과 물의 빛도 새벽으로 바뀐다
+func set_reveal(v: float) -> void:
+	for m: ShaderMaterial in [_sky_mat, _abyss_mat, _stone_mat, _shard_mat]:
+		m.set_shader_parameter("reveal", v)
+
 ## 플레이 중에는 1: 회랑의 빛을 줄여 노트가 배경보다 먼저 보이게 한다. 메뉴는 0.
 func set_calm(v: float) -> void:
 	_stone_mat.set_shader_parameter("calm", v)
