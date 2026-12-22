@@ -85,7 +85,7 @@ func _build_header() -> void:
 	var cap := Ui.caption("SPEED", Ui.TEXT_3, 12)
 	cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	right.add_child(cap)
-	_speed = Ui.d("1.0", 28, Ui.CYAN, 600, 1, true)
+	_speed = Ui.d("1.0", 28, Ui.CYAN, 600, 1)
 	right.add_child(_speed)
 	Ui.reveal(right, 0.05)
 
@@ -360,7 +360,7 @@ func _fill_record(rec: Dictionary) -> void:
 		_record_box.add_child(v)
 		return
 	var rank: String = String(rec["rank"])
-	var rank_l := Ui.d(rank, 58, Ui.TEXT, 700, 0, true)
+	var rank_l := Ui.d(rank, 58, Ui.TEXT, 700, 0)
 	Ui.gradient(rank_l, Ui.TEXT, Ui.RANK_COLORS.get(rank, Ui.TEXT), 70.0)
 	rank_l.custom_minimum_size = Vector2(64.0, 0.0)
 	rank_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -410,7 +410,7 @@ class _DiffTile extends Control:
 		_name = Ui.d(Ui.DIFF_LONG[slot], 11, Ui.TEXT_2, 600, 3)
 		Ui.place(_name, 0.0, 0.0, 1.0, 0.0, 20.0, 7.0, 0.0, 24.0)
 		add_child(_name)
-		_lv = Ui.d("-", 30, Ui.TEXT, 600, 0, true)
+		_lv = Ui.d("-", 30, Ui.TEXT, 600, 0)
 		Ui.place(_lv, 0.0, 0.0, 1.0, 1.0, 16.0, 18.0, 0.0, 0.0)
 		add_child(_lv)
 		mouse_entered.connect(queue_redraw)
@@ -499,13 +499,13 @@ class _Wheel extends Control:
 			artist.size = Vector2(236.0, 22.0)
 			artist.clip_text = true
 			row.add_child(artist)
-			var rank := Ui.d("", 22, Ui.TEXT, 700, 0, true)
+			var rank := Ui.d("", 22, Ui.TEXT, 700, 0)
 			rank.position = Vector2(306.0, 0.0)
 			rank.size = Vector2(44.0, ROW_H)
 			rank.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			rank.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			row.add_child(rank)
-			var level := Ui.d("", 30, Ui.TEXT, 600, 0, true)
+			var level := Ui.d("", 30, Ui.TEXT, 600, 0)
 			level.position = Vector2(352.0, 0.0)
 			level.size = Vector2(48.0, ROW_H)
 			level.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT

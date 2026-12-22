@@ -1,7 +1,7 @@
 class_name Ui
 extends RefCounted
 ## 디자인 시스템: 색, 폰트, 공통 위젯, 등장 애니메이션. 화면 스크립트는 여기 값만 쓴다.
-## 제목/숫자 = Bahnschrift(윈도우 기본 폰트, 없으면 Noto), 본문/한글 = Noto Sans KR(동봉, OFL).
+## 숫자/영문 = Oxanium, 곡 제목 = Supreme, 본문/한글 = Noto Sans KR. 모두 assets/fonts 에 들어 있다.
 
 const INK := Color("07060d")
 const INK_SOFT := Color("110e1e")
@@ -26,7 +26,6 @@ const DIFF_COLORS: Array[Color] = [CYAN, VIOLET, MAGENTA]
 const DIFF_LONG: Array[String] = ["EASY", "NORMAL", "HARD"]
 
 const NOTO_PATH := "res://assets/fonts/NotoSansKR-VF.ttf"
-const DIN_PATH := "C:/Windows/Fonts/bahnschrift.ttf"
 ## 게임 HUD 전용 서체 (OFL, assets/fonts 에 포함). 판정/곡 소개 = Exo 2, 콤보 = Oxanium
 const FACES := {
 	"exo": "res://assets/fonts/Exo2-VF.ttf",
@@ -39,32 +38,19 @@ const GLASS_SHADER := preload("res://ui/shaders/glass.gdshader")
 const GRADIENT_SHADER := preload("res://ui/shaders/text_gradient.gdshader")
 
 static var _noto: Font
-static var _din: Font
-static var _din_checked: bool = false
 static var _cache: Dictionary = {}
 
 # --- 폰트 ---
-static func font(display: bool, weight: int = 500, spacing: int = 0, condensed: bool = false) -> Font:
-	var key := "%s/%d/%d/%s" % [display, weight, spacing, condensed]
+## display = 숫자/영문 제목용(Oxanium), 아니면 본문/한글(Noto)
+static func font(display: bool, weight: int = 500, spacing: int = 0) -> Font:
+	if display:
+		return face("oxanium", weight, spacing)
+	var key := "noto/%d/%d" % [weight, spacing]
 	if _cache.has(key):
 		return _cache[key]
-	var ts := TextServerManager.get_primary_interface()
-	var wght: int = ts.name_to_tag("wght")
-	var noto := FontVariation.new()
-	noto.base_font = _noto_file()
-	noto.variation_opentype = {wght: float(weight)}
 	var fv := FontVariation.new()
-	var din: Font = _din_file() if display else null
-	if din != null:
-		fv.base_font = din
-		fv.variation_opentype = {
-			wght: float(clampi(weight, 300, 700)),
-			ts.name_to_tag("wdth"): 75.0 if condensed else 100.0,
-		}
-		fv.fallbacks = [noto]
-	else:
-		fv.base_font = _noto_file()
-		fv.variation_opentype = {wght: float(weight)}
+	fv.base_font = _noto_file()
+	fv.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): float(weight)}
 	fv.spacing_glyph = spacing
 	_cache[key] = fv
 	return fv
@@ -76,7 +62,7 @@ static func face(name: String, weight: int = 600, spacing: int = 0) -> Font:
 		return _cache[key]
 	var base: Font = load(FACES[name]) if ResourceLoader.exists(FACES[name]) else null
 	if base == null:
-		return face("exo", weight, spacing) if name == "supreme" else font(true, weight, spacing)
+		return face("exo", weight, spacing) if name == "supreme" else font(false, weight, spacing)
 	var wght: int = TextServerManager.get_primary_interface().name_to_tag("wght")
 	var noto := FontVariation.new()
 	noto.base_font = _noto_file()
@@ -98,27 +84,22 @@ static func _noto_file() -> Font:
 		_noto = load(NOTO_PATH)
 	return _noto
 
-static func _din_file() -> Font:
-	if not _din_checked:
-		_din_checked = true
-		if FileAccess.file_exists(DIN_PATH):
-			var f := FontFile.new()
-			if f.load_dynamic_font(DIN_PATH) == OK:
-				_din = f
-	return _din
-
 # --- 텍스트 ---
 ## 본문 라벨 (한글)
 static func t(text: String, size: int, color: Color = TEXT, weight: int = 400, spacing: int = 0) -> Label:
 	return _label(text, size, color, font(false, weight, spacing))
 
 ## 제목/숫자 라벨
-static func d(text: String, size: int, color: Color = TEXT, weight: int = 600, spacing: int = 0, condensed: bool = false) -> Label:
-	return _label(text, size, color, font(true, weight, spacing, condensed))
+static func d(text: String, size: int, color: Color = TEXT, weight: int = 600, spacing: int = 0) -> Label:
+	return _label(text, size, color, font(true, weight, spacing))
 
-## 자간 넓은 작은 대문자 캡션 (SCORE, BPM 등)
-static func caption(text: String, color: Color = TEXT_3, size: int = 12) -> Label:
-	return _label(text, size, color, font(true, 600, 3))
+## 곡 제목 라벨
+static func song(text: String, size: int, color: Color = TEXT) -> Label:
+	return _label(text, size, color, face("supreme", 700, 0))
+
+## 값 옆에 붙는 작은 설명 글자
+static func caption(text: String, color: Color = TEXT_3, size: int = 13) -> Label:
+	return _label(text, size, color, font(false, 500))
 
 static func _label(text: String, size: int, color: Color, f: Font) -> Label:
 	var l := Label.new()

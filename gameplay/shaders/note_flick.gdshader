@@ -33,8 +33,10 @@ void fragment() {
 	float w2 = 0.5 + 0.3 * smoothstep(0.25, 0.6, t) * (1.0 - smoothstep(0.7, 1.0, t));
 	float w3 = 0.28 + 0.3 * smoothstep(0.0, 0.3, t) * (1.0 - smoothstep(0.4, 0.7, t));
 	float a = max(max(c1 * w1, c2 * w2), c3 * w3) * mask;
-	float tail = smoothstep(back + 0.05, 0.6, p.x) * exp(-abs(p.y) * 11.0) * 0.3 * step(p.x, 0.95);
-	float halo = exp(-length(vec2(p.x - 0.6, p.y * 1.6)) * 3.2) * 0.16;
+	float tail = smoothstep(back + 0.05, 0.6, p.x) * exp(-abs(p.y) * 11.0) * (1.0 - smoothstep(0.3, 0.5, abs(p.y))) * 0.3 * step(p.x, 0.95);
+	// 판의 네모난 가장자리가 보이지 않게 번짐은 끝에서 사라진다
+	float edge = (1.0 - smoothstep(0.3, 0.5, abs(p.y))) * (1.0 - smoothstep(1.2, 1.5, p.x)) * smoothstep(back, back + 0.4, p.x);
+	float halo = exp(-length(vec2(p.x - 0.6, p.y * 1.6)) * 3.2) * 0.16 * edge;
 	vec3 c = mix(color, vec3(max(color.r, max(color.g, color.b))), c1 * 0.5) * energy;
 	ALBEDO = c;
 	ALPHA = clamp(a + tail + halo, 0.0, 1.0) * alpha * smoothstep(depth, depth * 0.9, max(-wp.z, 0.0));

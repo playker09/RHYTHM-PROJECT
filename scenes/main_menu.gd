@@ -100,9 +100,9 @@ func _build_card(songs: Array) -> void:
 	if rec.is_empty():
 		bottom.add_child(Ui.t("기록 없음", 14, Ui.TEXT_3))
 	else:
-		var rank := Ui.d(String(rec["rank"]), 26, Ui.RANK_COLORS.get(String(rec["rank"]), Ui.TEXT), 700, 0, true)
+		var rank := Ui.d(String(rec["rank"]), 26, Ui.RANK_COLORS.get(String(rec["rank"]), Ui.TEXT), 700, 0)
 		bottom.add_child(rank)
-		bottom.add_child(Ui.d(Ui.fmt_int(int(rec["score"])), 22, Ui.TEXT, 600, 1, true))
+		bottom.add_child(Ui.d(Ui.fmt_int(int(rec["score"])), 22, Ui.TEXT, 600, 1))
 	Ui.slide_in(panel, 60.0, 0.3)
 
 func _build_footer(songs: Array) -> void:

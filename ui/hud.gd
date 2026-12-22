@@ -119,7 +119,7 @@ func set_progress(now_ms: float, end_ms: float) -> void:
 	_time.text = "%s / %s" % [Ui.fmt_time(clampf(now_ms, 0.0, end_ms)), Ui.fmt_time(end_ms)]
 
 func set_speed(v: float) -> void:
-	_speed.text = "SPEED  %.1f" % v
+	_speed.text = "배속 %.1f" % v
 	_speed_flash = 1.0
 
 ## 곡 시작 전 카운트다운. now_ms < 0 인 동안 3·2·1, 0 을 지나면 GO 를 잠깐 보여 준다.
@@ -282,14 +282,13 @@ func _build_score() -> void:
 	Ui.place(shade, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 520.0, 150.0)
 	_root.add_child(shade)
 	var v := Ui.vbox(-6)
-	Ui.place(v, 0.0, 0.0, 0.0, 0.0, 32.0, 20.0, 460.0, 130.0)
+	Ui.place(v, 0.0, 0.0, 0.0, 0.0, 32.0, 18.0, 460.0, 120.0)
 	_root.add_child(v)
-	v.add_child(Ui.caption("SCORE"))
 	var row := Ui.hbox(0)
 	v.add_child(row)
-	_score_lead = Ui.d("000000", 50, Color(1, 1, 1, 0.22), 600, 1, true)
+	_score_lead = Ui.d("000000", 44, Color(1, 1, 1, 0.22), 600, 1)
 	row.add_child(_score_lead)
-	_score = Ui.d("0", 50, Ui.TEXT, 600, 1, true)
+	_score = Ui.d("0", 44, Ui.TEXT, 600, 1)
 	Ui.shadow(_score, 0.5, 6)
 	row.add_child(_score)
 	var sub := Ui.hbox(10)
@@ -309,7 +308,7 @@ func _build_song() -> void:
 	var v := Ui.vbox(0)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(v)
-	_title = Ui.d("", 22, Ui.TEXT, 600)
+	_title = Ui.song("", 20)
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_title.clip_text = true
 	v.add_child(_title)
@@ -347,7 +346,7 @@ func _build_counts() -> void:
 		var row := Ui.hbox(10)
 		row.alignment = BoxContainer.ALIGNMENT_END
 		v.add_child(row)
-		row.add_child(Ui.caption(JudgeLogic.grade_name(i), Color(Ui.GRADE_COLORS[i], 0.85), 12))
+		row.add_child(Ui.d(JudgeLogic.grade_name(i), 12, Color(Ui.GRADE_COLORS[i], 0.85), 600, 1))
 		var n := Ui.d("0", 17, Ui.TEXT, 600, 1)
 		n.custom_minimum_size = Vector2(46.0, 0.0)
 		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -491,7 +490,7 @@ func _build_countdown() -> void:
 	_count_ring = _CountRing.new()
 	Ui.place(_count_ring, 0.0, 0.0, 1.0, 1.0)
 	_count_box.add_child(_count_ring)
-	_count = Ui.d("", 110, Ui.TEXT, 600, 0, true)
+	_count = Ui.d("", 110, Ui.TEXT, 600, 0)
 	_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	Ui.place(_count, 0.0, 0.0, 1.0, 1.0)

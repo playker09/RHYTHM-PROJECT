@@ -38,6 +38,10 @@ void fragment() {
 	// 중앙으로 내려오는 일식 반사 띠
 	c += mix(tone, vec3(1.0), 0.5) * exp(-abs(wp.x) * 1.6) * smoothstep(4.0, depth, d) * (0.012 + pulse * 0.014);
 
+	// 양쪽 레일이 유리에 비친 빛
+	c += tone_left * exp(-(wp.x + half_w) * 5.0) * 0.05 * far_soft;
+	c += tone_right * exp(-(half_w - wp.x) * 5.0) * 0.05 * far_soft;
+
 	// 레인 선 (먼 곳에서 한 덩어리로 뭉치기 전에 지운다)
 	float thin = 1.0 - smoothstep(0.12, 0.5, fwidth(wp.x / lane_w));
 	float lx = wp.x / lane_w;

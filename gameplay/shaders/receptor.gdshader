@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never;
-// 키 패드: 둥근 테두리 틀. press 가 오르면 안이 차오르며 빛난다.
+// 키 패드: 레인이 카메라 쪽으로 이어진 면. 위쪽 가는 선과 아래로 가라앉는 바탕뿐이고, 누르면 판정선 쪽부터 빛이 차오른다.
 uniform vec2 size = vec2(1.1, 0.84);
 uniform vec2 body = vec2(0.98, 0.6);
 uniform vec3 color : source_color = vec3(0.6, 0.64, 1.0);
@@ -9,17 +9,15 @@ uniform float press = 0.0;
 
 void fragment() {
 	vec2 p = (UV - 0.5) * size;
-	float r = 0.07;
-	vec2 q = abs(p) - body * 0.5 + r;
-	float sd = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;
-	float fw = fwidth(sd) * 1.2;
-	float fill = 1.0 - smoothstep(-fw, fw, sd);
-	float ring = 1.0 - smoothstep(0.012, 0.012 + fw, abs(sd + 0.014));
-	float glow = exp(-max(sd, 0.0) * 16.0) * press;
-	vec3 c = mix(color * 0.9, hot * 2.2, press);
-	// 안쪽: 평소엔 어두운 유리, 누르면 판정선 쪽부터 밝다
-	float grad = mix(0.35, 1.0, 1.0 - UV.y);
-	float inner = fill * mix(0.1, 0.55 * grad, press);
-	ALBEDO = c * (1.0 + ring * 0.6);
-	ALPHA = clamp(inner + ring * mix(0.55, 1.0, press) + glow * 0.5 * (1.0 - fill), 0.0, 1.0);
+	vec2 q = abs(p) - body * 0.5;
+	float fw = fwidth(p.x) * 1.2;
+	float inside = (1.0 - smoothstep(-fw, fw, q.x)) * (1.0 - smoothstep(-fw, fw, q.y));
+	float v = clamp((p.y + body.y * 0.5) / body.y, 0.0, 1.0);          // 0 = 판정선 쪽, 1 = 카메라 쪽
+	float bar = 1.0 - smoothstep(0.018, 0.018 + fw, p.y + body.y * 0.5);
+	float corner = 1.0 - smoothstep(0.012, 0.012 + fw, -q.x);          // 양옆 짧은 세로선
+	corner *= 1.0 - smoothstep(0.0, 0.45, v);
+	float line = max(bar, corner * 0.8) * inside;
+	float fill = inside * mix(0.13 * (1.0 - v * 0.7), 0.85 * exp(-v * 1.5), press);
+	ALBEDO = mix(color * (0.75 + line * 0.5), hot * (1.1 + line * 1.1), press);
+	ALPHA = clamp(fill + line * mix(0.6, 1.0, press), 0.0, 1.0);
 }

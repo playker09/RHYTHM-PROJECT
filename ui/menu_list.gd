@@ -16,7 +16,7 @@ var _slab_y: float = 0.0
 var _slab_w: float = 0.0
 var _flash: float = 0.0
 
-## items = [{id, name, sub?}], display = 영문 제목용 폰트(Bahnschrift) 사용 여부
+## items = [{id, name, sub?}], display = 영문 제목용 폰트(Oxanium) 사용 여부
 func setup(items: Array, font_size: int = 52, row_h: float = 80.0, display: bool = true) -> void:
 	_items = items
 	_row_h = row_h
@@ -28,7 +28,7 @@ func setup(items: Array, font_size: int = 52, row_h: float = 80.0, display: bool
 		row.size = Vector2(2000.0, row_h)
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(row)
-		var name_l: Label = Ui.d(String(it["name"]), font_size, Ui.TEXT, 600, 2, true) if display else Ui.t(String(it["name"]), font_size, Ui.TEXT, 700)
+		var name_l: Label = Ui.d(String(it["name"]), font_size, Ui.TEXT, 600, 2) if display else Ui.t(String(it["name"]), font_size, Ui.TEXT, 700)
 		name_l.position = Vector2(TEXT_X, 0.0)
 		name_l.size = Vector2(0.0, row_h)
 		name_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

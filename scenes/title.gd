@@ -32,7 +32,7 @@ func _build_logo() -> void:
 	Ui.place(tag, 0.0, 0.0, 1.0, 0.0, 0.0, -20.0, 0.0, 2.0)
 	_logo.add_child(tag)
 
-	var big := Ui.d(main_word, 132, Ui.TEXT, 700, 14, true)
+	var big := Ui.d(main_word, 132, Ui.TEXT, 700, 14)
 	big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	Ui.gradient(big, Color(1, 1, 1), Color(0.8, 0.74, 1.0), 170.0)
 	Ui.place(big, 0.0, 0.0, 1.0, 0.0, 0.0, 34.0, 0.0, 200.0)

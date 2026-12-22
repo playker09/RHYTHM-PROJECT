@@ -8,13 +8,13 @@ enum State { NORMAL, HELD, MISSED }
 
 const TAP_COLOR := Color(0.6, 0.9, 1.0)
 const HOLD_COLOR := Color(1.0, 0.64, 0.22)
-const HELD_COLOR := Color(1.0, 0.92, 0.66)
+const HELD_COLOR := Color(1.0, 0.76, 0.34)     # 누르는 동안: 같은 호박색에서 조금 밝게
 const MISSED_COLOR := Color(0.3, 0.3, 0.4)
 const FLICK_LEFT_COLOR := Color(1.0, 0.86, 0.2)    # 왼쪽 = 노랑
 const FLICK_RIGHT_COLOR := Color(0.3, 1.0, 0.5)    # 오른쪽 = 초록
 
-const SLAB_HEIGHT := 0.11
-const SLAB_DEPTH := 0.4                 # 판의 앞뒤 길이 (m)
+const SLAB_HEIGHT := 0.15
+const SLAB_DEPTH := 0.44                # 판의 앞뒤 길이 (m)
 const SLAB_BEVEL := 0.07
 const FLICK_SIZE := Vector2(2.4, 0.8)
 const FLICK_TILT := -0.5                # 카메라 쪽으로 눕힌 각도 (rad)

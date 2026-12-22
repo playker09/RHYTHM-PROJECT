@@ -54,7 +54,7 @@ func build(score: ScoreManager, song: Dictionary, new_record: bool, best: Dictio
 	burst.color = rank_color
 	Ui.place(burst, 0.0, 0.5, 0.0, 0.5, -90.0, -210.0, 330.0, 210.0)
 	rank_box.add_child(burst)
-	var rank_l := Ui.d(rank, rank_size, Ui.TEXT, 700, 0, true)
+	var rank_l := Ui.d(rank, rank_size, Ui.TEXT, 700, 0)
 	Ui.gradient(rank_l, Ui.TEXT, rank_color, rank_size * 1.15)
 	rank_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	rank_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -65,9 +65,9 @@ func build(score: ScoreManager, song: Dictionary, new_record: bool, best: Dictio
 	left.add_child(Ui.caption("SCORE"))
 	var score_row := Ui.hbox(0)
 	left.add_child(score_row)
-	_score_lead = Ui.d("", 66, Color(1, 1, 1, 0.2), 600, 1, true)
+	_score_lead = Ui.d("", 66, Color(1, 1, 1, 0.2), 600, 1)
 	score_row.add_child(_score_lead)
-	_score_label = Ui.d("0", 66, Ui.TEXT, 600, 1, true)
+	_score_label = Ui.d("0", 66, Ui.TEXT, 600, 1)
 	score_row.add_child(_score_label)
 	var badges := Ui.hbox(10)
 	left.add_child(badges)
