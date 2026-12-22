@@ -33,8 +33,13 @@ vec3 lens(vec3 p, vec3 cam) {
 	return cam + d * (side / max(length(side), 0.00001) * sin(a2) + f * cos(a2));
 }
 
+// 정수 좌표용 난수. sin 을 쓰는 흔한 방식은 이웃 칸에서 같은 점을 계산해도 반올림이 달라 빛살에 칼로 자른 듯한 경계가 생긴다
 float atmo_hash(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+	uvec2 q = uvec2(ivec2(floor(p + 0.5)));
+	uint h = q.x * 1597334677u ^ q.y * 3812015801u;
+	h = (h ^ (h >> 15u)) * 2246822519u;
+	h = (h ^ (h >> 13u)) * 3266489917u;
+	return float((h ^ (h >> 16u)) >> 8u) / 16777215.0;
 }
 
 float atmo_noise(vec2 p) {

@@ -8,6 +8,7 @@ const SKY_SHADER := preload("res://gameplay/shaders/sky.gdshader")
 const ABYSS_SHADER := preload("res://gameplay/shaders/abyss.gdshader")
 const STONE_SHADER := preload("res://gameplay/shaders/stone.gdshader")
 const STONE_TEX := preload("res://assets/textures/stone.png")
+const WATER_TEX := preload("res://assets/textures/water.png")
 const SHARD_SHADER := preload("res://gameplay/shaders/shard.gdshader")
 const POST_SHADER := preload("res://gameplay/shaders/post.gdshader")
 
@@ -210,6 +211,7 @@ func _build_environment() -> void:
 func _build_abyss() -> void:
 	_abyss_mat = ShaderMaterial.new()
 	_abyss_mat.shader = ABYSS_SHADER
+	_abyss_mat.set_shader_parameter("ripple", WATER_TEX)
 	_abyss_mat.render_priority = -8
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(700.0, 700.0)
