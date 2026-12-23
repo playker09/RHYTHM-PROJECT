@@ -555,6 +555,15 @@ func test_chart_summary() -> void:
 	_check(ChartLoader.nearest_diff([{"a": 1}, {}, {"a": 1}], 1) == 0, "nearest_diff tie -> easier")
 	_check(ChartLoader.nearest_diff([{}, {}, {}], 1) == -1, "nearest_diff none -> -1")
 	_check(ChartLoader.diff_of_path("res://charts/x/hd.json") == 2, "diff_of_path")
+	# 고르면 어색해지는 채보는 목록에서 빈 칸이 된다: 노트 0개, 읽을 수 없는 오디오
+	_check(ChartLoader._is_playable(chart, "x") and ChartLoader.load_audio(chart) != null, "sample chart is playable")
+	var blank := ChartData.new()
+	blank.base_dir = chart.base_dir
+	blank.audio = chart.audio
+	_check(not ChartLoader._is_playable(blank, "x"), "chart without notes is not playable")
+	blank.notes = chart.notes
+	blank.audio = "nope.wav"
+	_check(not ChartLoader._is_playable(blank, "nope (의도된 경고)") and ChartLoader.load_audio(blank) == null, "chart without audio is not playable")
 	# 튜토리얼: 선곡 목록에는 없고, 채보와 안내 문구는 읽힌다
 	var listed: bool = false
 	for s: Dictionary in ChartLoader.list_songs():

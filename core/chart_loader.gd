@@ -10,7 +10,7 @@ const TUTORIAL_CHART := "res://charts/tutorial/ez.json"
 
 ## res://charts/*/ 를 훑어 선곡 화면용 곡 목록을 만든다 (제목순).
 ## 곡 = {dir, title, artist, audio, bpm, bpm_hi, jacket, duration_ms, waveform, diffs}
-## diffs = 난이도 슬롯(EZ/NM/HD)별 요약. 파일이 없는 슬롯은 빈 Dictionary.
+## diffs = 난이도 슬롯(EZ/NM/HD)별 요약. 파일이 없거나 플레이할 수 없는 슬롯은 빈 Dictionary.
 static func list_songs() -> Array:
 	var out: Array = []
 	var dir := DirAccess.open("res://charts")
@@ -26,6 +26,20 @@ static func list_songs() -> Array:
 		return String(a["title"]).naturalnocasecmp_to(String(b["title"])) < 0)
 	return out
 
+## 골라도 되는 채보인지. 노트가 없으면 시작하자마자 결과 화면이 뜨고, 오디오를 못 읽으면 시작할 수 없다.
+static func _is_playable(chart: ChartData, path: String) -> bool:
+	if chart.notes.is_empty():
+		return false
+	if not ResourceLoader.exists(chart.base_dir.path_join(chart.audio)):
+		push_warning("오디오가 없거나 아직 임포트되지 않아 목록에서 뺍니다 (Godot 에디터를 한 번 여세요): " + path)
+		return false
+	return true
+
+## 채보의 오디오. 파일이 없거나 Godot 이 아직 임포트하지 않았으면 null.
+static func load_audio(chart: ChartData) -> AudioStream:
+	var path: String = chart.base_dir.path_join(chart.audio)
+	return load(path) as AudioStream if ResourceLoader.exists(path) else null
+
 static func _load_song(base: String, fallback_title: String) -> Dictionary:
 	var diffs: Array = []
 	var song: Dictionary = {}
@@ -33,7 +47,7 @@ static func _load_song(base: String, fallback_title: String) -> Dictionary:
 	for file in DIFF_FILES:
 		var path: String = base.path_join(file)
 		var chart: ChartData = load_chart(path) if FileAccess.file_exists(path) else null
-		if chart == null:
+		if chart == null or not _is_playable(chart, path):
 			diffs.append({})
 			continue
 		if song.is_empty():

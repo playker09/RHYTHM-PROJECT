@@ -47,11 +47,10 @@ func _ready() -> void:
 	_chart_path = App.current_chart()
 	_tutorial = App.tutorial
 	var chart: ChartData = ChartLoader.load_chart(_chart_path)
-	if chart == null:
-		return
-	var stream: AudioStream = load(chart.base_dir.path_join(chart.audio))
+	var stream: AudioStream = ChartLoader.load_audio(chart) if chart != null else null
 	if stream == null:
-		push_error("오디오를 불러오지 못했습니다: " + chart.audio)
+		push_error("곡을 열지 못해 돌아갑니다: " + _chart_path)
+		_go_back()
 		return
 
 	stage = Stage.new()
@@ -257,6 +256,12 @@ func _go(scene: String) -> void:
 	if conductor != null:
 		conductor.fade_out(App.WIPE_SEC)
 	App.goto(scene)
+
+## 곡을 열지 못했다: 들어오는 전환이 끝나는 대로 나간다
+func _go_back() -> void:
+	while App.is_busy():
+		await get_tree().process_frame
+	_leave()
 
 func _apply_settings() -> void:
 	field.sensitivity = Settings.sensitivity
