@@ -5,6 +5,7 @@ const END_PADDING_MS := 1800.0
 const MIN_LEAD_MS := 1000.0           # 오디오가 나오기 전 적어도 이만큼 기다린다
 const TUTORIAL_END_MS := 3200.0       # 튜토리얼은 마지막 안내 문구를 읽을 시간을 더 준다
 const BANNER_DELAY_MS := 350.0        # 마지막 노트 뒤 FULL COMBO 문구가 뜨기까지
+const RESTART_HOLD_MS := 400           # 플레이 중에는 R 을 이만큼 누르고 있어야 다시 시작한다 (D, F 바로 위라 스치기 쉽다)
 const SPEED_STEP := 0.1
 const SPEED_MIN := 0.5
 const SPEED_MAX := 4.0
@@ -14,6 +15,7 @@ var _timing: TimingMap
 var _chart_end_ms: float = 0.0
 var _end_ms: float = 0.0
 var _finished: bool = false
+var _restart_at: int = 0              # 이때(ms)까지 R 을 누르고 있으면 다시 시작한다. 0 = 누르고 있지 않음
 var _go_ms: float = 0.0               # GO 가 뜨는 곡 시각
 var _main: Vector2                    # 가장 긴 BPM 구간 (시작 ms, BPM): 배경 기둥의 간격과 자리
 var _banner_done: bool = false
@@ -169,6 +171,12 @@ func _process(_delta: float) -> void:
 	stage.set_spectrum(spectrum.levels, _spectrum_amount)
 	if _finished:
 		return
+	if _restart_at > 0:
+		if not Input.is_physical_key_pressed(KEY_R):
+			_restart_at = 0
+		elif Time.get_ticks_msec() >= _restart_at:
+			_restart_at = 0
+			_restart()
 	hud.set_countdown(now - _go_ms)
 	if not _guides.is_empty():
 		hud.set_guide(ChartLoader.guide_at(_guides, now, Settings.controller))
@@ -215,7 +223,10 @@ func _input(event: InputEvent) -> void:
 				else:
 					_pause()
 			KEY_R:
-				_restart()
+				if _finished:
+					_restart()
+				else:
+					_restart_at = Time.get_ticks_msec() + RESTART_HOLD_MS
 			KEY_1:
 				_change_speed(-SPEED_STEP)
 			KEY_2:
@@ -231,6 +242,7 @@ func _pause() -> void:
 	if conductor == null or get_tree().paused or App.is_busy():
 		return
 	conductor.pause()
+	_restart_at = 0
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	hud.visible = false      # 점수/판정 글자와 얼어붙은 타격 빛이 메뉴 뒤에 비치지 않게
