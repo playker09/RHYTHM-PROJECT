@@ -21,7 +21,11 @@
   }
   const withToken = (p) => p + (p.includes('?') ? '&' : '?') + 't=' + encodeURIComponent(TOKEN);
   async function api(path, opts) {
-    const r = await fetch(withToken(path), opts);
+    let r;
+    try { r = await fetch(withToken(path), opts); } catch (err) { // 창 뒤의 PatternTool.exe 가 꺼진 경우
+      if (path !== '/api/ping') toast('패턴 툴 프로그램과 연결이 끊겼습니다. 이 창을 닫고 PatternTool.exe 를 다시 켜세요', 8000);
+      throw err;
+    }
     return r.json();
   }
   const post = (path, body) => api(path, { method: 'POST', body: typeof body === 'string' || body instanceof Blob ? body : JSON.stringify(body) });
@@ -1519,7 +1523,8 @@
     if (S.dirty && !confirm('저장하지 않은 변경 사항이 있습니다. 버리고 열까요?')) { $('#songSelect').value = S.song || ''; return; }
     closeTest();
     stop();
-    const r = await api(chartUrl(folder, diff));
+    const r = await api(chartUrl(folder, diff)).catch(() => null);
+    if (!r) { $('#songSelect').value = S.song || ''; return; }
     if (!r.ok) { toast(r.error || '열기 실패', 4000); $('#songSelect').value = S.song || ''; return; }
     S.song = folder; S.diff = diff; S.audioFiles = r.audio_files || [];
     S.chart = r.chart ? Core.fromJSON(r.chart) : Core.defaultChart();
@@ -1565,7 +1570,12 @@
     if (errs.length) { showTab('check'); return toast(`오류 ${errs.length}개를 먼저 고쳐야 저장됩니다`, 3500); }
     S.chart.meta.difficulty = S.diff;
     const obj = Core.toJSON(S.chart);
-    const r = await post(chartUrl(S.song, S.diff), JSON.stringify(obj));
+    const r = await post(chartUrl(S.song, S.diff), JSON.stringify(obj)).catch(() => null);
+    if (!r) { // 연결이 끊겨도 작업은 잃지 않게 파일로 내려받는다
+      const name = `${S.diff.toLowerCase()}.json`, a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(obj, null, 1)], { type: 'application/json' })), download: name });
+      a.click();
+      return toast(`프로그램과 연결이 끊겨 저장하지 못했습니다. 대신 ${name} 을 내려받았으니 charts/${S.song} 폴더에 넣으세요`, 10000);
+    }
     if (!r.ok) { toast(r.error || '저장 실패', 5000); return; }
     S.dirty = false;
     const warns = S.issues.filter((i) => i.level === 'warn').length;
@@ -1824,6 +1834,7 @@
     requestAnimationFrame(loop);
     setInterval(() => { post('/api/ping', '{}').catch(() => {}); }, 2000);
     post('/api/ping', '{}').catch(() => {});
+    window.addEventListener('pagehide', () => navigator.sendBeacon(withToken('/api/bye'))); // 닫힘/새로 고침을 알린다
 
     const st = await api('/api/state');
     $('#rootInfo').textContent = st.root ? `게임: ${st.root}` : '게임 폴더 미지정';

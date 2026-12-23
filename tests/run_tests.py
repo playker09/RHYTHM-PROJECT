@@ -60,6 +60,35 @@ def run_js():
         check("[js] " + r["name"], r["ok"], r["detail"])
 
 
+# ---------------------------------------------------------------- 창이 닫혔는지 판단
+def run_watch():
+    def play(seconds, alive=True, ping_every=2.0, bye=None, reopen=None, stop_ping=None):
+        """seconds 동안 돌리고 꺼진 시각(없으면 None)을 돌려준다."""
+        w, pings, bye_at = launcher.Watch(), 0, None
+        for i in range(int(seconds / w.STEP)):
+            t = i * w.STEP
+            on = (bye is None or t < bye or (reopen is not None and t >= reopen)) and (stop_ping is None or t < stop_ping)
+            if ping_every and on and t % ping_every == 0:
+                pings += 1
+            if bye is not None and t == bye:
+                bye_at = pings
+            if w.step(alive(t) if callable(alive) else alive, pings, bye_at):
+                return t
+        return None
+
+    check("창이 가려져 신호가 1분에 한 번이어도 꺼지지 않는다", play(3600, ping_every=60) is None)
+    check("창 프로세스를 몰라도 1분에 한 번이면 꺼지지 않는다", play(3600, alive=False, ping_every=60) is None)
+    check("확인 창 때문에 신호가 오래 끊겨도 꺼지지 않는다", play(3600, stop_ping=20) is None)
+    t = play(60, bye=20)
+    check("창을 닫으면 곧 꺼진다", t is not None and 24 < t < 28, t)
+    check("새로 고침은 닫힌 것이 아니다", play(600, bye=20, reopen=22) is None)
+    t = play(600, alive=lambda s: s < 30, stop_ping=30)
+    check("창 프로세스가 죽으면 곧 꺼진다", t is not None and t < 38, t)
+    check("이미 열린 브라우저에 맡기고 바로 끝난 경우는 계속 산다", play(3600, alive=lambda s: s < 1, ping_every=60) is None)
+    t = play(600, alive=False, ping_every=0)
+    check("창이 한 번도 안 열리면 꺼진다", t is not None and t < 65, t)
+
+
 # ---------------------------------------------------------------- 서버
 def run_server():
     root = Path(tempfile.mkdtemp(prefix="pt_game_"))
@@ -144,6 +173,7 @@ def run_server():
     shutil.rmtree(root, ignore_errors=True)
 
 
+run_watch()
 run_js()
 run_server()
 print("\n실패:", fails)

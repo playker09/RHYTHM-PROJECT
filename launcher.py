@@ -161,8 +161,8 @@ def read_game_settings(root: Path | None) -> dict | None:
 class State:
     root: Path | None = None
     token = secrets.token_urlsafe(16)
-    last_ping = 0.0
-    seen_ping = False
+    pings = 0       # 창이 보낸 신호 수
+    bye_at = None   # 창이 닫힌다고 알렸을 때의 pings (새로 고침이면 곧 신호가 더 온다)
     port = 0
     dev = False
 
@@ -283,8 +283,10 @@ class Handler(BaseHTTPRequestHandler):
                 fh.write(body + b"\n")
             return self._send(200, {"ok": True})
         if path == "/api/ping":
-            State.last_ping = time.time()
-            State.seen_ping = True
+            State.pings += 1
+            return self._send(200, {"ok": True})
+        if path == "/api/bye":  # 창이 닫히거나 새로 고침될 때
+            State.bye_at = State.pings
             return self._send(200, {"ok": True})
         if path == "/api/chart":
             return self._save_chart(q.get("song", [""])[0], q.get("diff", ["NM"])[0], body)
@@ -537,6 +539,36 @@ def make_server(port: int) -> ThreadingHTTPServer:
     raise RuntimeError("로컬 서버를 열 수 없습니다")
 
 
+class Watch:
+    """창이 닫혔는지 판단한다. 0.5초마다 step() 을 부르고, True 면 끝낸다.
+
+    신호(ping)가 끊긴 것만으로는 닫힌 것이 아니다: 브라우저는 가려지거나 최소화된 창의 타이머를 1분에 한 번으로 줄이고,
+    확인 창이 떠 있거나 PC 가 절전이면 아예 멈춘다. 그래서 창이 직접 알린 것(bye)이나 창 프로세스의 종료로 판단한다.
+    시간은 실제 시각이 아니라 step 횟수로 잰다(절전에서 깨어나도 갑자기 늘지 않게).
+    """
+    STEP = 0.5
+    BYE = 5            # 닫힌다는 알림 뒤 이만큼 신호가 없으면 닫힌 것 (새로 고침이면 바로 다시 온다)
+    GONE = 180         # 창 프로세스를 알 수 없을 때(이미 열린 브라우저에 맡긴 경우) 신호를 기다리는 시간
+    OURS = 5           # 창 프로세스가 신호를 받으며 이만큼 살아 있었으면 그 프로세스가 곧 창이다 (맡긴 경우는 바로 끝난다)
+    NEVER = 60         # 한 번도 신호가 없을 때
+
+    def __init__(self):
+        self.quiet = self.bye = self.hosted = 0.0
+        self.pings = 0
+
+    def step(self, alive: bool, pings: int, bye_at) -> bool:
+        """alive = 우리가 띄운 창 프로세스가 살아 있는지"""
+        self.quiet = 0.0 if pings != self.pings else self.quiet + self.STEP
+        self.pings = pings
+        self.bye = self.bye + self.STEP if bye_at is not None and pings <= bye_at else 0.0
+        if self.bye > self.BYE:
+            return True
+        if alive:
+            self.hosted += self.STEP if pings else 0.0
+            return False
+        return self.quiet > (self.BYE if self.hosted >= self.OURS else self.GONE if pings else self.NEVER)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default="")
@@ -559,20 +591,10 @@ def main():
         pass
 
     proc = None if args.no_browser else open_app_window(url)
-    started = time.time()
-    State.last_ping = started
+    watch = Watch()
     try:
-        while True:
-            time.sleep(0.5)
-            now = time.time()
-            if proc is not None and proc.poll() is not None and now - started > 5:
-                # 앱 창 프로세스가 끝났어도(이미 열린 Edge 에 위임된 경우 등) 핑이 오면 계속 산다
-                if not State.seen_ping or now - State.last_ping > 6:
-                    break
-            if State.seen_ping and now - State.last_ping > 8:
-                break
-            if not State.seen_ping and now - started > 60:
-                break
+        while not watch.step(proc is not None and proc.poll() is None, State.pings, State.bye_at):
+            time.sleep(Watch.STEP)
     except KeyboardInterrupt:
         pass
     srv.shutdown()
