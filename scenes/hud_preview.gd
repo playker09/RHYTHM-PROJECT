@@ -41,8 +41,8 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta * 1000.0
-	var beat: Array[float] = _highway.sync(_t, _timing, GameConst.SCROLL_UNITS_PER_SEC * Settings.hispeed / 1000.0)
-	_stage.sync(beat[0], beat[1], beat[2])
+	var speed: float = GameConst.SCROLL_UNITS_PER_SEC * Settings.hispeed / 1000.0
+	_stage.sync(_t * speed, _timing.beat_ms_at(_t) * 4.0 * speed, _highway.sync(_t, _timing, speed))
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and (event as InputEventKey).physical_keycode == KEY_ESCAPE:

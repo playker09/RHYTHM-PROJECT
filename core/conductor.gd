@@ -15,6 +15,9 @@ var _from_ms: float = 0.0
 var _lead_ms: float = 0.0          # > 0 이면 리드인 중
 var _lead_start_us: int = 0
 var _pause_us: int = 0
+var _ended: bool = false           # 오디오가 끝났다. 곡 시간은 실시계로 계속 간다
+var _end_ms: float = 0.0           # 끝난 순간의 곡 시간
+var _end_us: int = 0
 
 func _ready() -> void:
 	_player = AudioStreamPlayer.new()
@@ -30,6 +33,7 @@ func play(stream: AudioStream, from_ms: float = 0.0, lead_in_ms: float = 0.0) ->
 	_from_ms = from_ms
 	_playing = true
 	_paused = false
+	_ended = false
 	if lead_in_ms > 0.0:
 		_lead_ms = lead_in_ms
 		_lead_start_us = Time.get_ticks_usec()
@@ -67,6 +71,7 @@ func resume() -> void:
 		return
 	_paused = false
 	_lead_start_us += Time.get_ticks_usec() - _pause_us
+	_end_us += Time.get_ticks_usec() - _pause_us
 	_player.stream_paused = false
 	_last_ms = _raw_ms()
 
@@ -92,6 +97,8 @@ func _lead_clock_ms() -> float:
 	return _from_ms - _lead_ms + float(Time.get_ticks_usec() - _lead_start_us) / 1000.0
 
 func _raw_ms() -> float:
+	if _ended:
+		return _end_ms + float(Time.get_ticks_usec() - _end_us) / 1000.0
 	var offset: float = Settings.offset_ms + chart_offset_ms
 	if _lead_ms > 0.0:
 		return _lead_clock_ms() + offset
@@ -100,6 +107,9 @@ func _raw_ms() -> float:
 		- AudioServer.get_output_latency()
 	return t * 1000.0 + offset
 
+## 마지막 노트나 결과 화면이 오디오보다 늦을 수 있으므로 시계는 멈추지 않는다
 func _on_finished() -> void:
-	_playing = false
+	_ended = true
+	_end_ms = _last_ms
+	_end_us = Time.get_ticks_usec()
 	finished.emit()

@@ -126,16 +126,16 @@ func set_speed(v: float) -> void:
 	_speed.text = "배속 %.1f" % v
 	_speed_flash = 1.0
 
-## 곡 시작 전 카운트다운. now_ms < 0 인 동안 3·2·1, 0 을 지나면 GO 를 잠깐 보여 준다.
 ## 일식 원반 자리(화면 px, Stage.eclipse_rect()). 카운트다운은 원반 안과 둘레에, 곡 소개는 원반 아래 빈 길 위에 놓는다. 매 프레임 호출.
 func set_disc(rect: Rect2) -> void:
 	_count_box.position = rect.get_center() - COUNT_SIZE * 0.5
 	_count_ring.rect = rect
 	_intro.position.y = rect.end.y + 30.0
 
+## 곡 시작 전 카운트다운. now_ms = GO 를 0 으로 본 시각. 음수인 동안 3·2·1, 0 을 지나면 GO 를 잠깐 보여 준다.
 func set_countdown(now_ms: float) -> void:
 	var n: int = ceili(-now_ms / 1000.0) if now_ms < 0.0 else 0
-	if now_ms > 700.0 or (n == 0 and _combo_box.visible):      # 첫 노트가 이르면 콤보에 자리를 내준다
+	if now_ms < -COUNT_MS or now_ms > 700.0 or (n == 0 and _combo_box.visible):      # 첫 노트가 이르면 콤보에 자리를 내준다
 		_count_box.visible = false
 		_count_ring.visible = false
 		return

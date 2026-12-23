@@ -9,6 +9,7 @@ func _init() -> void:
 	test_grades()
 	test_miss_window()
 	test_timing_map()
+	test_go_time()
 	test_chart_loader()
 	test_effects()
 	test_tap_flow()
@@ -97,6 +98,26 @@ func test_timing_map() -> void:
 	var t2: Array[float] = tm2.tick_times(0.0, 2000.0, 0.125)
 	_check(t2.size() == 24, "bpm change tick count, got %d" % t2.size())
 	_check(is_equal_approx(t2[t2.size() - 1], 2000.0), "bpm change last = end")
+
+	# 바닥 선: 구간이 이어지고, 긴 구간은 마디를 새로 시작하고, 짧은 구간은 박을 잇는다
+	var tm3 := TimingMap.new([{"time": 0, "bpm": 120}, {"time": 3000, "bpm": 60}, {"time": 5000, "bpm": 120}])
+	var segs: Array[Vector3] = tm3.segments(1000.0, 6000.0)
+	_check(segs.size() == 3, "segments in view, got %d" % segs.size())
+	_check(segs[0].is_equal_approx(Vector3(1000.0, 2.0, 500.0)), "segment 0 starts now")
+	_check(segs[1].is_equal_approx(Vector3(3000.0, 6.0, 1000.0)), "short segment keeps counting beats")
+	_check(segs[2].is_equal_approx(Vector3(5000.0, 8.0, 500.0)), "long segment starts a bar")
+	_check(tm3.segments(5500.0, 6000.0) == [Vector3(5500.0, 9.0, 500.0)], "segment after last change")
+	_check(TimingMap.new([{"time": 0, "bpm": 120}, {"time": 1000, "bpm": 60}]).segments(1000.0, 1000.0)[0].y == 4.0, "last segment realigns bar")
+	_check(tm3.segments(-500.0, -400.0) == [Vector3(-500.0, -1.0, 500.0)], "segment before start")
+	_check(tm3.main_segment(20000.0) == Vector2(5000.0, 120.0) and tm3.main_segment(4000.0) == Vector2(0.0, 120.0), "main segment")
+
+func test_go_time() -> void:
+	var c := ChartData.new()
+	_check(c.go_time_ms() == 0.0, "go time without notes")
+	c.notes.assign([NoteData.make_tap(0.0, 0)])
+	_check(c.go_time_ms() == -GameConst.READY_MS, "early first note moves GO earlier")
+	c.notes.assign([NoteData.make_tap(2500.0, 0)])
+	_check(c.go_time_ms() == 0.0, "late first note keeps GO at 0")
 
 # --- ChartLoader ---
 func test_chart_loader() -> void:

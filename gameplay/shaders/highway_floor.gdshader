@@ -6,9 +6,8 @@ uniform float depth = 34.0;
 uniform float rim_end = 0.0;       // 1 = 일식 테두리에서 길이 끝난다
 uniform float lane_w = 1.1;
 uniform float half_w = 2.2;
-uniform float next_beat = 0.0;     // 판정선에서 다음 박까지 거리 (m)
-uniform float beat_len = 8.0;      // 박 간격 (m)
-uniform float next_bar = 0.0;      // 다음 마디까지 거리 (m)
+uniform vec4 segments[16];         // BPM 구간마다 (시작 거리, 그 구간의 박 하나까지 거리, 박 간격, 마디 하나까지 거리) m. 가까운 것부터
+uniform int segment_count = 0;
 uniform float pulse = 0.0;
 uniform vec4 press = vec4(0.0);
 uniform vec3 tone_left : source_color = vec3(0.56, 0.48, 1.0);
@@ -53,9 +52,15 @@ void fragment() {
 
 	// 박자선 / 마디선 (판정선 위쪽에만)
 	if (z < 0.0) {
-		float q = fract((d - next_beat) / beat_len);
+		vec4 s = segments[0];
+		for (int i = 1; i < segment_count; i++) {
+			if (d < segments[i].x) break;
+			s = segments[i];
+		}
+		float beat_len = max(s.z, 0.001);
+		float q = fract((d - s.y) / beat_len);
 		float beat_d = min(q, 1.0 - q) * beat_len;
-		float qb = fract((d - next_bar) / (beat_len * 4.0));
+		float qb = fract((d - s.w) / (beat_len * 4.0));
 		float bar_d = min(qb, 1.0 - qb) * beat_len * 4.0;
 		float crowd = 1.0 - smoothstep(0.6, 1.8, fwidth(d));      // 아주 먼 곳의 가로선은 일식 밑에 걸린 막대처럼 보이므로 지운다
 		c += vec3(0.4, 0.42, 0.8) * line(beat_d, 0.008, fwidth(d)) * 0.05 * far_soft * crowd;

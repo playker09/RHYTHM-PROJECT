@@ -19,6 +19,10 @@ func end_time_ms() -> float:
 		last = maxf(last, n.end_time)
 	return last
 
+## 카운트다운이 끝나는(GO) 곡 시각. 보통 0 이고, 첫 노트가 이르면 그만큼 앞당긴다(음수).
+func go_time_ms() -> float:
+	return 0.0 if notes.is_empty() else minf(0.0, notes[0].time - GameConst.READY_MS)
+
 ## 곡 전체의 판정 수 (head + tick + flick). 풀콤보일 때의 콤보 수와 같다.
 func total_judgements() -> int:
 	var total: int = 0

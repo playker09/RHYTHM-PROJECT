@@ -6,8 +6,9 @@ render_mode unshaded, cull_disabled;
 uniform float depth = 34.0;
 uniform float rim_end = 0.0;       // 1 = 일식 테두리에서 끝난다
 uniform vec3 rim : source_color = vec3(0.56, 0.48, 1.0);
-uniform float scroll = 0.0;        // 다음 마디까지 거리 (m)
-uniform float spacing = 8.0;       // 마디 간격 (m). 판 이음매가 마디마다 지나간다
+uniform vec4 segments[16];         // BPM 구간마다 (시작 거리, 그 구간의 마디 하나까지 거리, 마디 간격, 그 마디의 번호). 판 이음매가 마디마다 지나간다
+uniform int segment_count = 0;
+uniform float travel = 0.0;        // 지금까지 지나온 거리 (m, 결이 되풀이되는 길이로 감은 값)
 uniform float pulse = 0.0;
 uniform float flash = 0.0;         // 연출 발광 0~1
 varying vec3 wp;
@@ -28,8 +29,14 @@ void fragment() {
 	vec3 v = normalize(CAMERA_POSITION_WORLD - wp);
 
 	// 판 한 장 = 한 마디. 장마다 아주 조금 다르게 기울어 비치는 빛이 이음매에서 어긋난다
-	float u = (d - scroll) / spacing;
-	float id = floor(u);
+	vec4 s = segments[0];
+	for (int i = 1; i < segment_count; i++) {
+		if (d < segments[i].x) break;
+		s = segments[i];
+	}
+	float spacing = max(s.z, 0.001);
+	float u = (d - s.y) / spacing;
+	float id = floor(u) + s.w;
 	float q = fract(u) * spacing;
 	float fz = fwidth(d) * 1.2;
 	float seen = 1.0 - smoothstep(0.35, 1.4, fz);
@@ -38,7 +45,7 @@ void fragment() {
 
 	// 결: 길 방향으로 길게 늘어난 잔 흠집
 	float gx = x * mix(8.0, 210.0, is_plate);
-	float grain = atmo_noise(vec2(gx, (d - scroll) * 0.12));
+	float grain = atmo_noise(vec2(gx, (d + travel) * 0.12));
 	grain = mix(0.5, grain, 1.0 - smoothstep(0.25, 0.9, fwidth(gx)));      // 멀어서 결이 픽셀보다 가늘어지면 고르게
 
 	// 일식 하나를 광원으로 한 반사. 결을 따라 세로로 길게 늘어난다

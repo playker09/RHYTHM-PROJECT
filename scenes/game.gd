@@ -2,6 +2,7 @@ extends Node3D
 ## 플레이 씬 조립. 각 모듈을 만들어 연결만 한다.
 
 const END_PADDING_MS := 1800.0
+const MIN_LEAD_MS := 1000.0           # 오디오가 나오기 전 적어도 이만큼 기다린다
 const TUTORIAL_END_MS := 3200.0       # 튜토리얼은 마지막 안내 문구를 읽을 시간을 더 준다
 const BANNER_DELAY_MS := 350.0        # 마지막 노트 뒤 FULL COMBO 문구가 뜨기까지
 const SPEED_STEP := 0.1
@@ -13,6 +14,8 @@ var _timing: TimingMap
 var _chart_end_ms: float = 0.0
 var _end_ms: float = 0.0
 var _finished: bool = false
+var _go_ms: float = 0.0               # GO 가 뜨는 곡 시각
+var _main: Vector2                    # 가장 긴 BPM 구간 (시작 ms, BPM): 배경 기둥의 간격과 자리
 var _banner_done: bool = false
 var _lane_keys: Array[int] = []         # 지금 화면에 적용된 레인 키 (일시정지 중에 바뀌었는지 본다)
 var _best_before: Dictionary = {}
@@ -130,10 +133,13 @@ func _ready() -> void:
 	_guides = ChartLoader.load_guides(chart.base_dir)
 	_notes = chart.notes
 	_chart_end_ms = chart.end_time_ms()
+	_main = _timing.main_segment(_chart_end_ms)
 	_end_ms = _chart_end_ms + (TUTORIAL_END_MS if _tutorial else END_PADDING_MS)
 	_lane_keys = Settings.lane_keys.duplicate()
 	Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN
-	conductor.play(stream, 0.0, GameConst.LEAD_IN_MS)
+	# 카운트다운 3초가 GO 시각에 끝나게 시작한다. 채보 offset 이 달라도 카운트는 늘 3 부터 센다
+	_go_ms = chart.go_time_ms()
+	conductor.play(stream, 0.0, maxf(GameConst.LEAD_IN_MS - _go_ms + chart.offset_ms + Settings.offset_ms, MIN_LEAD_MS))
 
 func _process(_delta: float) -> void:
 	if conductor == null:
@@ -145,8 +151,10 @@ func _process(_delta: float) -> void:
 	hud.set_judge_anchor(cam.unproject_position(Vector3(0.0, 0.3, -JUDGE_TEXT_Z)))
 	highway.set_cursor(field.cursor_x, field.is_outside)
 	var now: float = conductor.get_song_time_ms()
-	var beat: Array[float] = highway.sync(now, _timing, GameConst.SCROLL_UNITS_PER_SEC * Settings.hispeed / 1000.0)
-	stage.sync(beat[0], beat[1], beat[2])
+	var speed: float = GameConst.SCROLL_UNITS_PER_SEC * Settings.hispeed / 1000.0
+	var pulse: float = highway.sync(now, _timing, speed)
+	# 배경은 노트와 같은 속도로 고르게 흐른다 (BPM 이 바뀌어도 튀지 않게 시간으로만 움직인다)
+	stage.sync((now - _main.x) * speed, 240000.0 / _main.y * speed, pulse)
 	# 채보 연출: 곡 시간에서 바로 계산해 넘긴다 (판정과 무관). 회전은 하이웨이와 타격 이펙트만 돈다
 	var fx: Dictionary = effects.sample(now)
 	stage.set_fx(fx["flash_l"], fx["flash_r"], fx["glitch"])
@@ -160,7 +168,7 @@ func _process(_delta: float) -> void:
 	stage.set_spectrum(spectrum.levels, _spectrum_amount)
 	if _finished:
 		return
-	hud.set_countdown(now)
+	hud.set_countdown(now - _go_ms)
 	if not _guides.is_empty():
 		hud.set_guide(ChartLoader.guide_at(_guides, now, Settings.controller))
 		highway.set_cue(TutorialCue.keys(_notes, now), TutorialCue.air(_notes, now, field.cursor_x, alert))

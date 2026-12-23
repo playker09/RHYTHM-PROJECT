@@ -155,9 +155,9 @@ func set_fx(flash_left: float, flash_right: float, glitch: float) -> void:
 func set_sky_energy(v: float) -> void:
 	_sky_mat.set_shader_parameter("energy", v)
 
-## 박자에 맞춰 무대를 움직인다. beats = 지금까지의 박 수, beat_len = 박 하나의 길이(m), pulse = 박 직후 1 -> 0.
-func sync(beats: float, beat_len: float, pulse: float) -> void:
-	var travelled: float = beats * beat_len
+## 무대를 움직인다. travelled = 지금까지 지나온 거리(m), bar_len = 마디 하나의 길이(m), pulse = 박 직후 1 -> 0.
+## travelled 는 끊김 없이 이어지고 bar_len 은 곡 안에서 바뀌지 않아야 한다. 아니면 기둥이 순간이동한다.
+func sync(travelled: float, bar_len: float, pulse: float) -> void:
 	_sky_mat.set_shader_parameter("pulse", pulse)
 	_abyss_mat.set_shader_parameter("scroll", fposmod(travelled, 64.0))
 	_abyss_mat.set_shader_parameter("pulse", pulse)
@@ -165,7 +165,7 @@ func sync(beats: float, beat_len: float, pulse: float) -> void:
 	_shard_mat.set_shader_parameter("pulse", pulse)
 	_stone_mat.set_shader_parameter("pulse", pulse)
 	# 회랑: 마디 간격(너무 촘촘하거나 성기면 2배씩 조정)으로 흘러온다
-	var spacing: float = beat_len * 4.0
+	var spacing: float = bar_len
 	while spacing < 11.0:
 		spacing *= 2.0
 	while spacing > 22.0:

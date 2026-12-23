@@ -32,3 +32,4 @@ const FIELD_WIDTH := 4.4            # 공중 Field 가로 폭 (커서 0~1에 대
 
 # 진행
 const LEAD_IN_MS := 3000.0          # 곡 시작 전 카운트다운 길이
+const READY_MS := 1800.0            # GO 부터 첫 노트까지 적어도 이만큼 비운다

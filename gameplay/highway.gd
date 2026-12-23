@@ -37,6 +37,8 @@ const ORDER_FX := 5
 
 const FLOOR_SHADER := preload("res://gameplay/shaders/highway_floor.gdshader")
 const OCCLUDER_SHADER := preload("res://gameplay/shaders/occluder.gdshader")
+const MAX_SEGMENTS := 16              # 한 화면에 그리는 BPM 구간 수. highway_floor/metal 셰이더의 배열 크기와 같은 값
+const GRAIN_LOOP := 256.0 / 0.12     # 금속 결이 되풀이되는 거리 (난수표 크기 / 셰이더의 결 배율)
 const METAL_SHADER := preload("res://gameplay/shaders/metal.gdshader")
 const NEON_SHADER := preload("res://gameplay/shaders/neon.gdshader")
 const BEAM_SHADER := preload("res://gameplay/shaders/beam.gdshader")
@@ -282,25 +284,41 @@ func _build_air() -> void:
 	_cue_arrow.visible = false
 	_cursor.add_child(_cue_arrow)
 
-## 곡 시간에 맞춰 바닥 박자선과 맥동을 움직인다. 매 프레임 호출. [박 수, 박 길이(m), 맥동] 을 돌려준다.
-func sync(now_ms: float, timing: TimingMap, speed_per_ms: float) -> Array[float]:
-	var beats: float = timing.beat_at(now_ms)
-	var beat_len: float = timing.beat_ms_at(now_ms) * speed_per_ms
-	var pulse: float = pow(1.0 - fposmod(beats, 1.0), 3.0)
-	sync_beats(beats, beat_len, pulse)
-	return [beats, beat_len, pulse]
+## 곡 시간에 맞춰 바닥 박자선과 맥동을 움직인다. 매 프레임 호출. 맥동을 돌려준다.
+## 선은 앞으로 올 BPM 까지 반영해 실제 박 시각의 자리에 놓이므로 노트와 똑같이 내려온다.
+func sync(now_ms: float, timing: TimingMap, speed_per_ms: float) -> float:
+	var segs: Array[Vector3] = timing.segments(now_ms, now_ms + GameConst.VIEW_DEPTH / speed_per_ms)
+	var lines: Array[Vector3] = []
+	for s in segs:
+		lines.append(Vector3((s.x - now_ms) * speed_per_ms, s.y, s.z * speed_per_ms))
+	var pulse: float = pow(1.0 - fposmod(segs[0].y, 1.0), 3.0)
+	_set_lines(lines, now_ms * speed_per_ms, pulse)
+	return pulse
 
 ## 박 수를 직접 받는 버전 (메뉴 배경용)
 func sync_beats(beats: float, beat_len: float, pulse: float) -> void:
-	var next_beat: float = (1.0 - fposmod(beats, 1.0)) * beat_len
-	var next_bar: float = (4.0 - fposmod(beats, 4.0)) * beat_len
-	_floor_mat.set_shader_parameter("next_beat", next_beat)
-	_floor_mat.set_shader_parameter("beat_len", beat_len)
-	_floor_mat.set_shader_parameter("next_bar", next_bar)
+	_set_lines([Vector3(0.0, beats, beat_len)], beats * beat_len, pulse)
+
+## lines: 구간마다 (판정선에서 시작까지 거리 m, 그 자리의 박 번호, 박 길이 m). travelled = 지금까지 지나온 거리 (금속 결)
+func _set_lines(lines: Array[Vector3], travelled: float, pulse: float) -> void:
+	var beats := PackedVector4Array()
+	var bars := PackedVector4Array()
+	beats.resize(MAX_SEGMENTS)
+	bars.resize(MAX_SEGMENTS)
+	var count: int = mini(lines.size(), MAX_SEGMENTS)
+	for i in count:
+		var s: Vector3 = lines[i]
+		var bar: float = ceilf(s.y / 4.0)
+		var next_bar: float = s.x + (bar * 4.0 - s.y) * s.z
+		beats[i] = Vector4(s.x, s.x + (ceilf(s.y) - s.y) * s.z, s.z, next_bar)
+		bars[i] = Vector4(s.x, next_bar, s.z * 4.0, fposmod(bar, 64.0))
+	_floor_mat.set_shader_parameter("segments", beats)
+	_floor_mat.set_shader_parameter("segment_count", count)
 	_floor_mat.set_shader_parameter("pulse", pulse)
 	for m in _side_mats:
-		m.set_shader_parameter("scroll", next_bar)
-		m.set_shader_parameter("spacing", beat_len * 4.0)
+		m.set_shader_parameter("segments", bars)
+		m.set_shader_parameter("segment_count", count)
+		m.set_shader_parameter("travel", fposmod(travelled, GRAIN_LOOP))
 		m.set_shader_parameter("pulse", pulse)
 	_hit_mat.set_shader_parameter("energy", 2.2 + pulse * 1.4)
 

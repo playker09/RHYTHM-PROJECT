@@ -39,4 +39,4 @@ func _process(delta: float) -> void:
 	else:
 		pulse = pow(1.0 - fposmod(_beats, 1.0), 3.0) * 0.6
 	highway.sync_beats(_beats, BEAT_LEN, pulse)
-	stage.sync(_beats, BEAT_LEN, pulse)
+	stage.sync(_beats * BEAT_LEN, BEAT_LEN * 4.0, pulse)
