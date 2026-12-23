@@ -17,6 +17,8 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 config/name="Rhythm Project"
 run/main_scene="res://scenes/title.tscn"
 config/features=PackedStringArray("4.7")
+boot_splash/bg_color=Color(0.02745, 0.02353, 0.05098, 1)
+boot_splash/show_image=false
 
 [autoload]
 
@@ -61,4 +63,5 @@ lane_3={
 [rendering]
 
 renderer/rendering_method="mobile"
+environment/defaults/default_clear_color=Color(0.02745, 0.02353, 0.05098, 1)
 anti_aliasing/quality/msaa_3d=2
