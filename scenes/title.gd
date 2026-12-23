@@ -2,6 +2,8 @@ extends Control
 ## 타이틀 화면. 게임과 같은 3D 무대(일식과 검은 물) 위에 워드마크를 올린다. 글자는 물에 비친다. 아무 키나 누르면 메인 메뉴로.
 
 const MARK_H := 104.0                # 글자 높이
+const NOT_START := [KEY_ESCAPE, KEY_CTRL, KEY_SHIFT, KEY_ALT, KEY_META, KEY_CAPSLOCK, KEY_NUMLOCK, KEY_SCROLLLOCK, KEY_PRINT,
+	KEY_VOLUMEUP, KEY_VOLUMEDOWN, KEY_VOLUMEMUTE]      # 음량을 맞추거나 화면을 찍다가 넘어가지 않게
 
 var _world: MenuWorld
 var _logo: Control
@@ -108,7 +110,7 @@ func _input(event: InputEvent) -> void:
 		var k := event as InputEventKey
 		if k.physical_keycode == KEY_F11 or k.alt_pressed:
 			return
-		if k.physical_keycode in [KEY_ESCAPE, KEY_CTRL, KEY_SHIFT, KEY_ALT, KEY_META] or k.ctrl_pressed:
+		if k.physical_keycode in NOT_START or k.keycode in NOT_START or k.ctrl_pressed:
 			return
 		go = true
 	elif event is InputEventMouseButton and event.pressed:
