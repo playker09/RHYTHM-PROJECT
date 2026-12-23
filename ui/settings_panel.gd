@@ -27,6 +27,7 @@ const ROWS := [
 		"help": "F11 또는 Alt+Enter 로도 전환할 수 있습니다."},
 ]
 
+const BACK := Color(0.012, 0.01, 0.026)      # 바탕. 여닫는 동안만 뒤 화면이 비친다
 const BIG_SIZE := 72                # 오른쪽 큰 값의 글자 크기와 넘지 않을 폭
 const BIG_WIDTH := 480.0
 const GLOW_SPAN := 1.75             # 빛이 그려지는 사각형 (원반 반지름의 배수)
@@ -36,6 +37,8 @@ const GLYPHS := {
 	"volume": MenuGlyphs.Kind.LEVEL, "hit": MenuGlyphs.Kind.LEVEL, "fullscreen": MenuGlyphs.Kind.SCREEN}
 
 var _root: Control
+var _glass: ColorRect                # 여닫는 동안의 바탕: 뒤 화면이 흐리게 비친다
+var _solid: ColorRect                # 다 열린 뒤의 바탕
 var _rows: Array[_Row] = []
 var _index: int = 0
 var _name: Label
@@ -63,9 +66,13 @@ func _ready() -> void:
 	_root = Control.new()
 	Ui.place(_root, 0.0, 0.0, 1.0, 1.0)
 	add_child(_root)
-	var bg := Ui.backdrop(5.0, Color(0.012, 0.01, 0.026, 0.965))
-	bg.mouse_filter = Control.MOUSE_FILTER_STOP
-	_root.add_child(bg)
+	_glass = Ui.backdrop(5.0, Color(BACK, 0.965))
+	_glass.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.add_child(_glass)
+	_solid = ColorRect.new()
+	_solid.color = BACK
+	Ui.place(_solid, 0.0, 0.0, 1.0, 1.0)
+	_root.add_child(_solid)
 
 	# --- 왼쪽: 항목 ---
 	var v := Ui.vbox(0)
@@ -158,10 +165,22 @@ func close() -> void:
 func _fade(to: float, time: float) -> void:
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
+	_cover(false)
 	if to > 0.5:
 		_root.modulate.a = 0.0
 	_tween = create_tween()
 	_tween.tween_property(_root, "modulate:a", to, time)
+	if to > 0.5:
+		_tween.tween_callback(_cover.bind(true))
+
+## 다 열리면 뒤 화면이 보이지 않으므로 3D 무대를 그리지 않는다 (내장그래픽에서 가장 무거운 화면이던 것이 가장 가벼워진다)
+func _cover(on: bool) -> void:
+	_solid.visible = on
+	_glass.visible = not on
+	get_viewport().disable_3d = on
+
+func _exit_tree() -> void:
+	get_viewport().disable_3d = false      # 설정을 연 채로 화면이 넘어가도(시연용 초기화) 다음 화면은 그려야 한다
 
 func is_open() -> bool:
 	return _is_open
