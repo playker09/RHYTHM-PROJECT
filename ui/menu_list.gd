@@ -73,6 +73,8 @@ func handle_key(event: InputEventKey) -> bool:
 		KEY_DOWN:
 			select(posmod(_index + 1, _items.size()))
 		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+			if event.alt_pressed:
+				return false      # Alt+Enter = 전체 화면 (App)
 			activate()
 		_:
 			return false
