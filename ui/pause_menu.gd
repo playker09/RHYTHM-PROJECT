@@ -7,6 +7,8 @@ signal retry_requested
 signal quit_requested
 signal settings_changed
 
+var quit_name: String = "곡 선택으로"      # 나가면 어디로 가는지. add_child 전에 정한다
+
 var _root: Control
 var _list: MenuList
 var _where: Label                    # 멈춘 곡
@@ -44,7 +46,7 @@ func _ready() -> void:
 		{"id": "resume", "name": "계속하기", "sub": "Esc"},
 		{"id": "retry", "name": "다시 시작", "sub": "R"},
 		{"id": "settings", "name": "설정"},
-		{"id": "quit", "name": "곡 선택으로"},
+		{"id": "quit", "name": quit_name},
 	], 32, 58.0, false)
 	Ui.place(_list, 0.0, 0.5, 1.0, 0.5, 0.0, -116.0, 0.0, 116.0)
 	_root.add_child(_list)

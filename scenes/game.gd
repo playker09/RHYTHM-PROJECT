@@ -122,6 +122,8 @@ func _ready() -> void:
 	_title = chart.title
 
 	pause_menu = PauseMenu.new()
+	if _tutorial:
+		pause_menu.quit_name = "메인 메뉴로"
 	add_child(pause_menu)
 	pause_menu.resume_requested.connect(_resume)
 	pause_menu.retry_requested.connect(_restart)
