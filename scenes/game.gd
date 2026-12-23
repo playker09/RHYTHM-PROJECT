@@ -235,11 +235,19 @@ func _pause() -> void:
 	hit_fx.visible = false
 	pause_menu.open_pause(_title, clampf(conductor.get_song_time_ms(), 0.0, _chart_end_ms), _chart_end_ms, stage.eclipse_rect())
 
+## 다른 창이 앞으로 나오면 곡이 혼자 흘러가지 않게 멈춘다
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and not _finished:
+		_pause()
+
 func _resume() -> void:
 	pause_menu.close()
 	hud.visible = true
 	hit_fx.visible = true
 	conductor.resume()
+	for i in GameConst.LANE_COUNT:      # 멈춘 동안 뗀 키는 뗀 신호가 오지 않아 눌린 채로 남는다
+		if judge.is_pressed(i) and not Input.is_action_pressed("lane_%d" % i):
+			judge.release(i, conductor.get_song_time_ms())
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN
 
