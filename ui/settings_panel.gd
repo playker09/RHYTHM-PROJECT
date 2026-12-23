@@ -394,6 +394,10 @@ class _Row extends Control:
 		_val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		Ui.place(_val, 0.4, 0.0, 1.0, 0.0, 0.0, 5.0, -24.0, 34.0)
 		add_child(_val)
+		if is_toggle() or is_action():      # 슬라이더가 없는 줄: 글자를 줄 가운데에
+			for l: Label in [_name, _val]:
+				Ui.place(l, l.anchor_left, 0.0, l.anchor_right, 1.0, l.offset_left, 0.0, l.offset_right, -2.0)
+				l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		mouse_entered.connect(func(): hovered.emit())
 
 	func label() -> String:
@@ -487,8 +491,9 @@ class _Row extends Control:
 			# 짧은 선 위의 마름모: 왼쪽 = 끔, 오른쪽 = 켬
 			var on: bool = _value > 0.5
 			var x1: float = size.x - 66.0
-			draw_line(Vector2(x1 - 34.0, 19.0), Vector2(x1, 19.0), Color(ink, 0.3), 2.0, true)
-			_diamond(Vector2(x1 if on else x1 - 34.0, 19.0), 6.0, Color(ink, 1.0 if on else 0.55))
+			var mid: float = size.y * 0.5
+			draw_line(Vector2(x1 - 34.0, mid), Vector2(x1, mid), Color(ink, 0.3), 2.0, true)
+			_diamond(Vector2(x1 if on else x1 - 34.0, mid), 6.0, Color(ink, 1.0 if on else 0.55))
 			return
 		var w: float = size.x - 24.0
 		var y: float = size.y - 13.0
