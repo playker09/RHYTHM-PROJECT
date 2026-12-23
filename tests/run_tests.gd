@@ -9,6 +9,7 @@ func _init() -> void:
 	test_grades()
 	test_miss_window()
 	test_timing_map()
+	test_draw_clock()
 	test_go_time()
 	test_chart_loader()
 	test_effects()
@@ -85,6 +86,34 @@ func test_grades() -> void:
 func test_miss_window() -> void:
 	_check(not JudgeLogic.is_missed(1070.0, 1000.0), "1070 not yet missed")
 	_check(JudgeLogic.is_missed(1071.0, 1000.0), "1071 missed")
+
+# --- 그리는 시계 ---
+func test_draw_clock() -> void:
+	# 소리 장치의 재생 위치처럼 160ms 마다 약 10.7ms 앞서갔다 물러나는 곡 시계를 60fps 로 읽는다
+	var c := DrawClock.new()
+	var raw_worst: float = 0.0
+	var worst: float = 0.0
+	var gap_sum: float = 0.0
+	var last_raw: float = 0.0
+	var last: float = 0.0
+	var backwards: bool = false
+	for i in 600:
+		var real: float = 5000.0 + i * 16.667
+		var raw: float = real - 4000.0 + fposmod(real, 160.0) / 160.0 * 10.667
+		var shown: float = c.step(real, raw)
+		if i > 180:
+			raw_worst = maxf(raw_worst, absf(raw - last_raw - 16.667))
+			worst = maxf(worst, absf(shown - last - 16.667))
+			gap_sum += shown - raw
+			backwards = backwards or shown < last
+		last_raw = raw
+		last = shown
+	_check(raw_worst > 8.0 and worst < 0.4, "draw clock steps evenly (raw %.1f -> %.2f ms)" % [raw_worst, worst])
+	_check(absf(gap_sum / 419.0) < 0.5 and not backwards, "draw clock keeps the song's average time")
+	# 멈췄다 가면 그린 자리에서 이어지고, 크게 벌어지면(건너뛰기) 바로 맞춘다
+	c.resume(20000.0)
+	_check(absf(c.step(20016.0, last + 20.0) - last - 16.0) < 0.5, "draw clock resumes where it stopped")
+	_check(c.step(20032.0, 90000.0) == 90000.0 and c.step(20048.0, 500.0) == 500.0, "draw clock snaps on a jump")
 
 # --- TimingMap ---
 func test_timing_map() -> void:

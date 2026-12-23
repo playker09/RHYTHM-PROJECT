@@ -18,6 +18,8 @@ var _pause_us: int = 0
 var _ended: bool = false           # 오디오가 끝났다. 곡 시간은 실시계로 계속 간다
 var _end_ms: float = 0.0           # 끝난 순간의 곡 시간
 var _end_us: int = 0
+var _draw := DrawClock.new()
+var _draw_frame: int = -1
 
 func _ready() -> void:
 	_player = AudioStreamPlayer.new()
@@ -74,6 +76,7 @@ func resume() -> void:
 	_end_us += Time.get_ticks_usec() - _pause_us
 	_player.stream_paused = false
 	_last_ms = _raw_ms()
+	_draw.resume(Time.get_ticks_usec() / 1000.0)
 
 func is_paused() -> bool:
 	return _paused
@@ -92,6 +95,16 @@ func get_song_time_ms() -> float:
 	# mix 경계에서 값이 살짝 뒤로 튀는 것을 방지 (단조 증가)
 	_last_ms = maxf(_last_ms, _raw_ms())
 	return _last_ms
+
+## 화면에 그릴 때 쓰는 곡 시간(ms). 같은 프레임 안에서는 늘 같은 값이다. 판정은 get_song_time_ms() 로만 한다.
+func get_draw_time_ms() -> float:
+	if not _playing:
+		return _last_ms
+	var frame: int = Engine.get_process_frames()
+	if not _paused and frame != _draw_frame:
+		_draw_frame = frame
+		_draw.step(Time.get_ticks_usec() / 1000.0, _raw_ms())
+	return _draw.shown_ms
 
 func _lead_clock_ms() -> float:
 	return _from_ms - _lead_ms + float(Time.get_ticks_usec() - _lead_start_us) / 1000.0

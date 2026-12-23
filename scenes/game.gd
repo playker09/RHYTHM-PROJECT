@@ -89,12 +89,12 @@ func _ready() -> void:
 	judge.field = field
 
 	field_renderer = FieldRenderer.new()
-	field_renderer.time_fn = conductor.get_song_time_ms
+	field_renderer.time_fn = conductor.get_draw_time_ms
 	add_child(field_renderer)
 	field_renderer.setup(chart, highway, field)
 
 	spawner = NoteSpawner.new()
-	spawner.time_fn = conductor.get_song_time_ms
+	spawner.time_fn = conductor.get_draw_time_ms
 	add_child(spawner)
 	spawner.setup(chart, highway, judge)
 
@@ -150,7 +150,7 @@ func _process(_delta: float) -> void:
 	hud.set_disc(stage.eclipse_rect())
 	hud.set_judge_anchor(cam.unproject_position(Vector3(0.0, 0.3, -JUDGE_TEXT_Z)))
 	highway.set_cursor(field.cursor_x, field.is_outside)
-	var now: float = conductor.get_song_time_ms()
+	var now: float = conductor.get_draw_time_ms()      # 그리는 시계 (판정은 Judge 가 곡 시계로 따로 한다)
 	var speed: float = GameConst.SCROLL_UNITS_PER_SEC * Settings.hispeed / 1000.0
 	var pulse: float = highway.sync(now, _timing, speed)
 	# 배경은 노트와 같은 속도로 고르게 흐른다 (BPM 이 바뀌어도 튀지 않게 시간으로만 움직인다)
