@@ -111,6 +111,19 @@ func set_song(song: Dictionary) -> void:
 		_chip_slot.add_child(Ui.diff_chip(slot, int(song.get("level", 0)), false, 13))
 	_fill_intro()
 
+## 글자는 처음 그리는 순간 모양을 만드느라 한 프레임이 길어진다. 화면이 와이프에 가려진 동안 판정/콤보 글자를 한 번 그려 둔다
+func warm_up() -> void:
+	for l: Label in [_judge, _judge_edge] + _judge_glow:
+		l.text = "PERFECT GREAT MISS"
+	_judge_sub.text = "FAST SLOW +-0123456789"
+	_judge_box.modulate.a = 1.0
+	_combo.text = "0123456789"
+	_combo_box.visible = true
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_judge_box.modulate.a = 0.0
+	_refresh()
+
 ## 콤보 숫자를 이 화면 지점(일식 원반 중심)에 놓는다.
 func set_combo_anchor(center: Vector2) -> void:
 	_combo_box.position = center - COMBO_SIZE * 0.5 + Vector2(0.0, 6.0)

@@ -52,6 +52,19 @@ func setup(judge: Judge, field: FieldController) -> void:
 		add_child(mi)
 		_columns.append({"node": mi, "mat": m, "t": 0.0})
 
+## 첫 타격 때 끊기지 않게, 화면이 와이프에 가려진 동안 이펙트를 종류마다 한 번 그려 둔다
+func warm_up() -> void:
+	_burst(Vector3.ZERO, Shape.LANE, Vector2.ONE, Color.WHITE, LIFE, 1.0)
+	_column(Vector3.ZERO, Color.WHITE)
+	for p in _sparks:
+		_spark(Vector3.ZERO, Color.WHITE, p.amount, Vector3.UP)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	for it: Dictionary in _bursts + _columns:
+		(it["node"] as MeshInstance3D).visible = false
+	for p in _sparks:
+		p.visible = false
+
 func _make_sparks() -> GPUParticles3D:
 	var p := GPUParticles3D.new()
 	p.amount = 12
@@ -180,6 +193,7 @@ func _spark(pos: Vector3, color: Color, amount: int, way: Vector3) -> void:
 	var pm := p.process_material as ParticleProcessMaterial
 	pm.color = color.lerp(Color.WHITE, 0.25)
 	pm.direction = way
+	p.visible = true
 	p.restart()
 	p.emitting = true
 

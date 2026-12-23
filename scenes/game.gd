@@ -142,6 +142,9 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN
 	# 카운트다운 3초가 GO 시각에 끝나게 시작한다. 채보 offset 이 달라도 카운트는 늘 3 부터 센다
 	_go_ms = chart.go_time_ms()
+	hud.warm_up()
+	hit_fx.warm_up()
+	field_renderer.warm_up()
 	conductor.play(stream, 0.0, maxf(GameConst.LEAD_IN_MS - _go_ms + chart.offset_ms + Settings.offset_ms, MIN_LEAD_MS))
 
 func _process(_delta: float) -> void:

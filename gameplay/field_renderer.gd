@@ -18,6 +18,17 @@ func setup(chart: ChartData, parent: Node3D, controller: FieldController) -> voi
 		if n.type == NoteData.Type.FIELD:
 			_fields.append(n)
 
+## 첫 Field 가 나타나는 순간 끊기지 않게, 화면이 와이프에 가려진 동안 뷰를 만들어 한 번 그려 둔다
+func warm_up() -> void:
+	if _fields.is_empty():
+		return
+	var v: FieldView = _acquire()
+	v.draw(_fields[0], _fields[0].time, GameConst.SCROLL_UNITS_PER_SEC / 1000.0, 2000.0, false)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	v.visible = false
+	_free.append(v)
+
 func _process(_delta: float) -> void:
 	var now: float = time_fn.call()
 	var speed: float = GameConst.SCROLL_UNITS_PER_SEC * Settings.hispeed / 1000.0
