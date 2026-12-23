@@ -5,6 +5,7 @@ uniform float depth = 34.0;
 uniform vec3 color : source_color = vec3(0.35, 0.75, 1.0);
 uniform vec3 edge : source_color = vec3(0.75, 0.97, 1.0);
 uniform float air_z = 1.0;
+uniform float gain = 1.0;                // 전체 진하기
 varying vec3 wp;
 
 void vertex() {
@@ -22,5 +23,5 @@ void fragment() {
 	float fill = 0.13 + pow(e, 3.0) * 0.3 + scan * 0.1;
 	vec3 c = color * (0.9 + scan * 0.6);
 	ALBEDO = mix(c, edge * 2.4, rail);
-	ALPHA = clamp(fill + rail, 0.0, 1.0) * smoothstep(depth, depth * 0.85, d);
+	ALPHA = clamp(fill + rail, 0.0, 1.0) * smoothstep(depth, depth * 0.85, d) * gain;
 }

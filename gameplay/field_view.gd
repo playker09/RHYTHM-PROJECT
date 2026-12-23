@@ -15,12 +15,14 @@ const CURTAIN_SHADER := preload("res://gameplay/shaders/field_curtain.gdshader")
 var _mesh := ImmediateMesh.new()
 var _mat: ShaderMaterial
 var _curtain_mat: ShaderMaterial
+var _ghost_mat: ShaderMaterial          # 지직거리는 필드에서 실제 판정 폭을 흐리게 남긴다
 var _left := PackedVector3Array()
 var _right := PackedVector3Array()
 
 func _init() -> void:
 	mesh = _mesh
 	_mat = Highway.fx_mat(SHADER, Highway.ORDER_AIR, {"air_z": GameConst.AIR_Z})
+	_ghost_mat = Highway.fx_mat(SHADER, Highway.ORDER_AIR, {"air_z": GameConst.AIR_Z, "gain": 0.3})
 	_curtain_mat = Highway.fx_mat(CURTAIN_SHADER, Highway.ORDER_AIR - 1, {"air_z": GameConst.AIR_Z})
 	position.y = GameConst.AIR_Y
 	# 메시가 매 프레임 바뀌므로 컬링으로 사라지지 않게 넉넉히
@@ -51,8 +53,9 @@ func draw(note: NoteData, now: float, speed_per_ms: float, lookahead_ms: float, 
 	var last: int = _left.size() - 1
 
 	var col: Color = COLOR_OUTSIDE if red else COLOR_NORMAL
-	_mat.set_shader_parameter("color", col)
-	_mat.set_shader_parameter("edge", EDGE_OUTSIDE if red else EDGE_NORMAL)
+	for m: ShaderMaterial in [_mat, _ghost_mat]:
+		m.set_shader_parameter("color", col)
+		m.set_shader_parameter("edge", EDGE_OUTSIDE if red else EDGE_NORMAL)
 	_curtain_mat.set_shader_parameter("color", col)
 
 	# 양쪽 레일 아래 빛 커튼
@@ -67,13 +70,16 @@ func draw(note: NoteData, now: float, speed_per_ms: float, lookahead_ms: float, 
 		_mesh.surface_end()
 
 	# 띠
-	_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP, _mat)
+	_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP, _ghost_mat if note.noise > 0.0 else _mat)
 	for i in _left.size():
 		_mesh.surface_set_uv(Vector2(0.0, 0.0))
 		_mesh.surface_add_vertex(_left[i])
 		_mesh.surface_set_uv(Vector2(1.0, 0.0))
 		_mesh.surface_add_vertex(_right[i])
 	_mesh.surface_end()
+
+	if note.noise > 0.0:
+		_draw_tears(FieldTears.sample(note, t0, t1, now), now, speed_per_ms)
 
 	# 시작/끝 가장자리 (UV.x = 0 이면 레일처럼 밝다)
 	var start_cap: bool = t0 == note.time
@@ -85,6 +91,22 @@ func draw(note: NoteData, now: float, speed_per_ms: float, lookahead_ms: float, 
 		if end_cap:
 			_add_cap(_left[last], _right[last], CAP_LENGTH)
 		_mesh.surface_end()
+
+func _draw_tears(list: Array[PackedFloat32Array], now: float, speed_per_ms: float) -> void:
+	if list.is_empty():
+		return
+	_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _mat)
+	for s in list:
+		var z0: float = -(s[0] - now) * speed_per_ms + GameConst.AIR_Z
+		var z1: float = -(s[1] - now) * speed_per_ms + GameConst.AIR_Z
+		var l0 := Vector3((s[2] - 0.5) * GameConst.FIELD_WIDTH, 0.0, z0)
+		var r0 := Vector3((s[3] - 0.5) * GameConst.FIELD_WIDTH, 0.0, z0)
+		var l1 := Vector3((s[4] - 0.5) * GameConst.FIELD_WIDTH, 0.0, z1)
+		var r1 := Vector3((s[5] - 0.5) * GameConst.FIELD_WIDTH, 0.0, z1)
+		for i in 6:
+			_mesh.surface_set_uv(Vector2(1.0 if i == 1 or i > 3 else 0.0, 0.0))
+			_mesh.surface_add_vertex([l0, r0, l1, l1, r0, r1][i])
+	_mesh.surface_end()
 
 func _add_cap(l: Vector3, r: Vector3, dz: float) -> void:
 	var off := Vector3(0.0, 0.0, dz)

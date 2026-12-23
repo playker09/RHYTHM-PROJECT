@@ -12,6 +12,7 @@ var x: float = 0.5           # Flick 위치 (0~1)
 var dir: String = "right"    # Flick 방향
 var width: float = 0.55      # Flick 폭 (0~1). 커서가 이 폭 안을 dir 방향으로 지나가면 성공
 var keys: Array = []         # Field 키프레임 [{time, center, width}]
+var noise: float = 0.0       # Field 지직거림 세기 (0~1). 모양만 찢어지고 판정은 keys 그대로
 
 # 런타임
 var judged: bool = false

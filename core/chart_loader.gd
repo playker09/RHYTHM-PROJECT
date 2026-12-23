@@ -302,6 +302,7 @@ static func _parse_note(d: Dictionary) -> NoteData:
 			fld.keys = keys
 			fld.time = float(keys[0]["time"])
 			fld.end_time = float(keys[keys.size() - 1]["time"])
+			fld.noise = clampf(float(d["noise"]), 0.0, 1.0) if _is_num(d.get("noise")) else 0.0
 			return fld
 	return _bad(d)
 

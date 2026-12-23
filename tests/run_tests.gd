@@ -16,6 +16,7 @@ func _init() -> void:
 	test_score()
 	test_score_rank()
 	test_field_logic()
+	test_field_noise()
 	test_field_flow()
 	test_flick_logic()
 	test_flick_flow()
@@ -230,6 +231,23 @@ func test_field_logic() -> void:
 	_check(JudgeLogic.field_tick_result(true, 0.0, 150.0) == JudgeLogic.Grade.PERFECT, "tick inside")
 	_check(JudgeLogic.field_tick_result(false, 150.0, 150.0) == JudgeLogic.GRADE_SKIP, "grace edge skip")
 	_check(JudgeLogic.field_tick_result(false, 151.0, 150.0) == JudgeLogic.Grade.MISS, "past grace miss")
+
+func test_field_noise() -> void:
+	var raw := {"type": "field", "keys": KEYS, "noise": 0.7}
+	var f: NoteData = ChartLoader._parse_note(raw)
+	_check(is_equal_approx(f.noise, 0.7), "field noise parsed")
+	raw["noise"] = 5
+	_check(is_equal_approx(ChartLoader._parse_note(raw).noise, 1.0), "field noise clamped")
+	raw["noise"] = "x"
+	_check(ChartLoader._parse_note(raw).noise == 0.0, "field noise bad value = 0")
+	raw.erase("noise")
+	_check(ChartLoader._parse_note(raw).noise == 0.0, "field noise default 0")
+	var a := FieldTears.sample(f, 4100.0, 5900.0, 4100.0)
+	var good := a.size() > 40
+	for p in a:
+		good = good and p[0] >= 4100.0 and p[1] <= 5900.0 and p[1] > p[0] and p[3] > p[2]
+	_check(good, "field tears stay inside time range")
+	_check(a == FieldTears.sample(f, 4100.0, 5900.0, 4100.0) and a != FieldTears.sample(f, 4100.0, 5900.0, 4400.0), "field tears depend on song time only")
 
 func test_field_flow() -> void:
 	var chart := ChartData.new()
@@ -476,7 +494,8 @@ func test_chart_summary() -> void:
 	_check(chart.total_judgements() == judge.total_judgements, "chart total matches judge total")
 	judge.free()
 	_check(chart.difficulty == "NM", "difficulty name comes from the file slot")
-	var list: Array = ChartLoader.list_songs()
+	# 다른 곡이 들어 있어도 샘플로 검사한다
+	var list: Array = ChartLoader.list_songs().filter(func(e: Dictionary) -> bool: return str(e["dir"]).trim_suffix("/").ends_with("/sample"))
 	_check(not list.is_empty() and (list[0]["diffs"] as Array).size() == 3, "list_songs has 3 difficulty slots")
 	var nm: Dictionary = list[0]["diffs"][1]
 	_check(int(nm["total"]) == chart.total_judgements(), "list_songs total")
@@ -488,7 +507,7 @@ func test_chart_summary() -> void:
 	_check(ChartLoader.diff_of_path("res://charts/x/hd.json") == 2, "diff_of_path")
 	# 튜토리얼: 선곡 목록에는 없고, 채보와 안내 문구는 읽힌다
 	var listed: bool = false
-	for s: Dictionary in list:
+	for s: Dictionary in ChartLoader.list_songs():
 		listed = listed or String(s["dir"]).ends_with("/" + ChartLoader.TUTORIAL_DIR)
 	_check(not listed, "tutorial is hidden from list_songs")
 	var tut: ChartData = ChartLoader.load_chart(ChartLoader.TUTORIAL_CHART)
