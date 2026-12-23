@@ -19,6 +19,7 @@ var _score_shade: SoftShade
 var _score_lead: Label
 var _score_label: Label
 var _bars: Array[_Bar] = []
+var _foot: Control
 
 ## song = {title, artist, level, diff, jacket}, best = 이번 플레이 전의 최고 기록 (없으면 빈 Dictionary)
 func build(score: ScoreManager, song: Dictionary, new_record: bool, best: Dictionary, stage: Stage) -> void:
@@ -112,6 +113,7 @@ func build(score: ScoreManager, song: Dictionary, new_record: bool, best: Dictio
 
 	# --- 하단 ---
 	var foot := Ui.hbox(14)
+	_foot = foot
 	Ui.place(foot, 0.0, 1.0, 1.0, 1.0, MARGIN, -68.0, -MARGIN, -22.0)
 	add_child(foot)
 	var hints := Ui.hints([["R", "다시 하기"], ["Esc", "곡 선택"]])
@@ -121,11 +123,19 @@ func build(score: ScoreManager, song: Dictionary, new_record: bool, best: Dictio
 	var retry := Ui.button("다시 하기")
 	retry.pressed.connect(func(): action.emit("retry"))
 	foot.add_child(retry)
-	var quit := Ui.button("곡 선택", true)
+	var quit := Ui.button("곡 선택   Enter", true)
 	quit.pressed.connect(func(): action.emit("quit"))
 	foot.add_child(quit)
 
 	_animate(score, rank, side, right, foot)
+
+## Enter = 흰 버튼. 버튼이 나온 뒤에만 받아서, 곡 끝에 연달아 누른 키가 결과를 건너뛰지 않게 한다. R 과 Esc 는 Game 이 받는다.
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and _foot.modulate.a > 0.5:
+		var k := event as InputEventKey
+		if k.physical_keycode in [KEY_ENTER, KEY_KP_ENTER] and not k.alt_pressed:
+			get_viewport().set_input_as_handled()
+			action.emit("quit")
 
 func _process(_delta: float) -> void:
 	if _stage == null:
