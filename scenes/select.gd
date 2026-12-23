@@ -5,6 +5,7 @@ extends Control
 
 const PREVIEW_DELAY := 0.35
 const GRAPH_CAPTION_W := 52.0
+const GRAPH_H := 40.0
 const MARGIN := 56.0
 const SPEED_STEP := 0.1
 
@@ -31,7 +32,7 @@ var _notes: Label
 var _combo: Label
 var _types: HBoxContainer
 var _wave: TimelineGraph
-var _wave_empty: Label
+var _wave_row: Control
 var _density: TimelineGraph
 var _record_box: HBoxContainer
 var _speed: Label
@@ -147,14 +148,11 @@ func _build_disc() -> void:
 	# 그래프: 위 = 소리 파형, 아래 = 노트 밀도 (시간축 동일)
 	_wave = TimelineGraph.new()
 	_wave.silhouette = true
-	_detail.add_child(_graph_row("소리", _wave, 40.0))
-	_wave_empty = Ui.t("파형 파일 없음", 12, Ui.TEXT_3)
-	_wave_empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	Ui.place(_wave_empty, 0.0, 0.0, 1.0, 1.0, 4.0, 0.0, 0.0, 0.0)
-	_wave.add_child(_wave_empty)
+	_wave_row = _graph_row("소리", _wave, GRAPH_H)
+	_detail.add_child(_wave_row)
 	_detail.add_child(Ui.gap(4.0))
 	_density = TimelineGraph.new()
-	_detail.add_child(_graph_row("노트", _density, 40.0))
+	_detail.add_child(_graph_row("노트", _density, GRAPH_H))
 	_detail.add_child(Ui.gap(16.0))
 	_record_box = Ui.hbox(28)
 	_record_box.custom_minimum_size = Vector2(0.0, 50.0)
@@ -298,7 +296,9 @@ func _select(i: int, with_sound: bool = true) -> void:
 	_length.text = Ui.fmt_time(float(s["duration_ms"]))
 	var wave: PackedFloat32Array = s["waveform"]
 	_wave.set_data(wave)
-	_wave_empty.visible = wave.is_empty()
+	# waveform.json 이 없는 곡: 빈 줄을 두지 않고 노트 그래프를 그만큼 키운다
+	_wave_row.visible = not wave.is_empty()
+	_density.custom_minimum_size.y = GRAPH_H if _wave_row.visible else GRAPH_H * 2.0
 	for t in _tiles.size():
 		var d: Dictionary = s["diffs"][t]
 		_tiles[t].set_level(-1 if d.is_empty() else int(d["level"]))
