@@ -123,8 +123,7 @@ func goto(scene_path: String) -> void:
 	tw.tween_method(_set_wipe, 0.0, 1.0, WIPE_SEC)
 	await tw.finished
 	get_tree().paused = false
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	get_tree().change_scene_to_file(scene_path)
+	get_tree().change_scene_to_file(scene_path)      # 마우스 모드는 새 씬이 정한다
 	await get_tree().process_frame
 	await get_tree().process_frame
 	await get_tree().process_frame

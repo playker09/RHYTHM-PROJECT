@@ -146,6 +146,7 @@ func _ready() -> void:
 		_pad_labels.append(label)
 		var beam := Node3D.new()
 		beam.position = Vector3(x, 0.0, 0.0)
+		beam.visible = false      # 첫 프레임에 네 레인이 켜진 채로 보이지 않게
 		add_child(beam)
 		_add_beam(beam, Vector2(w * 0.96, 10.0), Vector3(0.0, 0.06, -5.0), true, 0.3, 2.2)
 		_add_beam(beam, Vector2(w * 0.96, 2.6), Vector3(0.0, 1.3, 0.0), false, 0.16, 2.4)

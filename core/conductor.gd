@@ -78,6 +78,10 @@ func resume() -> void:
 	_last_ms = _raw_ms()
 	_draw.resume(Time.get_ticks_usec() / 1000.0)
 
+## 화면이 넘어갈 때 곡 소리를 줄인다. 곡 시간은 그대로 흐른다.
+func fade_out(sec: float) -> void:
+	create_tween().tween_property(_player, "volume_db", -40.0, sec)
+
 func is_paused() -> bool:
 	return _paused
 

@@ -182,7 +182,7 @@ func _process(_delta: float) -> void:
 			hud.show_banner("ALL PERFECT", Ui.GOLD)
 		elif score.is_full_combo():
 			hud.show_banner("FULL COMBO", Ui.CYAN)
-	if now > _end_ms:
+	if now > _end_ms and not App.is_busy():
 		_finished = true
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		if _tutorial:
@@ -246,13 +246,17 @@ func _resume() -> void:
 
 ## 플레이를 떠난다: 곡 선택으로, 튜토리얼이면 메인 메뉴로
 func _leave() -> void:
-	App.goto(App.MENU_SCENE if _tutorial else App.SELECT_SCENE)
+	_go(App.MENU_SCENE if _tutorial else App.SELECT_SCENE)
 
 func _restart() -> void:
+	_go(App.GAME_SCENE)
+
+func _go(scene: String) -> void:
 	if App.is_busy():
 		return
-	get_tree().paused = false
-	get_tree().reload_current_scene()
+	if conductor != null:
+		conductor.fade_out(App.WIPE_SEC)
+	App.goto(scene)
 
 func _apply_settings() -> void:
 	field.sensitivity = Settings.sensitivity
