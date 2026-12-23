@@ -22,6 +22,8 @@ const JUDGE_NEON: Array = [
 const COUNT_SIZE := Vector2(180.0, 140.0)
 const COUNT_MS := 3000.0               # 카운트다운 길이
 const INTRO_OUT_MS := 700.0           # 곡 소개가 사라지기 시작하는 때 (시작 전 ms)
+const INTRO_TITLE_SIZE := 48
+const INTRO_TITLE_WIDTH := 860.0      # 긴 제목은 이 폭에 맞춰 글자를 줄인다
 const BANNER_FONT_SIZE := 40
 const GUIDE_HILITE := Color("ffdb6b")    # 안내 문구에서 [대괄호]로 감싼 부분의 색
 const SKY_ALERT_Y := 0.6056             # 스카이 알림 패널의 세로 위치 (화면 높이 비율)
@@ -469,11 +471,12 @@ func _fill_intro() -> void:
 	head.add_child(Ui.f("NOW PLAYING", 10, Color(1, 1, 1, 0.6), "exo", 600, 5))
 	head.add_child(_intro_line(26.0, false))
 	_intro.add_child(Ui.gap(2.0))
-	var t := Ui.f(String(_song["title"]), 48, Ui.TEXT, "supreme", 700, 0)
+	var px: int = LaneKeys.fit(Ui.face("supreme", 700, 0), String(_song["title"]), INTRO_TITLE_SIZE, INTRO_TITLE_WIDTH)
+	var t := Ui.f(String(_song["title"]), px, Ui.TEXT, "supreme", 700, 0)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# 위는 흰색, 아래로 갈수록 무대 빛과 같은 연보라 (글자 아랫부분에서만 색이 돈다)
-	Ui.gradient(t, Color(1, 1, 1), Color(0.66, 0.56, 1.0), 26.0)
-	(t.material as ShaderMaterial).set_shader_parameter("start", 28.0)
+	Ui.gradient(t, Color(1, 1, 1), Color(0.66, 0.56, 1.0), px * 0.54)
+	(t.material as ShaderMaterial).set_shader_parameter("start", px * 0.58)
 	_intro.add_child(t)
 	_intro.add_child(Ui.gap(4.0))
 	var rule := _intro_line(0.0, false)
