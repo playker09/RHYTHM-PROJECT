@@ -3,7 +3,7 @@ extends CanvasLayer
 ## 예/아니오 확인 창. 화면을 가리고 가운데 왼쪽에 질문과 선택지를 띄운다(일시정지 메뉴와 같은 생김새).
 ## ↑↓ 선택, Enter 확인, Esc = 아니오.
 
-signal answered(yes: bool)
+signal answered(yes: bool)            # 창은 소유자가 close() 로 닫는다 (화면이 바로 넘어가면 닫지 않아도 된다)
 
 var _root: Control
 var _title: Label
@@ -71,10 +71,12 @@ func _input(event: InputEvent) -> void:
 		elif _list.handle_key(k):
 			get_viewport().set_input_as_handled()
 
-func _answer(yes: bool) -> void:
-	if not _is_open:
-		return
+func close() -> void:
 	_is_open = false
 	visible = false
+
+func _answer(yes: bool) -> void:
+	if not _is_open or App.is_busy():
+		return
 	App.sfx("confirm" if yes else "back")
 	answered.emit(yes)

@@ -178,4 +178,6 @@ func _on_tutorial_answer(yes: bool) -> void:
 	Settings.tutorial_asked = true
 	Settings.save_settings()
 	if yes:
-		App.start_tutorial()
+		App.start_tutorial()      # 질문은 화면이 넘어갈 때까지 둔다 (닫으면 메뉴가 잠깐 비친다)
+	else:
+		_ask.close()
