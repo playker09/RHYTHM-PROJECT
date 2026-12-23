@@ -11,10 +11,12 @@ var volume: float = 1.0             # 전체 음량 0~1
 var hit_volume: float = 0.6         # 타격음 음량 0~1 (0 = 끔)
 var fullscreen: bool = false
 var controller: bool = false       # 컨트롤러로 플레이 (지금은 튜토리얼 안내 문구만 바뀐다)
+var lane_keys: Array[int] = LaneKeys.DEFAULT.duplicate()   # 레인 네 개의 키 (바꿀 때는 set_lane_keys)
 var tutorial_asked: bool = false   # 첫 실행 때 "튜토리얼을 하시겠어요?"를 이미 물었는지
 
 func _ready() -> void:
 	load_settings()
+	LaneKeys.apply(lane_keys)
 	apply_audio()
 	apply_window()
 
@@ -30,6 +32,7 @@ func load_settings() -> void:
 	hit_volume = cfg.get_value("audio", "hit_volume", hit_volume)
 	fullscreen = cfg.get_value("display", "fullscreen", fullscreen)
 	controller = cfg.get_value("input", "controller", controller)
+	lane_keys = LaneKeys.sanitize(cfg.get_value("input", "lane_keys", []))
 	tutorial_asked = cfg.get_value("play", "tutorial_asked", tutorial_asked)
 
 func save_settings() -> void:
@@ -42,6 +45,7 @@ func save_settings() -> void:
 	cfg.set_value("audio", "hit_volume", hit_volume)
 	cfg.set_value("display", "fullscreen", fullscreen)
 	cfg.set_value("input", "controller", controller)
+	cfg.set_value("input", "lane_keys", Array(lane_keys, TYPE_NIL, "", null))
 	cfg.set_value("play", "tutorial_asked", tutorial_asked)
 	cfg.save(PATH)
 
@@ -53,6 +57,12 @@ func reset_demo() -> void:
 	field_grace_ms = 150.0
 	controller = false
 	tutorial_asked = false
+	set_lane_keys(LaneKeys.DEFAULT)      # 저장까지 한다
+
+## 레인 키를 바꾸고 바로 적용, 저장한다
+func set_lane_keys(keys: Array[int]) -> void:
+	lane_keys = LaneKeys.sanitize(keys)
+	LaneKeys.apply(lane_keys)
 	save_settings()
 
 func apply_audio() -> void:

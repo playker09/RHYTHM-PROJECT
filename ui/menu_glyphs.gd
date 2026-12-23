@@ -2,7 +2,9 @@ class_name MenuGlyphs
 extends Control
 ## 메인 메뉴와 설정 화면의 원반 안 그림. 게임의 조작과 설정 값을 실제 모양 그대로 작게 보여 준다. 움직임은 느리다.
 
-enum Kind { CONTROLS, SPEED, OFFSET, SENS, LEVEL, SCREEN, PAD }
+enum Kind { CONTROLS, SPEED, OFFSET, SENS, LEVEL, SCREEN, PAD, KEYS }
+
+const WAIT_COLOR := Color("ffdb6b")
 
 var kind: Kind = Kind.CONTROLS
 var value: float = 1.0:              # 지금 설정 값 (SPEED 배속, OFFSET ms, SENS 배수, LEVEL 0~1, SCREEN 0/1)
@@ -11,19 +13,14 @@ var value: float = 1.0:              # 지금 설정 값 (SPEED 배속, OFFSET m
 		queue_redraw()
 var low: float = 0.5                 # 설정에서 고를 수 있는 범위 (SettingsPanel 의 "speed")
 var high: float = 4.0
+var keys: Array[int] = []            # KEYS: 보여 줄 레인 키
+var active: int = -1                 # KEYS: 새 키를 기다리는 레인 (-1 = 없음)
 var _t: float = 0.0
-var _keys: Array[String] = []
 
 func _init(k: Kind) -> void:
 	kind = k
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for i in GameConst.LANE_COUNT:
-		var name_: String = str(i + 1)
-		for ev in InputMap.action_get_events("lane_%d" % i):
-			if ev is InputEventKey:
-				name_ = (ev as InputEventKey).as_text_physical_keycode()
-				break
-		_keys.append(name_)
+	keys = LaneKeys.current()
 
 func _process(delta: float) -> void:
 	_t += delta
@@ -47,6 +44,9 @@ func _draw() -> void:
 			_draw_screen()
 		Kind.PAD:
 			_draw_pad()
+		Kind.KEYS:
+			var idle := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+			_draw_keys(size * 0.5 + Vector2(0.0, -size.y * 0.13), size.y * 0.5 * 1.22, idle)
 
 func _diamond(p: Vector2, r: float, col: Color) -> void:
 	Ui.smooth_poly(self, PackedVector2Array([p + Vector2(0, -r), p + Vector2(r, 0), p + Vector2(0, r), p + Vector2(-r, 0)]), PackedColorArray([col]))
@@ -125,23 +125,37 @@ func _draw_controls() -> void:
 	for i in 6:
 		draw_circle(p, 6.0 + i * 3.6, Color(0.6, 0.95, 1.0, 0.045), true, -1.0, true)
 	_diamond(p, 8.0, Color(0.92, 1.0, 1.0))
-	# 키 패드: 게임처럼 위가 좁은 사다리꼴
-	var f: Font = Ui.font(true, 600)
-	var y0: float = c.y + r * 0.12
-	var y1: float = c.y + r * 0.46
 	var step: float = fposmod(_t * 0.8, 4.0)
+	var presses := PackedFloat32Array()
 	for i in 4:
-		var press: float = clampf(1.0 - (step - i) * 1.4, 0.0, 1.0) if step >= i else 0.0
+		presses.append(clampf(1.0 - (step - i) * 1.4, 0.0, 1.0) if step >= i else 0.0)
+	_draw_keys(c + Vector2(0.0, r * 0.12), r, presses)
+
+## 키 패드 네 개: 게임처럼 위가 좁은 사다리꼴. c = 윗변 가운데, r = 크기 기준, presses = 레인별 눌린 정도
+func _draw_keys(c: Vector2, r: float, presses: PackedFloat32Array) -> void:
+	var f: Font = Ui.font(true, 600)
+	var names: PackedStringArray = LaneKeys.labels(keys)
+	var y0: float = c.y
+	var y1: float = c.y + r * 0.34
+	for i in 4:
+		var press: float = presses[i]
 		var a0: float = (i - 2) * r * 0.29 + 3.0
 		var a1: float = (i - 1) * r * 0.29 - 3.0
 		var quad := PackedVector2Array([Vector2(c.x + a0, y0), Vector2(c.x + a1, y0), Vector2(c.x + a1 * 1.22, y1), Vector2(c.x + a0 * 1.22, y1)])
 		var ice := Color(0.55, 0.9, 1.0)
 		var top: Color = Color(0.2, 0.2, 0.46, 0.75).lerp(Color(ice, 0.75), press)
+		var edge: Color = Color(0.62, 0.62, 1.0, 0.85).lerp(Color.WHITE, press)
+		var ink: Color = Color(0.9, 0.92, 1.0, 0.85).lerp(Color.WHITE, press)
+		if i == active:      # 지금 조작할 것 하나만 노랑 (튜토리얼과 같은 규칙)
+			top = Color(WAIT_COLOR, 0.42)
+			edge = WAIT_COLOR
+			ink = Color.WHITE
 		var low_c := Color(top, top.a * 0.25)
 		Ui.smooth_poly(self, quad, PackedColorArray([top, top, low_c, low_c]))
-		draw_line(quad[0], quad[1], Color(0.62, 0.62, 1.0, 0.85).lerp(Color.WHITE, press), 1.4, true)
+		draw_line(quad[0], quad[1], edge, 1.4, true)
 		var mid: Vector2 = (quad[0] + quad[1] + quad[2] + quad[3]) * 0.25
-		draw_string(f, mid + Vector2(-30.0, 8.0), _keys[i], HORIZONTAL_ALIGNMENT_CENTER, 60.0, 21, Color(0.9, 0.92, 1.0, 0.85).lerp(Color.WHITE, press))
+		var px: int = LaneKeys.fit(f, names[i], 21, r * 0.25)
+		draw_string(f, mid + Vector2(-60.0, px * 0.38), names[i], HORIZONTAL_ALIGNMENT_CENTER, 120.0, px, ink)
 
 ## 원반 가장자리의 눈금 + 지금 값까지 가는 호
 func _draw_dial(lo: float, hi: float, unit: float, long_every: int) -> void:

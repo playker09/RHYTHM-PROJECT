@@ -1,7 +1,7 @@
 class_name SettingsPanel
 extends CanvasLayer
 ## 설정 화면. 어느 화면에서나 그 위에 뜬다. 왼쪽 = 항목, 오른쪽 = 고른 항목의 값과 설명, 일식 원반 안에 그 값이 하는 일을 보여 준다. 값은 즉시 저장된다.
-## ↑↓ 항목, ←→ 값, Esc 닫기, 마우스 드래그 가능.
+## ↑↓ 항목, ←→ 값, Esc 닫기, 마우스 드래그 가능. 키 설정은 Enter 로 시작해 왼쪽 레인부터 새 키를 누른다(네 개를 다 정해야 저장).
 
 signal changed
 signal closed
@@ -14,6 +14,8 @@ const ROWS := [
 		"help": "노트가 소리보다 늦게 느껴지면 + 쪽으로 올리세요."},
 	{"key": "sens", "name": "마우스 감도", "lo": 0.2, "hi": 3.0, "step": 0.05, "fmt": "%.2f",
 		"help": "공중 커서가 마우스 이동에 반응하는 정도입니다."},
+	{"key": "keys", "name": "키 설정", "action": true,
+		"help": "바닥 노트를 치는 키입니다.\nEnter 또는 클릭: 왼쪽부터 차례로 바꾸기"},
 	{"key": "controller", "name": "컨트롤러 사용", "toggle": true,
 		"help": "켜면 튜토리얼의 조작 안내가 컨트롤러 기준으로 나옵니다."},
 	{"key": "section", "name": "소리와 화면"},
@@ -25,10 +27,12 @@ const ROWS := [
 		"help": "F11 또는 Alt+Enter 로도 전환할 수 있습니다."},
 ]
 
+const BIG_SIZE := 72                # 오른쪽 큰 값의 글자 크기와 넘지 않을 폭
+const BIG_WIDTH := 480.0
 const GLOW_SPAN := 1.75             # 빛이 그려지는 사각형 (원반 반지름의 배수)
 
 const GLYPHS := {
-	"offset": MenuGlyphs.Kind.OFFSET, "sens": MenuGlyphs.Kind.SENS, "controller": MenuGlyphs.Kind.PAD,
+	"offset": MenuGlyphs.Kind.OFFSET, "sens": MenuGlyphs.Kind.SENS, "controller": MenuGlyphs.Kind.PAD, "keys": MenuGlyphs.Kind.KEYS,
 	"volume": MenuGlyphs.Kind.LEVEL, "hit": MenuGlyphs.Kind.LEVEL, "fullscreen": MenuGlyphs.Kind.SCREEN}
 
 var _root: Control
@@ -44,6 +48,10 @@ var _preview: LanePreview            # 원반 안: 배속
 var _glyph: MenuGlyphs               # 원반 안: 나머지 항목
 var _reach: float = 0.35             # 빛살 길이 (음량 항목에서는 값)
 var _preview_note: Label
+var _reset_keys: Button              # 키 설정 항목에서만: 기본 키로
+var _capture: int = -1               # 새 키를 기다리는 레인 (-1 = 바꾸는 중이 아님)
+var _draft: Array[int] = []          # 바꾸는 중인 키
+var _warn: String = ""               # 방금 누른 키를 쓸 수 없는 이유
 var _is_open: bool = false
 var _tween: Tween
 
@@ -75,6 +83,7 @@ func _ready() -> void:
 		row.setup(spec)
 		row.hovered.connect(_select_row.bind(_rows.size()))
 		row.value_set.connect(_on_row_value.bind(String(spec["key"])))
+		row.activated.connect(_start_capture)
 		_rows.append(row)
 		v.add_child(row)
 
@@ -84,7 +93,9 @@ func _ready() -> void:
 	_root.add_child(right)
 	_name = Ui.t("", 17, Ui.TEXT_2, 500)
 	right.add_child(_name)
-	_big = Ui.d("", 72, Ui.TEXT, 600)
+	_big = Ui.d("", BIG_SIZE, Ui.TEXT, 600)
+	_big.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_big.custom_minimum_size.y = Ui.font(true, 600).get_height(BIG_SIZE)      # 글자를 줄여도 아래가 밀리지 않게
 	right.add_child(_big)
 	right.add_child(Ui.gap(4.0))
 	_help = Ui.t("", 16, Ui.TEXT_2)
@@ -93,6 +104,11 @@ func _ready() -> void:
 	right.add_child(_help)
 	_area = Ui.expander()
 	right.add_child(_area)
+	_reset_keys = Ui.button("기본 키로")
+	_reset_keys.custom_minimum_size = Vector2(130.0, 38.0)
+	_reset_keys.position = Vector2(4.0, 6.0)
+	_reset_keys.pressed.connect(_restore_keys)
+	_area.add_child(_reset_keys)
 	_glow = ColorRect.new()
 	_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var mat := ShaderMaterial.new()
@@ -132,6 +148,7 @@ func close() -> void:
 	if not _is_open:
 		return
 	_is_open = false
+	_capture = -1
 	App.sfx("back")
 	_fade(0.0, 0.12)
 	_tween.tween_callback(func():
@@ -152,6 +169,10 @@ func is_open() -> bool:
 func _input(event: InputEvent) -> void:
 	if not _is_open:
 		return
+	if _capture >= 0 and event is InputEventMouseButton and event.pressed:
+		get_viewport().set_input_as_handled()      # 바꾸는 중에 누르면 취소
+		_stop_capture()
+		return
 	if event is InputEventKey and event.pressed:
 		var k := event as InputEventKey
 		if k.physical_keycode == KEY_F11 or (k.alt_pressed and k.physical_keycode == KEY_ENTER):
@@ -160,6 +181,10 @@ func _input(event: InputEvent) -> void:
 		if App.is_reset_combo(k):
 			return
 		get_viewport().set_input_as_handled()
+		if _capture >= 0:
+			if not k.echo:
+				_capture_key(k.physical_keycode)
+			return
 		match k.physical_keycode:
 			KEY_ESCAPE, KEY_TAB:
 				if not k.echo:
@@ -174,7 +199,57 @@ func _input(event: InputEvent) -> void:
 				_rows[_index].nudge(1)
 			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
 				if not k.echo:
-					_rows[_index].nudge(1)
+					_rows[_index].press()
+			KEY_BACKSPACE:
+				if not k.echo and _rows[_index].key == "keys":
+					_restore_keys()
+
+# --- 키 설정 ---
+func _start_capture() -> void:
+	_capture = 0
+	_draft = Settings.lane_keys.duplicate()
+	_warn = ""
+	App.sfx("confirm")
+	_refresh_detail()
+
+func _stop_capture() -> void:
+	_capture = -1
+	App.sfx("back")
+	_refresh_detail()
+
+## 바꾸는 중에 누른 키. Esc = 취소, Enter = 이 레인은 그대로
+func _capture_key(key: int) -> void:
+	if key == KEY_ESCAPE:
+		_stop_capture()
+		return
+	if key == KEY_ENTER or key == KEY_KP_ENTER:
+		key = _draft[_capture]
+	if not LaneKeys.is_allowed(key):
+		_warn = "그 키는 게임이 다른 데 써서 고를 수 없습니다."
+	elif _draft.slice(0, _capture).has(key):
+		_warn = "%s 키는 이미 골랐습니다." % LaneKeys.label(key)
+	else:
+		_warn = ""
+		_draft = LaneKeys.assign(_draft, _capture, key)
+		_capture += 1
+	if _warn != "":
+		App.sfx("back")
+	elif _capture < GameConst.LANE_COUNT:
+		App.sfx("tab", 0.3)
+	else:
+		_capture = -1
+		_save_keys(_draft)
+		return
+	_refresh_detail()
+
+func _restore_keys() -> void:
+	_save_keys(LaneKeys.DEFAULT)
+
+func _save_keys(keys: Array[int]) -> void:
+	Settings.set_lane_keys(keys)
+	App.sfx("confirm")
+	_sync()
+	changed.emit()
 
 func _process(delta: float) -> void:
 	if not visible:
@@ -210,6 +285,8 @@ func _fill_disc(key: String) -> void:
 	_refresh_detail()
 
 func _select_row(i: int, with_sound: bool = false) -> void:
+	if _capture >= 0:
+		return      # 키를 바꾸는 중에는 마우스가 스쳐도 그대로 둔다
 	if i != _index or _disc.content.get_child_count() == 0:
 		_disc.swap(_fill_disc.bind(_rows[i].key), with_sound or i != _index)
 	_index = i
@@ -227,13 +304,21 @@ func _sync() -> void:
 func _refresh_detail() -> void:
 	var r: _Row = _rows[_index]
 	_name.text = r.label()
-	_big.text = r.value_text()
+	var is_keys: bool = r.key == "keys"
+	var keys: Array[int] = _draft if _capture >= 0 else Settings.lane_keys
+	_big.text = " ".join(LaneKeys.labels(keys)) if is_keys else r.value_text()
+	_big.add_theme_font_size_override("font_size", LaneKeys.fit(Ui.font(true, 600), _big.text, BIG_SIZE, BIG_WIDTH))
 	_help.text = r.help
+	if _capture >= 0:
+		_help.text = (_warn if _warn != "" else "왼쪽에서 %d번째 레인의 새 키를 누르세요." % (_capture + 1)) + "\nEnter 그대로 두기, Esc 취소"
+	_reset_keys.visible = is_keys and _capture < 0 and Settings.lane_keys != LaneKeys.DEFAULT
 	var speed: float = GameConst.SCROLL_UNITS_PER_SEC * Settings.hispeed
 	_preview_note.text = "노트가 나타나서 판정선에 닿기까지 %.2f초" % (GameConst.VIEW_DEPTH / speed) if r.key == "speed" else ""
 	if is_instance_valid(_preview):
 		_preview.speed = speed
 	if is_instance_valid(_glyph):
+		_glyph.keys = keys
+		_glyph.active = _capture
 		_glyph.value = _read(r.key)
 
 func _read(key: String) -> float:
@@ -283,6 +368,7 @@ func _on_row_value(v: float, key: String) -> void:
 class _Row extends Control:
 	signal hovered
 	signal value_set(v: float)
+	signal activated
 
 	const H := 54.0
 
@@ -319,6 +405,16 @@ class _Row extends Control:
 	func is_toggle() -> bool:
 		return bool(_spec.get("toggle", false))
 
+	## 값 대신 Enter/클릭으로 여는 줄 (키 설정)
+	func is_action() -> bool:
+		return bool(_spec.get("action", false))
+
+	func press() -> void:
+		if is_action():
+			activated.emit()
+		else:
+			nudge(1)
+
 	func set_selected(on: bool) -> void:
 		_selected = on
 		Ui.set_color(_name, Ui.INK if on else Ui.TEXT_2)
@@ -326,7 +422,9 @@ class _Row extends Control:
 
 	func set_value(v: float) -> void:
 		_value = v
-		if is_toggle():
+		if is_action():
+			_val.text = " ".join(LaneKeys.labels(Settings.lane_keys))
+		elif is_toggle():
 			_val.text = "켬" if v > 0.5 else "끔"
 		elif String(_spec["fmt"]) == "pct":
 			_val.text = "%d%%" % roundi(v * 100.0)
@@ -340,6 +438,8 @@ class _Row extends Control:
 		queue_redraw()
 
 	func nudge(dir: int) -> void:
+		if is_action():
+			return
 		if is_toggle():
 			_commit(0.0 if _value > 0.5 else 1.0)
 		else:
@@ -357,9 +457,9 @@ class _Row extends Control:
 	func _gui_input(event: InputEvent) -> void:
 		if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 			var mb := event as InputEventMouseButton
-			if is_toggle():
+			if is_toggle() or is_action():
 				if mb.pressed:
-					nudge(1)
+					press()
 				return
 			_drag = mb.pressed
 			if _drag:
@@ -381,6 +481,8 @@ class _Row extends Control:
 		if _selected:
 			# 화면 왼쪽 끝에서 뻗는 흰 슬랩 (메뉴의 선택 표시와 같은 모양)
 			Ui.draw_slab(self, -56.0, size.x - 18.0, 1.0, size.y - 1.0, Ui.TEXT)
+		if is_action():
+			return
 		if is_toggle():
 			# 짧은 선 위의 마름모: 왼쪽 = 끔, 오른쪽 = 켬
 			var on: bool = _value > 0.5

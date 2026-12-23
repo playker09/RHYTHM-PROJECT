@@ -21,8 +21,46 @@ func _init() -> void:
 	test_flick_flow()
 	test_flick_width_and_air_alert()
 	test_chart_summary()
+	test_lane_keys()
 	print("%d checks, %d failed" % [_checks, _fails])
 	quit(1 if _fails > 0 else 0)
+
+# --- 레인 키 ---
+func test_lane_keys() -> void:
+	var def: Array[int] = LaneKeys.DEFAULT
+	var dfjk: Array[int] = [KEY_D, KEY_F, KEY_J, KEY_K]
+	_check(LaneKeys.current() == def, "project default keys = LaneKeys.DEFAULT")
+	_check(LaneKeys.sanitize([KEY_D, KEY_F, KEY_J, KEY_K]) == dfjk, "sanitize keeps valid keys")
+	_check(LaneKeys.sanitize(null) == def and LaneKeys.sanitize("x") == def and LaneKeys.sanitize([KEY_D]) == def, "sanitize: broken value -> default")
+	_check(LaneKeys.sanitize([KEY_D, KEY_D, KEY_J, KEY_K]) == def, "sanitize: duplicate -> default")
+	_check(LaneKeys.sanitize([KEY_R, KEY_F, KEY_J, KEY_K]) == def and LaneKeys.sanitize([KEY_D, KEY_F, KEY_J, KEY_K, KEY_L]) == def, "sanitize: blocked key / wrong count -> default")
+	var keys: Array[int] = def
+	for i in 4:
+		keys = LaneKeys.assign(keys, i, dfjk[i])
+	_check(keys == dfjk and LaneKeys.DEFAULT == [KEY_A, KEY_S, KEY_D, KEY_F], "assign in order gives D F J K")
+	_check(LaneKeys.assign(def, 0, KEY_F) == [KEY_F, KEY_S, KEY_D, KEY_A], "assign swaps a key used by another lane")
+	for k: int in [KEY_ESCAPE, KEY_ENTER, KEY_TAB, KEY_F11, KEY_R, KEY_1, KEY_2, KEY_SHIFT, KEY_NONE]:
+		_check(not LaneKeys.is_allowed(k), "blocked key %d" % k)
+	_check(LaneKeys.is_allowed(KEY_SPACE) and LaneKeys.is_allowed(KEY_SEMICOLON), "space and ; are allowed")
+	_check(LaneKeys.label(KEY_SEMICOLON) == ";" and LaneKeys.label(KEY_SPACE) == "Space" and LaneKeys.label(KEY_KP_4) == "N4", "short key names")
+	# 설정 파일에 저장했다가 읽어도 그대로인지
+	var cfg := ConfigFile.new()
+	cfg.set_value("input", "lane_keys", Array(dfjk, TYPE_NIL, "", null))
+	var back := ConfigFile.new()
+	back.parse(cfg.encode_to_text())
+	_check(LaneKeys.sanitize(back.get_value("input", "lane_keys", null)) == dfjk, "keys survive the settings file")
+	# 실제 입력과 튜토리얼 문구
+	LaneKeys.apply(dfjk)
+	var ev := InputEventKey.new()
+	ev.physical_keycode = KEY_J
+	ev.pressed = true
+	_check(ev.is_action_pressed("lane_2") and not ev.is_action_pressed("lane_0"), "new key drives its lane")
+	ev.physical_keycode = KEY_A
+	_check(not ev.is_action_pressed("lane_0"), "old key no longer works")
+	_check(LaneKeys.guide_labels("A S D F") == PackedStringArray(["D", "F", "J", "K"]), "guide shows the chosen keys")
+	_check(LaneKeys.guide_labels("끝날 때까지").is_empty(), "other guide parts stay as text")
+	LaneKeys.apply(def)
+	_check(LaneKeys.current() == def, "keys restored")
 
 func _check(cond: bool, msg: String) -> void:
 	_checks += 1

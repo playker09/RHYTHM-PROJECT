@@ -190,8 +190,14 @@ func set_guide_keys(levels: Vector4) -> void:
 	for i in mini(_guide_keys.size(), 4):
 		_guide_keys[i].modulate = Ui.TEXT.lerp(GUIDE_HILITE, minf(levels[i] * 2.0, 1.0))
 
+## 설정에서 키를 바꿨을 때 떠 있는 문구의 키 이름을 다시 쓴다
+func refresh_keys() -> void:
+	var names: PackedStringArray = LaneKeys.labels(LaneKeys.current())
+	for i in mini(_guide_keys.size(), names.size()):
+		_guide_keys[i].text = names[i]
+
 ## 문구를 조각 라벨로 나눠 넣는다. [대괄호] 안은 노란색 굵은 글씨(해야 할 동작).
-## [A S D F] 처럼 한 글자씩이면 키 이름으로 보고 글자마다 따로 켠다(set_guide_keys).
+## [A S D F] 는 레인 키 자리다: 설정에서 고른 키 이름으로 바꾸고 글자마다 따로 켠다(set_guide_keys).
 func _fill_guide(text: String) -> void:
 	for c in _guide.get_children():
 		c.queue_free()
@@ -201,8 +207,8 @@ func _fill_guide(text: String) -> void:
 		if parts[i] == "":
 			continue
 		var hot: bool = i % 2 == 1
-		var names: PackedStringArray = parts[i].split(" ")
-		if hot and names.size() == 4 and parts[i].length() == 7:
+		var names: PackedStringArray = LaneKeys.guide_labels(parts[i]) if hot else PackedStringArray()
+		if not names.is_empty():
 			for k in names.size():
 				var key := Ui.t(names[k], 23, Color.WHITE, 700)
 				_guide.add_child(key)

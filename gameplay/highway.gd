@@ -21,6 +21,8 @@ const ALERT_COLOR := Color(0.92, 0.86, 1.0)      # 스카이 알림 (공중 판�
 const FOCUS_COLOR := Color(1.0, 0.78, 0.12)      # 튜토리얼에서 "여기를 조작하세요" 강조 (노랑)
 const FOCUS_TEXT := Color(1.0, 0.86, 0.42)
 const LABEL_COLOR := Color(0.82, 0.86, 1.0, 0.8)
+const PAD_FONT_SIZE := 72
+const PAD_PIXEL := 0.0052
 const CUE_ARROW_SIZE := Vector2(3.0, 0.5)
 const COVER_FAR := 16.0                 # 가림막이 덮는 거리 (m). 길이 완전히 불투명한 구간 안이어야 한다 (더 멀면 일식 테두리에서 길이 투명해진다)
 const COVER_DROP := 0.04                # 가림막을 길보다 이만큼 아래에 둔다 (m)
@@ -122,6 +124,7 @@ func _ready() -> void:
 
 	# 키 패드 + 라벨 + 입력 빔
 	var pad_font: Font = Ui.font(true, 600)
+	var key_names: PackedStringArray = LaneKeys.labels(LaneKeys.current())
 	for i in count:
 		var x: float = lane_x(i)
 		var mat := fx_mat(RECEPTOR_SHADER, ORDER_DECOR, {
@@ -129,10 +132,9 @@ func _ready() -> void:
 		_add_plane(Vector2(w, 0.84), Vector3(x, 0.02, PAD_Z), mat)
 		_pad_mats.append(mat)
 		var label := Label3D.new()
-		label.text = _key_name(i)
 		label.font = pad_font
-		label.font_size = 72
-		label.pixel_size = 0.0052
+		_set_pad_text(label, key_names[i])
+		label.pixel_size = PAD_PIXEL
 		label.outline_size = 0
 		label.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
 		label.position = Vector3(x, 0.045, PAD_Z)
@@ -412,8 +414,13 @@ func _add_beam(parent: Node3D, size: Vector2, pos: Vector3, on_floor: bool, inte
 	mi.position = pos
 	parent.add_child(mi)
 
-func _key_name(lane: int) -> String:
-	for ev in InputMap.action_get_events("lane_%d" % lane):
-		if ev is InputEventKey:
-			return (ev as InputEventKey).as_text_physical_keycode()
-	return str(lane + 1)
+## 긴 키 이름(Space)은 패드 폭에 맞춰 줄인다
+func _set_pad_text(label: Label3D, text: String) -> void:
+	label.text = text
+	label.font_size = LaneKeys.fit(label.font, text, PAD_FONT_SIZE, GameConst.LANE_WIDTH * 0.72 / PAD_PIXEL)
+
+## 설정에서 키를 바꿨을 때 패드의 글자를 다시 쓴다
+func refresh_keys() -> void:
+	var key_names: PackedStringArray = LaneKeys.labels(LaneKeys.current())
+	for i in _pad_labels.size():
+		_set_pad_text(_pad_labels[i], key_names[i])

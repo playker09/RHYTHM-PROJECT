@@ -14,6 +14,7 @@ var _chart_end_ms: float = 0.0
 var _end_ms: float = 0.0
 var _finished: bool = false
 var _banner_done: bool = false
+var _lane_keys: Array[int] = []         # 지금 화면에 적용된 레인 키 (일시정지 중에 바뀌었는지 본다)
 var _best_before: Dictionary = {}
 var _chart_path: String = ""
 var _title: String = ""
@@ -130,6 +131,7 @@ func _ready() -> void:
 	_notes = chart.notes
 	_chart_end_ms = chart.end_time_ms()
 	_end_ms = _chart_end_ms + (TUTORIAL_END_MS if _tutorial else END_PADDING_MS)
+	_lane_keys = Settings.lane_keys.duplicate()
 	Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN
 	conductor.play(stream, 0.0, GameConst.LEAD_IN_MS)
 
@@ -247,6 +249,13 @@ func _restart() -> void:
 func _apply_settings() -> void:
 	field.sensitivity = Settings.sensitivity
 	hud.set_speed(Settings.hispeed)
+	if Settings.lane_keys != _lane_keys:
+		_lane_keys = Settings.lane_keys.duplicate()
+		highway.refresh_keys()
+		hud.refresh_keys()
+		for i in GameConst.LANE_COUNT:      # 예전 키를 누른 채 멈췄으면 뗀 신호가 오지 않는다
+			if judge.is_pressed(i):
+				judge.release(i, conductor.get_song_time_ms())
 
 func _on_result_action(action: String) -> void:
 	match action:
