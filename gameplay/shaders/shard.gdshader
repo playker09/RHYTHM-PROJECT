@@ -41,5 +41,5 @@ void fragment() {
 	vec3 c = tone * 0.006 + mix(tone, vec3(1.0, 0.92, 1.0), 0.5) * sheen * mix(1.1, 0.1, calm);
 	float d = max(-wpos.z, 0.0);
 	float fog = max(1.0 - exp(-d * d / 5200.0), smoothstep(fade_far * 0.7, fade_far * 0.95, d));
-	ALBEDO = mix(c, atmosphere(view_dir, pulse), fog);
+	ALBEDO = mix(c, atmosphere(view_dir, pulse, fog), fog);
 }

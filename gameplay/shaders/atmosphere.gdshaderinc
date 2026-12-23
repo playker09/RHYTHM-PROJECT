@@ -8,6 +8,9 @@ uniform vec2 bead = vec2(0.58, 0.815);  // 테두리에서 햇빛이 새어 나�
 uniform float bead_power = 1.0;
 uniform float drift = 0.0;              // 흐른 시간 (초). 빛살이 천천히 일렁인다
 uniform float reveal = 0.0;             // 결과 화면: 달이 비켜나며 해가 드러난 정도 0~1. 빛도 밤에서 새벽으로 바뀐다
+// atmo_hash 를 미리 계산해 둔 표 (Lattice.texture()). 픽셀마다 난수를 다시 계산하지 않으려고 쓴다. 이 파일을 쓰는 머티리얼은 꼭 넣어야 한다
+uniform sampler2D lattice : repeat_enable, filter_nearest;
+const float LATTICE_SIZE = 256.0;       // Lattice.SIZE 와 같은 값
 const vec3 TONE_L = vec3(0.145, 0.089, 1.0);
 const vec3 TONE_R = vec3(1.0, 0.055, 0.296);
 
@@ -47,7 +50,14 @@ float atmo_noise(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(atmo_hash(i), atmo_hash(i + vec2(1.0, 0.0)), f.x), mix(atmo_hash(i + vec2(0.0, 1.0)), atmo_hash(i + vec2(1.0, 1.0)), f.x), f.y);
+	vec4 h = textureGather(lattice, (i + 1.0) / LATTICE_SIZE);      // 네 모서리를 한 번에: x (0,1), y (1,1), z (1,0), w (0,0)
+	return mix(mix(h.w, h.z, f.x), mix(h.x, h.y, f.x), f.y);
+}
+
+// Mobile 렌더러의 3D 화면은 색마다 10비트(0~2)라 어두운 그라데이션에 띠가 생긴다. 한 칸 크기의 고정된 노이즈로 경계를 흩는다
+vec3 dither(vec3 c, vec2 px) {
+	float n = fract(52.9829189 * fract(dot(floor(px), vec2(0.06711056, 0.00583715))));
+	return max(c + (vec3(n, fract(n + 0.33), fract(n + 0.67)) - 0.5) * (2.0 / 1023.0), vec3(0.0));
 }
 
 // 길이 일식 테두리에서 끝나게 하는 마스크. 원반 안 = 0
@@ -72,22 +82,33 @@ vec3 atmo_tone(vec3 dir) {
 	return mix(mix(TONE_L, TONE_R, x), mix(vec3(0.42, 0.13, 0.62), vec3(1.0, 0.33, 0.13), x), reveal * 0.85);
 }
 
-// 별/성운을 뺀 하늘색
-vec3 atmosphere(vec3 dir, float pulse) {
+// 별/성운을 뺀 하늘색. amount = 이 색이 화면에 섞이는 비율 (안개). 눈에 보이지 않을 만큼 옅은 코로나는 계산을 건너뛴다
+vec3 atmosphere(vec3 dir, float pulse, float amount) {
 	float a = eclipse_angle(dir);
 	vec3 tone = atmo_tone(dir);
 	float out_d = max(a - ECLIPSE_R, 0.0);
+	// 방향(원 위의 점). 각도 대신 써서 이음매가 없다
+	vec2 ray = dir.xy - eclipse_dir().xy * dot(dir, eclipse_dir());
+	ray /= max(length(ray), 0.00001);
+	// 햇빛이 새는 점(bead) 쪽이 두껍고 밝고 반대쪽은 실처럼 가늘다
+	float toward = clamp(dot(ray, bead) * 0.5 + 0.5, 0.0, 1.0);
+	float lit = mix(0.3, 1.0, pow(toward, 1.6));
+	// 원반: 가장자리 안쪽에 비치는 아주 옅은 빛으로 평평한 구멍이 아니라 둥근 천체로 보이게 한다
+	vec3 disc = tone * (0.004 + 0.05 * pow(clamp(a / ECLIPSE_R, 0.0, 1.0), 9.0)) * lit;
+	if (a <= ECLIPSE_R - 0.0012) {
+		return disc;
+	}
 	float front = smoothstep(-0.3, 0.6, -dir.z);
 	vec3 c = mix(vec3(0.0012, 0.001, 0.004), vec3(0.006, 0.004, 0.018), exp(-abs(dir.y) * 3.0));
 	float low = mix(0.35, 1.0, smoothstep(-0.13, 0.03, dir.y));                      // 길과 노트가 지나는 아래쪽은 어둡게
 	c += tone * exp(-out_d * 5.5) * (0.045 + pulse * 0.004) * low;
 	c += tone * exp(-abs(dir.y) * 7.0) * 0.022 * front;                              // 지평선 안개
 	c += mix(tone, vec3(1.0, 0.9, 1.0), 0.35) * exp(-out_d * 15.0) * 0.045 * low;            // 원반 둘레의 짙은 빛
+	if (amount * exp(-out_d * 11.0) < 0.001) {
+		return c;
+	}
 	// 코로나와 흰 테두리: 먼 구조물이 묻힌 자리에도 끊기지 않게 여기서 그린다
 	vec3 hot = mix(tone, vec3(1.0, 0.94, 1.0), 0.6);
-	// 방향(원 위의 점). 각도 대신 써서 이음매가 없다
-	vec2 ray = dir.xy - eclipse_dir().xy * dot(dir, eclipse_dir());
-	ray /= max(length(ray), 0.00001);
 	// 코로나: 큰 꽃잎 모양으로 길이가 다르고, 그 안에 가는 결이 있다. 플레이 중에는 빛살이 소리에 맞춰 길어졌다 짧아진다
 	vec2 flow = vec2(drift * 0.021, -drift * 0.016);
 	float petal = smoothstep(0.25, 0.8, atmo_noise(ray * 1.9 + vec2(11.3, 5.6) + flow));
@@ -103,9 +124,7 @@ vec3 atmosphere(vec3 dir, float pulse) {
 	float span = ECLIPSE_R * (0.06 + sound * (0.45 + 1.25 * own));
 	float beam = out_d / span;
 	c += mix(tone, hot, 0.25) * exp(-beam * beam * 1.6) * smoothstep(0.0, 0.3, sound) * (0.03 + 0.1 * own) * (0.55 + fine * 0.8) * low;
-	// 테두리: 안쪽은 칼같이 끊기고 바깥으로만 번진다. 햇빛이 새는 점(bead) 쪽이 두껍고 밝고 반대쪽은 실처럼 가늘다
-	float toward = clamp(dot(ray, bead) * 0.5 + 0.5, 0.0, 1.0);
-	float lit = mix(0.3, 1.0, pow(toward, 1.6));
+	// 테두리: 안쪽은 칼같이 끊기고 바깥으로만 번진다
 	float rim = exp(-out_d * mix(900.0, 330.0, toward * toward)) * lit;
 	float edge = smoothstep(ECLIPSE_R - 0.0012, ECLIPSE_R, a);
 	c += hot * rim * (1.0 + pulse * 0.12) * mix(0.55, 1.0, low);
@@ -113,8 +132,11 @@ vec3 atmosphere(vec3 dir, float pulse) {
 	vec2 leak = (ray * a - bead * ECLIPSE_R) / ECLIPSE_R;
 	float l = length(leak);
 	vec2 ld = leak / max(l, 0.0001);
-	float glint = atmo_noise(ld * 4.0 + vec2(drift * 0.17, drift * 0.11)) * 0.5 + atmo_noise(ld * 11.0 + vec2(-drift * 0.23, drift * 0.19)) * 0.5;
-	glint = pow(smoothstep(0.3, 0.85, glint), 2.0);
+	float glint = 0.0;
+	if (l < 2.0) {                         // 더 멀면 exp(-l * 4.2) 가 0 이나 마찬가지다
+		glint = atmo_noise(ld * 4.0 + vec2(drift * 0.17, drift * 0.11)) * 0.5 + atmo_noise(ld * 11.0 + vec2(-drift * 0.23, drift * 0.19)) * 0.5;
+		glint = pow(smoothstep(0.3, 0.85, glint), 2.0);
+	}
 	float along = exp(-(1.0 - dot(ray, bead)) * 28.0) * exp(-out_d * 260.0);
 	c += vec3(1.0, 0.95, 1.0) * (exp(-l * l * 420.0) * 1.3 + along * 0.4) * bead_power;
 	c += hot * (exp(-l * 9.0) * 0.12 + glint * exp(-l * 4.2) * 0.28) * bead_power;
@@ -127,7 +149,5 @@ vec3 atmosphere(vec3 dir, float pulse) {
 		c += vec3(1.0, 0.6, 0.36) * exp(-max(sd, 0.0) * 9.0) * toward_sun * 0.3 * reveal;
 		c = mix(c, day, smoothstep(0.008, -0.008, sd));
 	}
-	// 원반: 가장자리 안쪽에 비치는 아주 옅은 빛으로 평평한 구멍이 아니라 둥근 천체로 보이게 한다
-	vec3 disc = tone * (0.004 + 0.05 * pow(clamp(a / ECLIPSE_R, 0.0, 1.0), 9.0)) * lit;
 	return mix(disc, c, edge);
 }

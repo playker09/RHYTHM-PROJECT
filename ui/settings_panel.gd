@@ -405,4 +405,4 @@ class _Row extends Control:
 		_diamond(Vector2(x, y), 6.5 if _selected else 4.0, ink.lerp(Ui.MAGENTA, _glow) if _selected else Color(0.72, 0.72, 0.78))
 
 	func _diamond(c: Vector2, r: float, col: Color) -> void:
-		draw_colored_polygon(PackedVector2Array([c + Vector2(0.0, -r), c + Vector2(r, 0.0), c + Vector2(0.0, r), c + Vector2(-r, 0.0)]), col)
+		Ui.smooth_poly(self, PackedVector2Array([c + Vector2(0.0, -r), c + Vector2(r, 0.0), c + Vector2(0.0, r), c + Vector2(-r, 0.0)]), PackedColorArray([col]))

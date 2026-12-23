@@ -49,7 +49,7 @@ func _draw() -> void:
 			_draw_pad()
 
 func _diamond(p: Vector2, r: float, col: Color) -> void:
-	draw_colored_polygon(PackedVector2Array([p + Vector2(0, -r), p + Vector2(r, 0), p + Vector2(0, r), p + Vector2(-r, 0)]), col)
+	Ui.smooth_poly(self, PackedVector2Array([p + Vector2(0, -r), p + Vector2(r, 0), p + Vector2(0, r), p + Vector2(-r, 0)]), PackedColorArray([col]))
 
 func _text(at: Vector2, s: String, col: Color = Ui.TEXT_2) -> void:
 	draw_string(Ui.font(false, 500), at + Vector2(-60.0, 0.0), s, HORIZONTAL_ALIGNMENT_CENTER, 120.0, 13, col)
@@ -124,7 +124,7 @@ func _draw_controls() -> void:
 	var p := Vector2(c.x + sin(_t * 0.9) * reach * 0.8, air_y)
 	for i in 6:
 		draw_circle(p, 6.0 + i * 3.6, Color(0.6, 0.95, 1.0, 0.045), true, -1.0, true)
-	draw_colored_polygon(PackedVector2Array([p + Vector2(0, -8), p + Vector2(8, 0), p + Vector2(0, 8), p + Vector2(-8, 0)]), Color(0.92, 1.0, 1.0))
+	_diamond(p, 8.0, Color(0.92, 1.0, 1.0))
 	# 키 패드: 게임처럼 위가 좁은 사다리꼴
 	var f: Font = Ui.font(true, 600)
 	var y0: float = c.y + r * 0.12
@@ -138,7 +138,7 @@ func _draw_controls() -> void:
 		var ice := Color(0.55, 0.9, 1.0)
 		var top: Color = Color(0.2, 0.2, 0.46, 0.75).lerp(Color(ice, 0.75), press)
 		var low_c := Color(top, top.a * 0.25)
-		draw_polygon(quad, PackedColorArray([top, top, low_c, low_c]))
+		Ui.smooth_poly(self, quad, PackedColorArray([top, top, low_c, low_c]))
 		draw_line(quad[0], quad[1], Color(0.62, 0.62, 1.0, 0.85).lerp(Color.WHITE, press), 1.4, true)
 		var mid: Vector2 = (quad[0] + quad[1] + quad[2] + quad[3]) * 0.25
 		draw_string(f, mid + Vector2(-30.0, 8.0), _keys[i], HORIZONTAL_ALIGNMENT_CENTER, 60.0, 21, Color(0.9, 0.92, 1.0, 0.85).lerp(Color.WHITE, press))

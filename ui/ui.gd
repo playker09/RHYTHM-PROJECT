@@ -308,17 +308,48 @@ static func _btn_style(fill: Color, border: Color) -> StyleBoxFlat:
 ## 사선 슬랩(평행사변형)을 그린다. 선택 표시의 공통 모양: 흰 면 + 보라→자홍 꼬리 두 줄.
 static func draw_slab(ci: CanvasItem, x0: float, x1: float, y0: float, y1: float, color: Color, tail: bool = true) -> void:
 	var skew: float = (y1 - y0) * SLANT
-	ci.draw_colored_polygon(PackedVector2Array([
-		Vector2(x0, y0), Vector2(x1 + skew, y0), Vector2(x1, y1), Vector2(x0, y1)]), color)
+	smooth_poly(ci, PackedVector2Array([
+		Vector2(x0, y0), Vector2(x1 + skew, y0), Vector2(x1, y1), Vector2(x0, y1)]), PackedColorArray([color]))
 	if not tail:
 		return
 	var cols := PackedColorArray([VIOLET, VIOLET, MAGENTA, MAGENTA])
 	var tx: float = x1 + skew + 8.0
-	ci.draw_polygon(PackedVector2Array([
+	smooth_poly(ci, PackedVector2Array([
 		Vector2(tx, y0), Vector2(tx + 14.0, y0), Vector2(tx + 14.0 - skew, y1), Vector2(tx - skew, y1)]), cols)
 	tx += 22.0
-	ci.draw_polygon(PackedVector2Array([
+	smooth_poly(ci, PackedVector2Array([
 		Vector2(tx, y0), Vector2(tx + 5.0, y0), Vector2(tx + 5.0 - skew, y1), Vector2(tx - skew, y1)]), cols)
+
+## 가장자리가 매끄러운 볼록 다각형. 2D MSAA 는 전체 화면이 무거워져서 끄고, 사선이 있는 도형만 이걸로 그린다.
+## 테두리에서 화면 1픽셀 폭으로 투명해진다. cols = 색 하나 또는 꼭짓점마다 하나.
+static func smooth_poly(ci: CanvasItem, pts: PackedVector2Array, cols: PackedColorArray) -> void:
+	var n: int = pts.size()
+	var area: float = 0.0
+	for i in n:
+		area += pts[i].cross(pts[(i + 1) % n])
+	if absf(area) < 0.01:
+		return
+	var turn: float = signf(area)
+	var half: float = 0.5 / maxf(ci.get_viewport().get_final_transform().get_scale().x, 0.01)      # 화면 반 픽셀
+	var v := PackedVector2Array()
+	var c := PackedColorArray()
+	var idx := PackedInt32Array()
+	for i in n:
+		var a: Vector2 = (pts[i] - pts[(i + n - 1) % n]).normalized()
+		var b: Vector2 = (pts[(i + 1) % n] - pts[i]).normalized()
+		var na := Vector2(a.y, -a.x) * turn      # 바깥쪽
+		var nb := Vector2(b.y, -b.x) * turn
+		var out: Vector2 = (na + nb) / maxf(1.0 + na.dot(nb), 0.25) * half
+		var col: Color = cols[i % cols.size()]
+		v.append(pts[i] - out)
+		c.append(col)
+		v.append(pts[i] + out)
+		c.append(Color(col, 0.0))
+		if i >= 2:
+			idx.append_array([0, (i - 1) * 2, i * 2])
+		var j: int = (i + 1) % n
+		idx.append_array([i * 2, i * 2 + 1, j * 2, j * 2, i * 2 + 1, j * 2 + 1])
+	RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), idx, v, c)
 
 static func fmt_time(ms: float) -> String:
 	var sec: int = roundi(ms / 1000.0)

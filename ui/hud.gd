@@ -659,8 +659,8 @@ class _BannerSlab extends Control:
 		var skew: float = H * Ui.SLANT
 		var x0: float = c.x - half - skew * 0.5
 		var x1: float = c.x + half - skew * 0.5
-		draw_colored_polygon(PackedVector2Array([
-			Vector2(x0 + skew, y0), Vector2(x1 + skew, y0), Vector2(x1, y1), Vector2(x0, y1)]), Color(0.03, 0.025, 0.07, 0.8))
+		Ui.smooth_poly(self, PackedVector2Array([
+			Vector2(x0 + skew, y0), Vector2(x1 + skew, y0), Vector2(x1, y1), Vector2(x0, y1)]), PackedColorArray([Color(0.03, 0.025, 0.07, 0.8)]))
 		var edge_col := Color(Ui.TEXT.lerp(accent, flash), 0.75)
 		draw_rect(Rect2(x0 + skew, y0, x1 - x0, 1.5), edge_col)
 		draw_rect(Rect2(x0, y1 - 1.5, x1 - x0, 1.5), edge_col)
@@ -670,7 +670,7 @@ class _BannerSlab extends Control:
 			var edge: float = x1 if side > 0.0 else x0
 			for bar: Vector2 in [Vector2(8.0, 14.0), Vector2(30.0, 5.0)]:
 				var a: float = edge + side * bar.x if side > 0.0 else edge - bar.x - bar.y
-				draw_polygon(PackedVector2Array([
+				Ui.smooth_poly(self, PackedVector2Array([
 					Vector2(a + skew, y0), Vector2(a + bar.y + skew, y0), Vector2(a + bar.y, y1), Vector2(a, y1)]), cols)
 
 ## 화면 맨 위 진행 선
@@ -720,7 +720,7 @@ class _CountRing extends Control:
 		if value > 0.002:
 			draw_arc(Vector2.ZERO, r, -PI * 0.5, a, 128, Color(Ui.TEXT, 0.9), 1.6, true)
 		var p := Vector2.from_angle(a) * r
-		draw_colored_polygon(PackedVector2Array([p + Vector2(0, -5), p + Vector2(5, 0), p + Vector2(0, 5), p + Vector2(-5, 0)]), Ui.TEXT)
+		Ui.smooth_poly(self, PackedVector2Array([p + Vector2(0, -5), p + Vector2(5, 0), p + Vector2(0, 5), p + Vector2(-5, 0)]), PackedColorArray([Ui.TEXT]))
 
 ## 타이밍 오차 막대: 가운데 = 정확, 왼쪽 = 빠름, 오른쪽 = 느림. 최근 타격이 눈금으로 남았다 사라진다.
 class _ErrorMeter extends Control:
@@ -760,4 +760,4 @@ class _ErrorMeter extends Control:
 			draw_rect(Rect2(x - 1.0, cy - 6.0, 2.0, 12.0), Color(_colors[i], clampf(h.y / LIFE, 0.0, 1.0) * 0.9))
 		# 최근 평균 위치
 		var ax: float = mid + clampf(_avg, -span, span) * px
-		draw_colored_polygon(PackedVector2Array([Vector2(ax - 4.0, cy - 10.0), Vector2(ax + 4.0, cy - 10.0), Vector2(ax, cy - 5.0)]), Ui.TEXT)
+		Ui.smooth_poly(self, PackedVector2Array([Vector2(ax - 4.0, cy - 10.0), Vector2(ax + 4.0, cy - 10.0), Vector2(ax, cy - 5.0)]), PackedColorArray([Ui.TEXT]))

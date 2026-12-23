@@ -74,6 +74,6 @@ void fragment() {
 	// 카메라 아래쪽은 어둡게 가라앉힌다
 	c *= 1.0 - smoothstep(1.6, 6.0, z) * 0.75;
 
-	ALBEDO = c;
+	ALBEDO = dither(c, FRAGCOORD.xy);
 	ALPHA = smoothstep(depth, depth * 0.93, d) * mix(1.0, rim_mask(wp, CAMERA_POSITION_WORLD), rim_end);
 }

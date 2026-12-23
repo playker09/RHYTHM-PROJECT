@@ -1,4 +1,5 @@
 shader_type sky;
+render_mode use_quarter_res_pass;
 // 무대 하늘: 잉크색 공허 + 성운 + 별 + 소실점의 일식(검은 원반과 코로나). 박자에 맞춰 코로나가 뛴다.
 #include "res://gameplay/shaders/atmosphere.gdshaderinc"
 uniform float pulse = 0.0;
@@ -42,26 +43,31 @@ float stars(vec3 dir, float scale, float cut) {
 
 void sky() {
 	vec3 dir = normalize(EYEDIR);
-	float a = eclipse_angle(dir);
-	vec3 tone = atmo_tone(dir);
+	if (AT_QUARTER_RES_PASS) {
+		// 성운: 옅고 흐릿한 무늬라 가로세로 1/4 크기로 따로 그려 늘려 쓴다 (제일 무거운 노이즈)
+		float n = fbm(dir * 2.6 + vec3(0.0, TIME * 0.006, 0.0));
+		float n2 = fbm(dir * 5.5 - vec3(TIME * 0.004, 0.0, 3.0));
+		COLOR = vec3(smoothstep(0.42, 0.85, n) * (0.4 + n2));
+	} else {
+		float a = eclipse_angle(dir);
+		vec3 tone = atmo_tone(dir);
 
-	// 바탕 + 일식에서 번지는 빛 (구조물이 묻히는 색과 같은 함수)
-	vec3 c = atmosphere(dir, pulse);
+		// 바탕 + 일식에서 번지는 빛 (구조물이 묻히는 색과 같은 함수)
+		vec3 c = atmosphere(dir, pulse, 1.0);
 
-	float clear_sky = smoothstep(ECLIPSE_R * 1.1, ECLIPSE_R * 2.6, a);     // 일식 안과 둘레에는 별/성운을 그리지 않는다
+		float clear_sky = smoothstep(ECLIPSE_R * 1.1, ECLIPSE_R * 2.6, a);     // 일식 안과 둘레에는 별/성운을 그리지 않는다
 
-	// 성운
-	float n = fbm(dir * 2.6 + vec3(0.0, TIME * 0.006, 0.0));
-	float n2 = fbm(dir * 5.5 - vec3(TIME * 0.004, 0.0, 3.0));
-	float cloud = smoothstep(0.42, 0.85, n) * (0.4 + n2);
-	c += tone * cloud * 0.028 * exp(-abs(dir.y) * 1.6) * clear_sky;
+		// 성운
+		float cloud = QUARTER_RES_COLOR.r;
+		c += tone * cloud * 0.028 * exp(-abs(dir.y) * 1.6) * clear_sky;
 
-	// 별 (두 겹)
-	float below = smoothstep(-0.12, 0.05, dir.y);
-	c += vec3(0.8, 0.85, 1.0) * (stars(dir, 140.0, 0.9955) * 0.5 + stars(dir, 70.0, 0.997) * 0.9) * below * clear_sky;
+		// 별 (두 겹)
+		float below = smoothstep(-0.12, 0.05, dir.y);
+		c += vec3(0.8, 0.85, 1.0) * (stars(dir, 140.0, 0.9955) * 0.5 + stars(dir, 70.0, 0.997) * 0.9) * below * clear_sky;
 
-	// 멀리 있는 큰 고리
-	c += tone * (exp(-abs(a - (0.36 + pulse * 0.01)) * 300.0) * (0.03 + pulse * 0.07) + exp(-abs(a - 0.6) * 420.0) * 0.014);
+		// 멀리 있는 큰 고리
+		c += tone * (exp(-abs(a - (0.36 + pulse * 0.01)) * 300.0) * (0.03 + pulse * 0.07) + exp(-abs(a - 0.6) * 420.0) * 0.014);
 
-	COLOR = c * energy;
+		COLOR = dither(c * energy, FRAGCOORD.xy);
+	}
 }

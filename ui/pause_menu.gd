@@ -124,7 +124,7 @@ class _Dial extends Control:
 		if a > -PI * 0.5 + 0.01:
 			draw_arc(Vector2.ZERO, r * RING, -PI * 0.5, a, 128, Color(Ui.TEXT, 0.9), 1.6, true)
 		var p := Vector2.from_angle(a) * r * RING
-		draw_colored_polygon(PackedVector2Array([p + Vector2(0, -5), p + Vector2(5, 0), p + Vector2(0, 5), p + Vector2(-5, 0)]), Ui.TEXT)
+		Ui.smooth_poly(self, PackedVector2Array([p + Vector2(0, -5), p + Vector2(5, 0), p + Vector2(0, 5), p + Vector2(-5, 0)]), PackedColorArray([Ui.TEXT]))
 		var f: Font = Ui.font(true, 600)
 		draw_string(f, Vector2(-r, 10.0), Ui.fmt_time(_now), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 46, Ui.TEXT)
 		draw_string(f, Vector2(-r, 36.0), Ui.fmt_time(_end), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 16, Ui.TEXT_2)

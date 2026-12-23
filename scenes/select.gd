@@ -468,7 +468,7 @@ class _DiffTile extends Control:
 		var hover: float = 0.12 if get_global_rect().has_point(get_global_mouse_position()) else 0.0
 		var top: Color = Color(0.02, 0.015, 0.04, 0.55).lerp(col.lightened(0.12), _k)
 		var low: Color = Color(col, 0.2 + hover).lerp(col, _k)
-		draw_polygon(pts, PackedColorArray([top, top, low, low]))
+		Ui.smooth_poly(self, pts, PackedColorArray([top, top, low, low]))
 		draw_line(pts[3], pts[2], Color(col, 0.95).lerp(Color.WHITE, _k), 2.0, true)
 
 # ---------------- 곡 휠 ----------------

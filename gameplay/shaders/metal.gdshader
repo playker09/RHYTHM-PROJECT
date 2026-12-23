@@ -82,6 +82,6 @@ void fragment() {
 
 	c *= 1.0 - is_rail * smoothstep(0.7, 0.74, x);      // 레일 바깥 옆면은 판 쪽을 보므로 어둡다
 	c *= 1.0 - smoothstep(1.6, 6.0, wp.z) * 0.6;
-	ALBEDO = c;
+	ALBEDO = dither(c, FRAGCOORD.xy);
 	ALPHA = smoothstep(depth, depth * 0.62, max(d, 0.0)) * mix(1.0, rim_mask(wp, CAMERA_POSITION_WORLD), rim_end);
 }

@@ -251,7 +251,7 @@ class _Ring extends Control:
 			# 100% 자리의 눈금과 지금 자리의 마름모
 			draw_line(Vector2(0.0, -radius - 6.0), Vector2(0.0, -radius + 6.0), Color(1, 1, 1, 0.5), 1.0, true)
 			var p := Vector2.from_angle(end) * radius
-			draw_colored_polygon(PackedVector2Array([p + Vector2(0, -5), p + Vector2(5, 0), p + Vector2(0, 5), p + Vector2(-5, 0)]), color)
+			Ui.smooth_poly(self, PackedVector2Array([p + Vector2(0, -5), p + Vector2(5, 0), p + Vector2(0, 5), p + Vector2(-5, 0)]), PackedColorArray([color]))
 
 ## 타이밍 오차 분포 (빠름 <- 0 -> 느림). 타격(머리/플릭)의 실제 오차를 5ms 칸으로 센다.
 class _Histogram extends Control:

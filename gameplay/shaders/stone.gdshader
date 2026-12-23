@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, cull_disabled;
+render_mode unshaded, cull_back;
 // 회랑 석재. 광원은 소실점의 일식 하나(역광): 앞면은 실루엣, 길 쪽 면과 깎인 모서리만 비스듬히 빛을 받는다.
 // 멀어질수록 대기색에 묻힌다. 수면 아래(water_y)의 뒤집힌 복사본은 물에 비친 모습이다.
 // 돌은 거의 무채색이고 색은 빛과 안개에만 있다. COLOR.r = 1 은 기둥의 세로 홈: 평소에는 어둡게 파인 자리, 채보 연출(flash) 때만 빛난다.
@@ -49,9 +49,10 @@ void fragment() {
 	w /= w.x + w.y + w.z;
 	vec3 q = lp * 0.19;
 	q.x += step(0.0, lp.x) * 0.37;
-	vec4 sx = texture(surface, q.zy);
-	vec4 sy = texture(surface, q.xz);
-	vec4 sz = texture(surface, q.xy);
+	// 이 면에 거의 쓰이지 않는 방향은 읽지 않는다 (ln 은 면마다 하나라 픽셀 사이에 갈리지 않는다)
+	vec4 sx = w.x > 0.004 ? texture(surface, q.zy) : vec4(0.5, 0.5, 0.5, 1.0);
+	vec4 sy = w.y > 0.004 ? texture(surface, q.xz) : vec4(0.5, 0.5, 0.5, 1.0);
+	vec4 sz = w.z > 0.004 ? texture(surface, q.xy) : vec4(0.5, 0.5, 0.5, 1.0);
 	vec2 tx = sx.xy * 2.0 - 1.0;
 	vec2 ty = sy.xy * 2.0 - 1.0;
 	vec2 tz = sz.xy * 2.0 - 1.0;
@@ -108,5 +109,5 @@ void fragment() {
 	// 대기 원근
 	float fog = 1.0 - exp(-d * d / 5200.0);
 	fog = max(fog, smoothstep(depth * 0.7, depth * 0.95, -wp.z));
-	ALBEDO = mix(c, atmosphere(view_dir, pulse), fog);
+	ALBEDO = dither(mix(c, atmosphere(view_dir, pulse, fog), fog), FRAGCOORD.xy);
 }

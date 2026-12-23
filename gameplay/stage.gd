@@ -6,11 +6,13 @@ extends Node3D
 
 const SKY_SHADER := preload("res://gameplay/shaders/sky.gdshader")
 const ABYSS_SHADER := preload("res://gameplay/shaders/abyss.gdshader")
+const ABYSS_PLAY_SHADER := preload("res://gameplay/shaders/abyss_play.gdshader")
 const STONE_SHADER := preload("res://gameplay/shaders/stone.gdshader")
 const STONE_TEX := preload("res://assets/textures/stone.png")
 const WATER_TEX := preload("res://assets/textures/water.png")
 const SHARD_SHADER := preload("res://gameplay/shaders/shard.gdshader")
 const POST_SHADER := preload("res://gameplay/shaders/post.gdshader")
+const POST_BLUR_SHADER := preload("res://gameplay/shaders/post_blur.gdshader")
 
 const LEFT := Color(0.56, 0.48, 1.0)
 const RIGHT := Color(1.0, 0.31, 0.62)
@@ -45,6 +47,7 @@ var _abyss_mat: ShaderMaterial
 var _stone_mat: ShaderMaterial
 var _shard_mat: ShaderMaterial
 var _post_mat: ShaderMaterial
+var _blur: float = 0.0              # 지금 화면 흐림 (mip 단계)
 var _bays: Array[Node3D] = []       # 기둥 + 아치 한 칸 (물에 비친 복사본 포함)
 var _towers: Array[Node3D] = []     # 바깥 탑 (반 칸 어긋남)
 var _view_pos := Vector3(0.0, 3.7, 7.4)
@@ -59,12 +62,15 @@ func _init() -> void:
 	_build_colonnade()
 	_build_shards()
 	_build_post()
+	for m: ShaderMaterial in [_sky_mat, _abyss_mat, _stone_mat, _shard_mat]:
+		m.set_shader_parameter("lattice", Lattice.texture())
 	set_view("game")
 
 # --- 외부 인터페이스 ---
 ## 카메라 구도를 바꾼다. duration > 0 이면 부드럽게 이동.
 func set_view(view: String, duration: float = 0.0) -> void:
 	var v: Dictionary = VIEWS[view]
+	_abyss_mat.shader = ABYSS_PLAY_SHADER if view == "game" else ABYSS_SHADER
 	if _view_tween != null:
 		_view_tween.kill()
 	if duration <= 0.0 or not is_inside_tree():
@@ -122,13 +128,21 @@ func set_post(dim: float, blur: float, duration: float = 0.0) -> void:
 		_post_tween.kill()
 	if duration <= 0.0 or not is_inside_tree():
 		_post_mat.set_shader_parameter("dim", dim)
-		_post_mat.set_shader_parameter("blur", blur)
+		_set_blur(blur)
 		return
 	var d0: float = _post_mat.get_shader_parameter("dim")
-	var b0: float = _post_mat.get_shader_parameter("blur")
+	var b0: float = _blur
 	_post_tween = create_tween().set_parallel()
 	_post_tween.tween_method(func(v: float): _post_mat.set_shader_parameter("dim", v), d0, dim, duration)
-	_post_tween.tween_method(func(v: float): _post_mat.set_shader_parameter("blur", v), b0, blur, duration)
+	if b0 != blur:
+		_post_tween.tween_method(_set_blur, b0, blur, duration)
+
+## 흐릴 때만 밉맵을 쓰는 셰이더로 바꾼다 (밉맵 만들기가 무겁다)
+func _set_blur(v: float) -> void:
+	_blur = v
+	_post_mat.shader = POST_BLUR_SHADER if v > 0.0 else POST_SHADER
+	if v > 0.0:
+		_post_mat.set_shader_parameter("blur", v)
 
 ## 채보 연출 값. flash = 왼쪽/오른쪽 발광(0~1, 기둥 + 화면 가장자리 빛), glitch = 화면 글리치(0~1).
 ## 전부 0 이면 원래 화면 그대로다.
@@ -158,8 +172,13 @@ func sync(beats: float, beat_len: float, pulse: float) -> void:
 		spacing *= 0.5
 	var z0: float = fposmod(travelled, spacing) + spacing
 	for i in BAY_COUNT:
-		_bays[i].position.z = z0 - float(i) * spacing
-		_towers[i].position.z = z0 - (float(i) + 0.5) * spacing
+		_place(_bays[i], z0 - float(i) * spacing)
+		_place(_towers[i], z0 - (float(i) + 0.5) * spacing)
+
+## 대기색에 완전히 묻힌 먼 칸은 하늘과 같은 색이라 그리지 않는다 (stone 셰이더의 fog 가 1 이 되는 거리 + 메시 두께)
+func _place(node: Node3D, z: float) -> void:
+	node.position.z = z
+	node.visible = z > -(FAR * 0.95 + 3.0)
 
 func _process(delta: float) -> void:
 	_drift += delta
@@ -282,6 +301,7 @@ func _bay_mesh() -> ArrayMesh:
 		_beam(st, _arch_points(3.7, 2.8, 7.4, x + sd * 4.2), 0.32, 0.5)
 	_beam(st, _arch_points(INNER_X, SPRING_Y, CROWN_Y), 0.55, 0.85)
 	_beam(st, _arch_points(INNER_X - 0.85, SPRING_Y, CROWN_Y - 1.0), 0.22, 0.4)
+	st.index()
 	return st.commit()
 
 func _tower_mesh() -> ArrayMesh:
@@ -292,6 +312,7 @@ func _tower_mesh() -> ArrayMesh:
 		_column(st, x, 0.0, [
 			[ABYSS_Y - 0.5, 2.8, 2.8, 0.4], [-4.0, 2.8, 2.8, 0.4], [-3.2, 2.2, 2.2, 0.5], [11.0, 2.0, 2.0, 0.45],
 			[11.6, 1.5, 1.5, 0.35], [19.0, 1.3, 1.3, 0.3], [19.5, 0.85, 0.85, 0.2], [30.0, 0.05, 0.05, 0.01]])
+	st.index()
 	return st.commit()
 
 ## 두 원호가 만나는 뾰족한 아치의 중심선. 높이(y1 - y0)가 half 보다 커야 뾰족하다.
@@ -353,7 +374,9 @@ func _loft(st: SurfaceTool, rings: Array, mids: Array[Vector3], color: Color) ->
 			var n: Vector3 = (c - a).cross(d - b).normalized()
 			if n.dot((a + b + c + d) * 0.25 - mid) < 0.0:
 				n = -n
-			for p: Vector3 in [a, b, c, a, c, d]:
+			# 앞면(바깥)이 시계 방향이 되게 감는다: 안 보이는 안쪽 면은 그리지 않는다 (stone 셰이더의 cull_back)
+			var outward: bool = (b - a).cross(c - a).dot(n) < 0.0
+			for p: Vector3 in ([a, b, c, a, c, d] if outward else [a, c, b, a, d, c]):
 				st.set_color(color)
 				st.set_normal(n)
 				st.add_vertex(p)
@@ -408,7 +431,6 @@ func _build_post() -> void:
 	_post_mat = ShaderMaterial.new()
 	_post_mat.shader = POST_SHADER
 	_post_mat.set_shader_parameter("dim", 0.0)
-	_post_mat.set_shader_parameter("blur", 0.0)
 	r.material = _post_mat
 	r.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE

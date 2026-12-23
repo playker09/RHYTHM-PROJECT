@@ -22,6 +22,8 @@ const FOCUS_COLOR := Color(1.0, 0.78, 0.12)      # 튜토리얼에서 "여기를
 const FOCUS_TEXT := Color(1.0, 0.86, 0.42)
 const LABEL_COLOR := Color(0.82, 0.86, 1.0, 0.8)
 const CUE_ARROW_SIZE := Vector2(3.0, 0.5)
+const COVER_FAR := 16.0                 # 가림막이 덮는 거리 (m). 길이 완전히 불투명한 구간 안이어야 한다 (더 멀면 일식 테두리에서 길이 투명해진다)
+const COVER_DROP := 0.04                # 가림막을 길보다 이만큼 아래에 둔다 (m)
 
 # 그리는 순서 (반투명끼리). 작을수록 먼저 그린다.
 const ORDER_FLOOR := -4
@@ -32,6 +34,7 @@ const ORDER_AIR := 3
 const ORDER_FX := 5
 
 const FLOOR_SHADER := preload("res://gameplay/shaders/highway_floor.gdshader")
+const OCCLUDER_SHADER := preload("res://gameplay/shaders/occluder.gdshader")
 const METAL_SHADER := preload("res://gameplay/shaders/metal.gdshader")
 const NEON_SHADER := preload("res://gameplay/shaders/neon.gdshader")
 const BEAM_SHADER := preload("res://gameplay/shaders/beam.gdshader")
@@ -47,6 +50,7 @@ const MARKER_COLOR := Color(0.28, 0.66, 1.0)     # Field 색
 var idle: bool = false
 
 var _floor_mat: ShaderMaterial
+var _cover: MeshInstance3D            # 길 밑의 보이지 않는 가림막 (_add_cover)
 var _side_mats: Array[ShaderMaterial] = []
 var _pad_mats: Array[ShaderMaterial] = []
 var _pad_labels: Array[Label3D] = []
@@ -76,6 +80,7 @@ static func fx_mat(shader: Shader, order: int, params: Dictionary = {}) -> Shade
 	m.shader = shader
 	m.render_priority = order
 	m.set_shader_parameter("depth", GameConst.VIEW_DEPTH)
+	m.set_shader_parameter("lattice", Lattice.texture())
 	for k in params:
 		m.set_shader_parameter(k, params[k])
 	return m
@@ -99,6 +104,7 @@ func _ready() -> void:
 	# 양쪽 레일과 옆 판 (검은 금속)
 	for side: float in [-1.0, 1.0]:
 		_add_side(side, half, length, center_z, ends)
+	_add_cover(half)
 
 	_hit_mat = fx_mat(NEON_SHADER, ORDER_DECOR, {"color": HIT_COLOR, "energy": 2.6})
 	if idle:
@@ -176,6 +182,8 @@ func _add_side(side: float, half: float, length: float, center_z: float, ends: D
 			var ua: float = run / total
 			run += a.distance_to(b)
 			var ub: float = run / total
+			if part[0] == 0.0 and i == pts.size() - 2:
+				continue      # 레일의 바깥 옆면: 카메라에서는 등진 면인데 1픽셀도 안 되게 비쳐 점선으로 보인다
 			for c: Vector3 in [Vector3(0, 0, 0), Vector3(1, 0, 0), Vector3(1, 1, 0), Vector3(0, 0, 0), Vector3(1, 1, 0), Vector3(0, 1, 0)]:
 				var p: Vector2 = b if c.x > 0.5 else a
 				st.set_color(Color(part[0], 0.0, 0.0))
@@ -187,6 +195,28 @@ func _add_side(side: float, half: float, length: float, center_z: float, ends: D
 	mi.material_override = mat
 	mi.position.z = center_z
 	add_child(mi)
+
+## 길과 옆 판 아래쪽을 따라가는 검은 가림막. 길은 반투명 재질이라 뒤의 회랑/물/하늘이 다 계산된 뒤 덮인다. 불투명한 면을 바로 밑에 깔아 그 계산을 없앤다.
+## 옆 판의 바깥쪽 끝까지는 덮지 않는다: 물이 화면을 읽어 비추므로 가장자리가 물에 검게 비칠 수 있다.
+func _add_cover(half: float) -> void:
+	var tilt: float = deg_to_rad(SIDE_TILT_DEG)
+	var along := Vector2(cos(tilt), sin(tilt))
+	var fold: Vector2 = Vector2(half + RAIL_WIDTH, 0.0) + along * SIDE_WIDTH * 0.6 - Vector2(-along.y, along.x) * 0.16
+	var pts: Array[Vector2] = [Vector2(-fold.x, fold.y), Vector2(-half - RAIL_WIDTH, 0.0), Vector2(half + RAIL_WIDTH, 0.0), fold]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in pts.size() - 1:
+		var a: Vector2 = pts[i] - Vector2(0.0, COVER_DROP)
+		var b: Vector2 = pts[i + 1] - Vector2(0.0, COVER_DROP)
+		for v: Vector3 in [Vector3(a.x, a.y, 11.0), Vector3(b.x, b.y, 11.0), Vector3(b.x, b.y, -COVER_FAR), Vector3(a.x, a.y, 11.0), Vector3(b.x, b.y, -COVER_FAR), Vector3(a.x, a.y, -COVER_FAR)]:
+			st.add_vertex(v)
+	_cover = MeshInstance3D.new()
+	_cover.mesh = st.commit()
+	var mat := ShaderMaterial.new()
+	mat.shader = OCCLUDER_SHADER
+	mat.render_priority = -100          # 회랑보다 먼저 그려야 가린다 (Mobile 렌더러는 깊이만 미리 그리는 단계가 없다)
+	_cover.material_override = mat
+	add_child(_cover)
 
 ## 공중 판정선과 커서
 func _build_air() -> void:
@@ -273,6 +303,7 @@ func sync_beats(beats: float, beat_len: float, pulse: float) -> void:
 	_hit_mat.set_shader_parameter("energy", 2.2 + pulse * 1.4)
 
 func _process(delta: float) -> void:
+	_cover.visible = is_zero_approx(rotation.z)      # 연출로 길이 돌 때는 투명해지는 자리가 달라진다
 	var k: float = 1.0 - exp(-delta * 30.0)
 	var v := Vector4.ZERO
 	for i in 4:

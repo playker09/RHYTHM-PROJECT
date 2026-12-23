@@ -29,7 +29,7 @@ func _at(x: float, z: float, y: float = 0.0) -> Vector2:
 	return Vector2(size.x * 0.5 + x * k / d, size.y * horizon + k * ((CAM_Y - y) / d - CAM_Y / (CAM_Z + GameConst.VIEW_DEPTH)))
 
 func _quad(x0: float, x1: float, z0: float, z1: float, near: Color, far: Color, y0: float = 0.0, y1: float = 0.0) -> void:
-	draw_polygon(PackedVector2Array([_at(x0, z0, y0), _at(x1, z0, y0), _at(x1, z1, y1), _at(x0, z1, y1)]), PackedColorArray([near, near, far, far]))
+	Ui.smooth_poly(self, PackedVector2Array([_at(x0, z0, y0), _at(x1, z0, y0), _at(x1, z1, y1), _at(x0, z1, y1)]), PackedColorArray([near, near, far, far]))
 
 func _draw() -> void:
 	var w: float = GameConst.LANE_WIDTH
@@ -57,7 +57,7 @@ func _draw() -> void:
 	draw_line(_at(-half, 0.0), _at(half, 0.0), Ui.TEXT, 1.8, true)
 	for i in 5:
 		var c: Vector2 = _at((i - 2) * w, 0.0)
-		draw_colored_polygon(PackedVector2Array([c + Vector2(-5, 0), c + Vector2(0, -2.5), c + Vector2(5, 0), c + Vector2(0, 2.5)]), Ui.TEXT)
+		Ui.smooth_poly(self, PackedVector2Array([c + Vector2(-5, 0), c + Vector2(0, -2.5), c + Vector2(5, 0), c + Vector2(0, 2.5)]), PackedColorArray([Ui.TEXT]))
 	# 노트: 게임과 같은 깎인 판 (윗면 + 밝은 앞면). 먼 것부터
 	var first: int = ceili(beat)
 	var n: int = floori(GameConst.VIEW_DEPTH / (speed * BEAT)) + 1
@@ -80,5 +80,5 @@ func _note(x0: float, x1: float, z: float, a: float) -> void:
 	_quad(in0, in1, z0, z1, Color(ice.darkened(0.45), a), Color(ice.darkened(0.15), a), h, h)
 	draw_polyline(PackedVector2Array([_at(in0, z0, h), _at(in0, z1, h), _at(in1, z1, h), _at(in1, z0, h)]), Color(white, a * 0.9), 1.0, true)
 	# 앞면
-	draw_polygon(PackedVector2Array([_at(x0, z0), _at(x1, z0), _at(in1, z0, h), _at(in0, z0, h)]),
+	Ui.smooth_poly(self, PackedVector2Array([_at(x0, z0), _at(x1, z0), _at(in1, z0, h), _at(in0, z0, h)]),
 		PackedColorArray([Color(ice.lerp(Color.WHITE, 0.45), a), Color(ice.lerp(Color.WHITE, 0.45), a), Color(white, a), Color(white, a)]))
