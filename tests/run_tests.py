@@ -84,6 +84,7 @@ def run_watch():
     check("새로 고침은 닫힌 것이 아니다", play(600, bye=20, reopen=22) is None)
     t = play(600, alive=lambda s: s < 30, stop_ping=30)
     check("창 프로세스가 죽으면 곧 꺼진다", t is not None and t < 38, t)
+    check("창 프로세스가 끝나면 바로 꺼진다 (닫고 곧바로 다시 켤 때 포트가 비어 있게)", t < 32, t)
     check("이미 열린 브라우저에 맡기고 바로 끝난 경우는 계속 산다", play(3600, alive=lambda s: s < 1, ping_every=60) is None)
     t = play(600, alive=False, ping_every=0)
     check("창이 한 번도 안 열리면 꺼진다", t is not None and t < 65, t)
@@ -98,6 +99,17 @@ def run_server():
     (root / "charts" / "demo" / "song.wav").write_bytes(audio)
     launcher.State.root = root
     srv = launcher.make_server(0)
+    port = srv.server_address[1]
+    dup = launcher.make_server(port)
+    check("켜져 있는 툴과 같은 포트를 함께 쓰지 않는다 (forbidden 방지)", dup.server_address[1] != port)
+    dup.server_close()
+    check("이미 창이 열려 있으면 두 번 켜지 않는다", launcher.make_server(port, 1, lambda: True) is None)
+    dup2 = launcher.make_server(0)
+    threading.Timer(0.6, dup2.server_close).start()
+    port2 = dup2.server_address[1]
+    late = launcher.make_server(port2, 5)
+    check("방금 닫은 툴이 끝나기를 기다렸다가 같은 포트로 켠다", late.server_address[1] == port2)
+    late.server_close()
     port = srv.server_address[1]
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{port}"

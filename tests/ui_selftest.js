@@ -19,6 +19,9 @@
     S.cur = 40000; await sleep(100); // 빈 구간으로 이동 + 레이아웃 갱신
     const n0 = S.chart.notes.length;
     ok('샘플 로드됨', n0 === 77, n0);
+    // 가상 시간으로 돌아서 sleep 은 디코딩을 기다려 주지 않는다. 실제 요청을 주고받으며 기다린다
+    for (let i = 0; i < 400 && !S.audioBuf; i++) await (await fetch('/api/chart?song=sample&t=' + encodeURIComponent(window.__TOKEN))).text();
+    ok('재생은 디코딩한 WAV 로 한다 (중간부터 틀어도 위치가 정확하게)', S.audioBuf && P.audioEl.src.startsWith('blob:'), P.audioEl.src);
 
     P.setTool('tap');
     click(P.laneCx(2), P.yOf(40010)); // 스냅되어 40000
@@ -185,6 +188,16 @@
     ok('.osu 불러오기 한 번에 되돌리기', S.chart.notes.length === allBefore, S.chart.notes.length);
     P.openOsu('not osu', 'b.osu');
     ok('엉뚱한 파일은 창을 안 연다', !document.querySelector('#dlgOsu').open);
+
+    // 지직 필드: 여러 필드를 하나로 합치고, 같은 구간에 글리치를 넣는다
+    { const keep = JSON.stringify(S.chart.notes.length), fx0 = S.chart.effects.length;
+      P.mutate(() => { for (const [id, a] of [[9001, 70000], [9002, 70600]]) S.chart.notes.push({ id, type: 'field', keys: [{ time: a, center: 0.5, width: 0.1 }, { time: a + 500, center: 0.5, width: 0.5 }] }); S.sel = new Set([9001, 9002]); });
+      P.mergeNoisy(); const m = last();
+      ok('지직: 필드 합치기', S.chart.notes.length === +keep + 1 && m.noise === 0.7 && m.keys.length === 2 && m.keys[0].time === 70000 && m.keys[1].time === 71100 && Math.abs(m.keys[0].width - 0.3) < 1e-9, JSON.stringify(m));
+      P.glitchOver(m); P.glitchOver(m); const g = S.chart.effects[S.chart.effects.length - 1];
+      ok('지직: 같은 구간에 글리치 한 번만', S.chart.effects.length === fx0 + 1 && g.type === 'glitch' && g.time === 70000 && g.duration === 1100, JSON.stringify(g));
+      P.undo(); P.undo(); P.undo();
+      ok('지직: 되돌리기', S.chart.notes.length === +keep && S.chart.effects.length === fx0, S.chart.notes.length); }
 
     // 오류가 있으면 저장 거부
     P.mutate(() => { S.chart.notes.push({ id: 9999, type: 'tap', time: 1, lane: 7 }); });

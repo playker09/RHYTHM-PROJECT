@@ -23,6 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 APP_NAME = "RhythmPatternTool"
+WINDOW_TITLE = "RHYTHM 패턴 툴"  # web/index.html 의 제목과 같아야 한다
 PREFERRED_PORT = 47653  # 포트가 고정이어야 브라우저 localStorage(설정)가 유지된다
 LANE_COUNT = 4
 AUDIO_EXT = {".wav", ".ogg", ".mp3"}
@@ -230,8 +231,9 @@ class Handler(BaseHTTPRequestHandler):
         path = urllib.parse.unquote(u.path)
 
         if path in ("/", "/index.html"):
-            if not self._authorized(q):
-                return self._err(403, "forbidden")
+            if not self._authorized(q):  # 예전 창을 새로 고친 경우 등
+                return self._send(403, "<!doctype html><meta charset=utf-8><title>패턴 툴</title><body style='background:#12141c;color:#dfe4f2;font:16px/1.8 sans-serif;padding:60px'>"
+                                       "이 창은 지금 켜진 패턴 툴의 창이 아닙니다.<br>이 창을 닫고 PatternTool.exe 를 다시 켜 주세요.", "text/html; charset=utf-8")
             html = (resource_dir() / "web" / "index.html").read_text(encoding="utf-8")
             html = html.replace("__TOKEN__", State.token)
             return self._send(200, html, "text/html; charset=utf-8")
@@ -528,15 +530,60 @@ def open_app_window(url: str):
     ])
 
 
-def make_server(port: int) -> ThreadingHTTPServer:
-    for p in (port, 0):
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    # 파이썬 기본값(True)이면 윈도우에서는 두 프로그램이 같은 포트를 함께 열 수 있다. 그러면 나중에 켠 창이 먼저 켠
+    # 프로그램에 연결돼 {"error": "forbidden"} 만 보인다.
+    allow_reuse_address = False
+
+
+def make_server(port: int, wait: float = 0.0, found=lambda: False):
+    """port 로 서버를 연다. 이미 쓰는 중이면 wait 초까지 기다리고(방금 닫은 툴이 끝나는 중), 그래도 안 되면 아무 포트나.
+    기다리는 동안 found() 가 True 면(이미 켜진 툴이 있으면) None."""
+    end = time.time() + wait
+    while True:
         try:
-            srv = ThreadingHTTPServer(("127.0.0.1", p), Handler)
-            srv.daemon_threads = True
-            return srv
+            return Server(("127.0.0.1", port), Handler)
         except OSError:
-            continue
-    raise RuntimeError("로컬 서버를 열 수 없습니다")
+            if found():
+                return None
+            if time.time() >= end:
+                break
+            time.sleep(0.2)
+    return Server(("127.0.0.1", 0), Handler)
+
+
+def show_open_window() -> bool:
+    """이미 열려 있는 패턴 툴 창이 있으면 앞으로 가져오고 True."""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    from ctypes import wintypes
+
+    u = ctypes.WinDLL("user32")
+    proto = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    u.EnumWindows.argtypes = [proto, wintypes.LPARAM]
+    for f in (u.IsWindowVisible, u.IsIconic, u.SetForegroundWindow):
+        f.argtypes = [wintypes.HWND]
+    u.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    u.GetWindowTextW.argtypes = u.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    hit = []
+
+    def each(h, _):
+        name, title = ctypes.create_unicode_buffer(64), ctypes.create_unicode_buffer(256)
+        u.GetClassNameW(h, name, 64)
+        u.GetWindowTextW(h, title, 256)
+        if u.IsWindowVisible(h) and name.value.startswith("Chrome_WidgetWin") and title.value.removeprefix("* ").startswith(WINDOW_TITLE):
+            hit.append(h)
+        return True
+
+    u.EnumWindows(proto(each), 0)
+    if not hit:
+        return False
+    if u.IsIconic(hit[0]):
+        u.ShowWindow(hit[0], 9)  # 최소화돼 있으면 되돌린다
+    u.SetForegroundWindow(hit[0])
+    return True
 
 
 class Watch:
@@ -566,7 +613,7 @@ class Watch:
         if alive:
             self.hosted += self.STEP if pings else 0.0
             return False
-        return self.quiet > (self.BYE if self.hosted >= self.OURS else self.GONE if pings else self.NEVER)
+        return self.hosted >= self.OURS or self.quiet > (self.GONE if pings else self.NEVER)
 
 
 def main():
@@ -579,7 +626,9 @@ def main():
     State.dev = args.dev
 
     State.root = find_game_root(args.root)
-    srv = make_server(args.port)
+    srv = make_server(args.port, 0 if args.no_browser else 10, show_open_window)
+    if srv is None:  # 이미 켜져 있다: 그 창을 앞으로 가져왔으니 끝낸다
+        return
     State.port = srv.server_address[1]
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{State.port}/?t={State.token}"

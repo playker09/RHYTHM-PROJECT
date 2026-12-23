@@ -548,6 +548,11 @@
     fieldPath(n.keys);
     ctx.fillStyle = sel ? '#b57bff55' : '#b57bff33'; ctx.fill();
     ctx.strokeStyle = sel ? '#fff' : COL.field; ctx.lineWidth = sel ? 2 : 1; ctx.stroke(); ctx.lineWidth = 1;
+    if (Core.fieldNoise(n) > 0) { // 지직거림: 찢어진 조각을 겹쳐 보여 준다
+      ctx.fillStyle = '#d9b8ff55';
+      const lo = Math.max(noteStart(n), tAt(canvas.clientHeight + 20)), hi = Math.min(noteEnd(n), tAt(-20));
+      if (hi > lo) for (const [a, b, l0, r0] of Core.fieldTears(n, lo, hi, 0)) ctx.fillRect(xAir(l0), yOf(b), xAir(r0) - xAir(l0), Math.max(1, yOf(a) - yOf(b) - 0.5));
+    }
     ctx.strokeStyle = '#b57bff88'; ctx.beginPath();
     n.keys.forEach((k, i) => { const x = xAir(k.center), y = yOf(k.time); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
     ctx.stroke();
@@ -926,6 +931,7 @@
   /* ------------------------------------------------------------ 오디오/재생 */
   const audioEl = new Audio();
   audioEl.preload = 'auto';
+  let wavUrl = null;
   let actx = null;
   const ac = () => actx || (actx = new (window.AudioContext || window.webkitAudioContext)());
   let playStartReal = 0, playStartCur = 0, audioStarted = false, lastCur = 0, hasAudio = false, drift = 0;
@@ -935,12 +941,19 @@
   async function loadAudio(folder, name) {
     S.peaks = null; S.audioDur = 0; hasAudio = false; S.audioBuf = null; S.autoFeat = null;
     audioEl.removeAttribute('src');
+    if (wavUrl) { URL.revokeObjectURL(wavUrl); wavUrl = null; }
     if (!folder || !name) return;
     const url = withToken(`/audio/${encodeURIComponent(folder)}/${encodeURIComponent(name)}`);
     audioEl.src = url; hasAudio = true;
     try {
       const buf = await (await fetch(url)).arrayBuffer();
       const dec = await ac().decodeAudioData(buf);
+      if (audioEl.getAttribute('src') !== url) return; // 그 사이 다른 곡을 열었다
+      const chans = [];
+      for (let c = 0; c < Math.min(2, dec.numberOfChannels); c++) chans.push(dec.getChannelData(c));
+      wavUrl = URL.createObjectURL(new Blob([Core.wavBytes(chans, dec.sampleRate)], { type: 'audio/wav' })); // 중간부터 틀어도 정확하게
+      audioEl.src = wavUrl;
+      if (S.playing) seekPlaying();
       S.audioDur = dec.duration * 1000;
       S.audioBuf = dec; // 자동 생성 분석용
       const b = S.peakBucketMs, per = Math.max(1, Math.floor(dec.sampleRate * b / 1000));
@@ -1315,6 +1328,9 @@
           h('button', { onclick: () => shiftSelected(-1) }, '− 한 칸'),
           h('button', { onclick: () => shiftSelected(1) }, '+ 한 칸'),
           h('button', { onclick: deleteSelected }, '삭제')));
+      if (list.every((n) => n.type === 'field')) el.append(
+        h('div', { class: 'row' }, h('button', { class: 'primary', onclick: mergeNoisy }, '지직 필드 하나로 합치기')),
+        h('div', { class: 'hint' }, '선택한 필드들을 처음부터 끝까지 곧은 필드 하나로 바꾸고 지직거리게 합니다. 가운데와 폭은 평균입니다.'));
       return;
     }
     const n = list[0];
@@ -1335,6 +1351,12 @@
     }
     el.append(form);
     if (n.type === 'field') {
+      const set = (v) => mutate(() => { v = clamp(round3(v), 0, 1); if (v > 0) n.noise = v; else delete n.noise; });
+      row('지직 (0~1)', numField(Core.fieldNoise(n), set, { step: 0.1, min: 0, max: 1, title: '0 = 매끈함' }));
+      el.append(
+        h('div', { class: 'row' }, [['없음', 0], ['약하게', 0.4], ['보통', 0.7], ['세게', 1]].map(([name, v]) => h('button', { class: Core.fieldNoise(n) === v ? 'primary' : '', onclick: () => set(v) }, name))),
+        h('div', { class: 'row' }, h('button', { onclick: () => glitchOver(n) }, '이 구간에 화면 글리치 넣기')),
+        h('div', { class: 'hint' }, '지직은 모양만 찢어집니다. 판정은 아래 키프레임의 폭 그대로라 키프레임을 촘촘히 찍을 필요가 없습니다.'));
       const tbl = h('table', {}, h('tr', {}, h('th', {}, 'time'), h('th', {}, 'center'), h('th', {}, 'width'), h('th', {})));
       n.keys.forEach((k, i) => {
         const upd = (f, v) => mutate(() => { k[f] = f === 'time' ? Math.round(v) : clamp(round3(v), 0, 1); n.keys.sort((a, b) => a.time - b.time); });
@@ -1354,6 +1376,26 @@
     }
     el.append(h('div', { class: 'row' },
       h('button', { onclick: mirrorSelected }, '좌우 반전'), h('button', { onclick: deleteSelected }, '삭제')));
+  }
+
+  /** 필드와 같은 시간에 화면 글리치를 넣는다 */
+  function glitchOver(n) {
+    const a = noteStart(n), b = noteEnd(n);
+    if (S.chart.effects.some((f) => f.type === 'glitch' && f.time < b && f.time + (+f.duration || 0) > a)) return toast('이 구간에는 글리치가 이미 있습니다. 연출 트랙에서 조절하거나 지우고 다시 누르세요', 4000);
+    mutate(() => { S.chart.effects.push({ id: newId(), type: 'glitch', time: Math.round(a), duration: Math.round(b - a), strength: 0.5 }); });
+    toast('화면 글리치를 넣었습니다 (세기는 연출 트랙에서 조절)');
+  }
+  /** 선택한 필드들을 곧은 지직 필드 하나로 */
+  function mergeNoisy() {
+    const list = S.chart.notes.filter((n) => S.sel.has(n.id)), t0 = Math.min(...list.map(noteStart)), t1 = Math.max(...list.map(noteEnd));
+    if (S.chart.notes.some((n) => n.type === 'field' && !S.sel.has(n.id) && noteStart(n) <= t1 && noteEnd(n) >= t0)) return toast('사이에 선택하지 않은 필드가 있습니다');
+    const keys = list.flatMap((n) => n.keys), avg = (f) => round3(keys.reduce((s, k) => s + k[f], 0) / keys.length);
+    const center = avg('center'), width = avg('width');
+    mutate(() => {
+      S.chart.notes = S.chart.notes.filter((n) => !S.sel.has(n.id));
+      const n = { id: newId(), type: 'field', keys: [{ time: t0, center, width }, { time: t1, center, width }], noise: 0.7 };
+      S.chart.notes.push(n); S.sel = new Set([n.id]);
+    });
   }
 
   /** 선택한 연출 효과의 속성 */
@@ -1378,7 +1420,7 @@
     el.append(h('h4', {}, `연출 — ${spec.name}`), form,
       h('div', { class: 'hint' }, `${beatLabel(f.time)} · ${spec.help || ''}`),
       h('div', { class: 'row' }, h('button', { onclick: () => deleteFx(f.id) }, '삭제')),
-      h('div', { class: 'hint' }, '연출은 채보 파일의 effects 에 저장됩니다. 게임에는 아직 구현되지 않아서 지금은 플레이에 영향이 없습니다. 종류와 값은 임시입니다.'));
+      h('div', { class: 'hint' }, '연출은 채보 파일의 effects 에 저장되고 게임에서 나옵니다. 툴의 테스트 화면에는 나오지 않습니다.'));
   }
 
   function renderSong() {
@@ -1864,7 +1906,7 @@
   // 자동 테스트/디버그용 훅
   window.PT = {
     S, L, Core, startTest, closeTest, openAuto, runAuto, openOsu, runOsu, addAudio, hit, mutate, changed, canvas, yOf, xAir, laneCx, setTool, save, undo, redo, commitDraft, mirrorSelected, deleteSelected,
-    fxHit, fxSubW, quantizeSelected, setBpmHere, nudgeOffset, setDownbeatHere, detectTempo, setRec, setMetro, beatLabel, snapT,
+    fxHit, fxSubW, quantizeSelected, audioEl, mergeNoisy, glitchOver, setBpmHere, nudgeOffset, setDownbeatHere, detectTempo, setRec, setMetro, beatLabel, snapT,
     validate: () => Core.validate(S.chart, { durationMs: S.audioDur }),
   };
   const selftest = new URLSearchParams(location.search).get('selftest'); // --dev 서버에서만 파일이 제공됨

@@ -274,6 +274,24 @@
     return (Math.abs(a.shift - 17) <= 1 && a.confidence > 1.8 && z.shift === 0) || JSON.stringify([a, z]);
   });
 
+  t('[재생] 디코딩한 소리를 WAV 로: 머리말과 좌우 표본이 맞고 넘치는 값은 자른다', () => {
+    const b = C.wavBytes([new Float32Array([0, 0.5, 2]), new Float32Array([-0.5, -2, 0])], 48000), v = new DataView(b), s = [...new Int16Array(b, 44)];
+    return (b.byteLength === 56 && v.getUint32(24, true) === 48000 && v.getUint16(22, true) === 2 && v.getUint32(40, true) === 12 && s.join() === '0,-16383,16383,-32767,32767,0') || JSON.stringify(s);
+  });
+
+  t('[지직] 저장/읽기: 세기는 남고 0 은 지운다', () => {
+    const mk = (noise) => ({ id: 1, type: 'field', noise, keys: [{ time: 0, center: 0.5, width: 0.3 }, { time: 1000, center: 0.5, width: 0.3 }] });
+    const c = C.defaultChart(); c.notes = [mk(0.7), { ...mk(0), id: 2, keys: mk(0).keys.map((k) => ({ ...k, time: k.time + 2000 })) }];
+    const o = C.toJSON(c);
+    return (o.notes[0].noise === 0.7 && !('noise' in o.notes[1]) && C.fromJSON(o).notes[0].noise === 0.7) || JSON.stringify(o.notes);
+  });
+  t('[지직] 조각: 시간 안에 있고, 같은 시각이면 같고, 시간이 지나면 바뀐다', () => {
+    const n = { type: 'field', noise: 0.7, keys: [{ time: 0, center: 0.5, width: 0.3 }, { time: 1000, center: 0.5, width: 0.3 }] };
+    const a = C.fieldTears(n, 100, 900, 100), s = JSON.stringify;
+    const torn = a.filter((p) => Math.abs(p[2] - 0.35) > 1e-9 || Math.abs(p[3] - 0.65) > 1e-9).length;
+    return (a.every((p) => p[0] >= 100 && p[1] <= 900 && p[1] > p[0] && p[3] > p[2]) && torn > 8 && torn < a.length && s(a) === s(C.fieldTears(n, 100, 900, 100)) && s(a) !== s(C.fieldTears(n, 100, 900, 400))) || `${torn}/${a.length}`;
+  });
+
   document.title = results.every((r) => r.ok) ? 'PASS' : 'FAIL';
   const pre = document.createElement('pre');
   pre.id = 'results';

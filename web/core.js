@@ -168,6 +168,30 @@
     return { center: last.center, width: last.width };
   }
 
+  /** 필드의 지직거림 세기 (0~1). 모양만 찢어지고 판정은 키프레임 그대로다. */
+  const fieldNoise = (n) => (isNum(n.noise) ? clamp(n.noise, 0, 1) : 0);
+  const hash = (a, b, c) => { const v = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453; return v - Math.floor(v); };
+  /** 지직거리는 필드를 이루는 조각들 [시작, 끝, 시작 왼쪽, 시작 오른쪽, 끝 왼쪽, 끝 오른쪽]. 게임 field_tears.gd 와 같은 식. */
+  function fieldTears(n, t0, t1, now) {
+    const MS = 20, out = [], noise = fieldNoise(n), start = n.keys[0].time;
+    for (let i = Math.floor((t0 - start) / MS); i < Math.ceil((t1 - start) / MS); i++) {
+      const a = Math.max(t0, start + i * MS), b = Math.min(t1, start + (i + 1) * MS);
+      if (b <= a) continue;
+      const k = i - (hash(i, 0, 1) < 0.4 ? 1 : 0), step = Math.floor(now / 70 + hash(k, 0, 2)), luck = hash(k, step, 3);
+      if (luck < 0.12 * noise) continue; // 빠진 조각
+      if (luck > 0.3 + 0.45 * noise) { // 멀쩡한 조각
+        const p = fieldAt(n, a), q = fieldAt(n, b);
+        out.push([a, b, p.center - p.width / 2, p.center + p.width / 2, q.center - q.width / 2, q.center + q.width / 2]);
+        continue;
+      }
+      const at = fieldAt(n, (a + b) / 2), reach = 0.32 * noise * (hash(k, step, 4) > 0.75 ? 1 : 0.4);
+      const l = at.center - at.width / 2 + (hash(k, step, 5) * 2 - 1.2) * reach;
+      const r = Math.max(l + 0.03, at.center + at.width / 2 - (hash(k, step, 6) * 2 - 1.2) * reach);
+      out.push([a, b, l, r, l, r]);
+    }
+    return out;
+  }
+
   /* ---------------- 채보 객체 ---------------- */
   let _id = 1;
   const newId = () => _id++;
@@ -215,6 +239,7 @@
         o.keys = o.keys
           .map((k) => ({ time: r(k.time), center: round3(k.center), width: round3(k.width) }))
           .sort((a, b) => a.time - b.time);
+        if (isNum(o.noise) && o.noise > 0) o.noise = round3(clamp(o.noise, 0, 1)); else delete o.noise;
       }
       return o;
     });
@@ -460,5 +485,17 @@
   /** 플릭의 폭 (0~1). 채보에 없으면 기본값. */
   const flickWidth = (n) => (isNum(n.width) ? n.width : K.FLICK_DEFAULT_WIDTH);
 
-  root.Core = { K, FX, FX_TYPES, Timing, clamp, round3, isNum, noteStart, noteEnd, fieldAt, flickWidth, newId, defaultChart, fromJSON, toJSON, validate, stats, dedupeLanes, parseOsu, convertOsu };
+  /** 디코딩한 소리를 16비트 WAV 로 (재생용). 비트레이트가 바뀌는 mp3 는 브라우저가 중간 위치를 어림잡아 찾아서
+   *  곡 중간부터 틀면 수백 ms 어긋난다. WAV 는 위치가 정확하다. */
+  function wavBytes(channels, sampleRate) {
+    const nc = channels.length, len = channels[0].length, size = len * nc * 2, buf = new ArrayBuffer(44 + size), v = new DataView(buf);
+    const text = (at, s) => { for (let i = 0; i < s.length; i++) v.setUint8(at + i, s.charCodeAt(i)); };
+    text(0, 'RIFF'); v.setUint32(4, 36 + size, true); text(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, nc, true);
+    v.setUint32(24, sampleRate, true); v.setUint32(28, sampleRate * nc * 2, true); v.setUint16(32, nc * 2, true); v.setUint16(34, 16, true); text(36, 'data'); v.setUint32(40, size, true);
+    const out = new Int16Array(buf, 44);
+    for (let c = 0; c < nc; c++) { const d = channels[c]; for (let i = 0, j = c; i < len; i++, j += nc) out[j] = Math.max(-1, Math.min(1, d[i])) * 32767; }
+    return buf;
+  }
+
+  root.Core = { K, FX, FX_TYPES, Timing, clamp, round3, isNum, noteStart, noteEnd, fieldAt, fieldNoise, fieldTears, flickWidth, newId, defaultChart, fromJSON, toJSON, validate, stats, dedupeLanes, parseOsu, convertOsu, wavBytes };
 })(typeof window !== 'undefined' ? window : globalThis);

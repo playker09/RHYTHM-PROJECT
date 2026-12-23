@@ -3,7 +3,7 @@
  * 기준 상수: core/game_const.gd, 카메라: scenes/game.gd (pos 0,3.7,7.4 → 0,0.4,-6, fov 46). */
 (function (root) {
   'use strict';
-  const { K, noteStart, noteEnd, fieldAt, flickWidth, clamp } = root.Core;
+  const { K, noteStart, noteEnd, fieldAt, fieldNoise, fieldTears, flickWidth, clamp } = root.Core;
 
   const GRADE = { PERFECT: 0, GREAT: 1, MISS: 2, SKIP: -1 };
   const GRADE_NAME = ['PERFECT', 'GREAT', 'MISS'];
@@ -435,8 +435,14 @@
         const rgb = live && judge.outside ? C.fieldOut : C.field;
         const left = pts.map(([t, a]) => [(a.center - a.width / 2 - 0.5) * fw, ay, zOf(t) + az]);
         const right = pts.map(([t, a]) => [(a.center + a.width / 2 - 0.5) * fw, ay, zOf(t) + az]).reverse();
-        this._poly([...left, ...right], `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.26)`);
-        c.save(); c.shadowColor = `rgb(${rgb})`; c.shadowBlur = 10;
+        const torn = fieldNoise(r.n) > 0; // 지직거리는 필드: 실제 판정 폭은 흐리게, 그 위에 찢어진 조각
+        this._poly([...left, ...right], `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${torn ? 0.1 : 0.26})`);
+        if (torn) for (const [a, b, l0, r0, l1, r1] of fieldTears(r.n, t0, t1, now)) {
+          const p = (x, t) => [(x - 0.5) * fw, ay, zOf(t) + az], edge = `rgb(${Math.min(255, rgb[0] + 60)},${Math.min(255, rgb[1] + 60)},${Math.min(255, rgb[2] + 40)})`;
+          this._poly([p(l0, a), p(r0, a), p(r1, b), p(l1, b)], `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.34)`);
+          this._line(p(l0, a), p(l1, b), edge, 2); this._line(p(r0, a), p(r1, b), edge, 2);
+        }
+        c.save(); c.shadowColor = `rgb(${rgb})`; c.shadowBlur = 10; if (torn) c.globalAlpha = 0.3;
         for (const edge of [left, right]) {
           const ps = edge.map((p) => this.P(...p)).filter(Boolean);
           c.strokeStyle = `rgba(${rgb[0] + 60 > 255 ? 255 : rgb[0] + 60},${Math.min(255, rgb[1] + 60)},${Math.min(255, rgb[2] + 40)},0.9)`;
