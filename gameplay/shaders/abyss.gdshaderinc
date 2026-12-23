@@ -54,7 +54,7 @@ void fragment() {
 	float ea = eclipse_angle(view_dir);
 	float sky = max(smoothstep(110.0, 300.0, dist), 1.0 - smoothstep(ECLIPSE_R * 1.05, ECLIPSE_R * 1.9, ea));
 	if (sky > 0.0) {
-		c = mix(c, atmosphere(view_dir, pulse, sky), sky);
+		c = mix(c, atmosphere(view_dir), sky);
 	}
 	ALBEDO = dither(c, FRAGCOORD.xy);
 #ifndef WOBBLE

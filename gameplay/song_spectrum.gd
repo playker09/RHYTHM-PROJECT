@@ -4,7 +4,7 @@ extends Node
 ## 곡만 분석하도록 전용 버스를 쓴다 -> 타격음에는 반응하지 않는다. 지금까지의 최고 크기를 기준으로 맞추므로 곡의 음량이 달라도 비슷하게 움직인다.
 
 const BUS := &"Song"
-const BARS := 28                     # atmosphere.gdshaderinc 의 SPECTRUM_BARS 와 같은 값
+const BARS := 28                     # atmosphere_map.gdshader 의 SPECTRUM_BARS 와 같은 값
 const LOW_HZ := 45.0
 const HIGH_HZ := 11000.0
 const RANGE_DB := 34.0               # 기준보다 이만큼 작으면 0

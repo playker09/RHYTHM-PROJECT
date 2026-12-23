@@ -27,6 +27,11 @@ void vertex() {
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(seen, 1.0);
 }
 
+// atmo_hash 와 같은 값을 표에서 읽는다 (0 이상 255 이하 정수 좌표)
+float stone_hash(vec2 p) {
+	return texelFetch(lattice, ivec2(p), 0).r;
+}
+
 void fragment() {
 	vec3 p = wp;
 	vec3 n = normalize(wn);
@@ -66,7 +71,7 @@ void fragment() {
 	float ragged = (stain - 0.5) * 0.16;
 	float course = lp.y / 1.6 + ragged * 0.25;
 	float cid = floor(course);
-	float brick = side_u / 1.9 + atmo_hash(vec2(mod(cid, 31.0), 5.0)) + ragged * 0.2;
+	float brick = side_u / 1.9 + stone_hash(vec2(mod(cid, 31.0), 5.0)) + ragged * 0.2;
 	float bid = floor(brick);
 	float upright = 1.0 - abs(ln.y);
 	float wy = fwidth(course) * 1.6;
@@ -76,7 +81,7 @@ void fragment() {
 	float jx = (1.0 - smoothstep(0.01, 0.017 + wx, abs(fract(brick) - 0.5) * -1.0 + 0.5)) * (1.0 - smoothstep(0.1, 0.35, wx));
 	float joint = max(jy, jx * 0.8) * upright;
 	float worn = smoothstep(0.86, 0.985, fy) * (1.0 - jy) * upright * near;
-	float block = 0.78 + 0.44 * atmo_hash(vec2(mod(cid, 31.0), mod(bid, 17.0) + 3.0));
+	float block = 0.78 + 0.44 * stone_hash(vec2(mod(cid, 31.0), mod(bid, 17.0) + 3.0));
 	float albedo = block * mix(0.55, 1.35, smoothstep(0.2, 0.8, stain)) * cavity;
 
 	n = normalize(n + bump * mix(0.2, 0.6, near) * vec3(1.0, p.y == wp.y ? 1.0 : -1.0, 1.0) + vec3(0.0, worn * 0.35, 0.0));
@@ -109,5 +114,5 @@ void fragment() {
 	// 대기 원근
 	float fog = 1.0 - exp(-d * d / 5200.0);
 	fog = max(fog, smoothstep(depth * 0.7, depth * 0.95, -wp.z));
-	ALBEDO = dither(mix(c, atmosphere(view_dir, pulse, fog), fog), FRAGCOORD.xy);
+	ALBEDO = dither(mix(c, atmosphere(view_dir), fog), FRAGCOORD.xy);
 }

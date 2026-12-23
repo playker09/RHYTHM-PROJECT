@@ -3,7 +3,6 @@ render_mode unshaded, cull_back;
 // 멀리 떠다니는 결정 조각(MultiMesh). 면 방향으로 가짜 반사광을 낸다.
 // 회랑과 같은 일식 역광을 받고 먼 곳은 대기색에 묻힌다. INSTANCE_CUSTOM: x = 위상, z = 회전 속도.
 #include "res://gameplay/shaders/atmosphere.gdshaderinc"
-uniform float pulse = 0.0;
 uniform float fade_far = 170.0;
 uniform float scroll = 0.0;
 uniform float range_z = 180.0;
@@ -41,5 +40,5 @@ void fragment() {
 	vec3 c = tone * 0.006 + mix(tone, vec3(1.0, 0.92, 1.0), 0.5) * sheen * mix(1.1, 0.1, calm);
 	float d = max(-wpos.z, 0.0);
 	float fog = max(1.0 - exp(-d * d / 5200.0), smoothstep(fade_far * 0.7, fade_far * 0.95, d));
-	ALBEDO = mix(c, atmosphere(view_dir, pulse, fog), fog);
+	ALBEDO = mix(c, atmosphere(view_dir), fog);
 }

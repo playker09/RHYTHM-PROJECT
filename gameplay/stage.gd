@@ -4,7 +4,9 @@ extends Node3D
 ## 회랑의 빛은 조명 노드가 아니라 stone 셰이더가 일식 하나를 광원으로 계산한다(역광 + 대기 원근).
 ## 게임과 메뉴가 같은 무대를 쓴다. 판정 로직과 무관한 순수 비주얼이고 sync() 로 박자를 받는다.
 
+const MAP_SHADER := preload("res://gameplay/shaders/atmosphere_map.gdshader")
 const SKY_SHADER := preload("res://gameplay/shaders/sky.gdshader")
+const SKY_PLAY_SHADER := preload("res://gameplay/shaders/sky_play.gdshader")
 const ABYSS_SHADER := preload("res://gameplay/shaders/abyss.gdshader")
 const ABYSS_PLAY_SHADER := preload("res://gameplay/shaders/abyss_play.gdshader")
 const STONE_SHADER := preload("res://gameplay/shaders/stone.gdshader")
@@ -12,6 +14,7 @@ const STONE_TEX := preload("res://assets/textures/stone.png")
 const WATER_TEX := preload("res://assets/textures/water.png")
 const SHARD_SHADER := preload("res://gameplay/shaders/shard.gdshader")
 const POST_SHADER := preload("res://gameplay/shaders/post.gdshader")
+const POST_PLAY_SHADER := preload("res://gameplay/shaders/post_play.gdshader")
 const POST_BLUR_SHADER := preload("res://gameplay/shaders/post_blur.gdshader")
 
 const LEFT := Color(0.56, 0.48, 1.0)
@@ -24,6 +27,7 @@ const SPRING_Y := 8.0               # 아치가 시작되는 높이
 const CROWN_Y := 19.5               # 아치 꼭대기
 const ABYSS_Y := -10.0
 
+const MAP_SIZE := Vector2i(1024, 256)  # 대기 지도 크기. 세로는 atmosphere.gdshaderinc 의 MAP_ROWS 와 같은 값
 const ECLIPSE_R := 0.1                # 일식 반지름 (라디안). atmosphere.gdshaderinc 와 같은 값
 const PLAY_LIFT := 0.015             # 플레이 화면에서 일식을 올리는 각도: 노트가 나타나는 길 끝이 테두리 바로 아래에 오게 한다
 ## 카메라 구도. 게임 구도는 판정 가독성 기준이라 바꾸지 않는다.
@@ -42,11 +46,15 @@ var sun_dir := Vector2(0.58, 0.81)  # 햇빛이 새어 나오는 방향 (원반 
 var _lift: float = 0.0
 var _drift: float = 0.0             # 흐른 시간 (초)
 var _env: Environment
+var _map_mat: ShaderMaterial        # 일식 둘레의 빛을 담은 지도. 하늘/회랑/수면/결정이 읽는다
+var _air_mats: Array[ShaderMaterial] = []      # 대기 값(일식 높이, 새벽 정도, 햇빛 점)을 같이 받는 머티리얼 전부
 var _sky_mat: ShaderMaterial
 var _abyss_mat: ShaderMaterial
 var _stone_mat: ShaderMaterial
 var _shard_mat: ShaderMaterial
 var _post_mat: ShaderMaterial
+var _light: bool = false            # 플레이 구도: 가벼운 하늘/수면/마무리 셰이더를 쓴다
+var _glitch: float = 0.0
 var _blur: float = 0.0              # 지금 화면 흐림 (mip 단계)
 var _bays: Array[Node3D] = []       # 기둥 + 아치 한 칸 (물에 비친 복사본 포함)
 var _towers: Array[Node3D] = []     # 바깥 탑 (반 칸 어긋남)
@@ -62,7 +70,9 @@ func _init() -> void:
 	_build_colonnade()
 	_build_shards()
 	_build_post()
-	for m: ShaderMaterial in [_sky_mat, _abyss_mat, _stone_mat, _shard_mat]:
+	_build_map()
+	_air_mats = [_map_mat, _sky_mat, _abyss_mat, _stone_mat, _shard_mat]
+	for m in _air_mats:
 		m.set_shader_parameter("lattice", Lattice.texture())
 	set_view("game")
 
@@ -70,7 +80,10 @@ func _init() -> void:
 ## 카메라 구도를 바꾼다. duration > 0 이면 부드럽게 이동.
 func set_view(view: String, duration: float = 0.0) -> void:
 	var v: Dictionary = VIEWS[view]
-	_abyss_mat.shader = ABYSS_PLAY_SHADER if view == "game" else ABYSS_SHADER
+	_light = view == "game"
+	_abyss_mat.shader = ABYSS_PLAY_SHADER if _light else ABYSS_SHADER
+	_sky_mat.shader = SKY_PLAY_SHADER if _light else SKY_SHADER
+	_pick_post()
 	if _view_tween != null:
 		_view_tween.kill()
 	if duration <= 0.0 or not is_inside_tree():
@@ -98,13 +111,12 @@ func eclipse_rect() -> Rect2:
 
 ## 일식의 빛살 길이를 바꾸는 소리. levels = SongSpectrum.levels (낮은 소리 -> 높은 소리, 0~1), amount = 전체 세기 (0 = 끔)
 func set_spectrum(levels: PackedFloat32Array, amount: float) -> void:
-	for m: ShaderMaterial in [_sky_mat, _stone_mat]:
-		m.set_shader_parameter("spectrum", levels)
-		m.set_shader_parameter("spectrum_amount", amount)
+	_map_mat.set_shader_parameter("spectrum", levels)
+	_map_mat.set_shader_parameter("spectrum_amount", amount)
 
 ## 결과 화면: 달이 비켜나 해가 드러나는 정도 (0 = 개기식 그대로, 1 = 가장 많이). 회랑과 물의 빛도 새벽으로 바뀐다
 func set_reveal(v: float) -> void:
-	for m: ShaderMaterial in [_sky_mat, _abyss_mat, _stone_mat, _shard_mat]:
+	for m in _air_mats:
 		m.set_shader_parameter("reveal", v)
 
 ## 떠다니는 결정을 거둔다 (글자와 그래프 뒤에 겹치지 않게)
@@ -119,7 +131,7 @@ func set_calm(v: float) -> void:
 ## 일식을 소실점에서 이만큼 올린다 (라디안)
 func set_eclipse_lift(v: float) -> void:
 	_lift = v
-	for m: ShaderMaterial in [_sky_mat, _abyss_mat, _stone_mat, _shard_mat]:
+	for m in _air_mats:
 		m.set_shader_parameter("lift", v)
 
 ## 화면 마무리 값. dim = 어둡게(0~1), blur = 흐림(mip 단계).
@@ -140,14 +152,24 @@ func set_post(dim: float, blur: float, duration: float = 0.0) -> void:
 ## 흐릴 때만 밉맵을 쓰는 셰이더로 바꾼다 (밉맵 만들기가 무겁다)
 func _set_blur(v: float) -> void:
 	_blur = v
-	_post_mat.shader = POST_BLUR_SHADER if v > 0.0 else POST_SHADER
+	_pick_post()
 	if v > 0.0:
 		_post_mat.set_shader_parameter("blur", v)
+
+func _pick_post() -> void:
+	if _blur > 0.0:
+		_post_mat.shader = POST_BLUR_SHADER
+	else:
+		_post_mat.shader = POST_PLAY_SHADER if _light and _glitch <= 0.0 else POST_SHADER
 
 ## 채보 연출 값. flash = 왼쪽/오른쪽 발광(0~1, 기둥 + 화면 가장자리 빛), glitch = 화면 글리치(0~1).
 ## 전부 0 이면 원래 화면 그대로다.
 func set_fx(flash_left: float, flash_right: float, glitch: float) -> void:
 	_stone_mat.set_shader_parameter("flash", Vector2(flash_left, flash_right))
+	if (glitch > 0.0) != (_glitch > 0.0):
+		_glitch = glitch
+		_pick_post()
+	_glitch = glitch
 	_post_mat.set_shader_parameter("glitch", glitch)
 	_post_mat.set_shader_parameter("flash", Vector2(flash_left, flash_right))
 
@@ -158,11 +180,11 @@ func set_sky_energy(v: float) -> void:
 ## 무대를 움직인다. travelled = 지금까지 지나온 거리(m), bar_len = 마디 하나의 길이(m), pulse = 박 직후 1 -> 0.
 ## travelled 는 끊김 없이 이어지고 bar_len 은 곡 안에서 바뀌지 않아야 한다. 아니면 기둥이 순간이동한다.
 func sync(travelled: float, bar_len: float, pulse: float) -> void:
+	_map_mat.set_shader_parameter("pulse", pulse)
 	_sky_mat.set_shader_parameter("pulse", pulse)
 	_abyss_mat.set_shader_parameter("scroll", fposmod(travelled, 64.0))
 	_abyss_mat.set_shader_parameter("pulse", pulse)
 	_shard_mat.set_shader_parameter("scroll", fposmod(travelled * 0.35, 180.0))
-	_shard_mat.set_shader_parameter("pulse", pulse)
 	_stone_mat.set_shader_parameter("pulse", pulse)
 	# 회랑: 마디 간격(너무 촘촘하거나 성기면 2배씩 조정)으로 흘러온다
 	var spacing: float = bar_len
@@ -186,10 +208,11 @@ func _process(delta: float) -> void:
 	var a: float = 0.62 + 0.42 * sin(_drift * 0.13) + 0.16 * sin(_drift * 0.31 + 1.3)      # 꼭대기에서 시계 방향으로 잰 각
 	var power: float = 1.0 + 0.16 * sin(_drift * 0.71) + 0.09 * sin(_drift * 1.63 + 0.7)
 	sun_dir = Vector2(sin(a), cos(a))
-	for m: ShaderMaterial in [_sky_mat, _stone_mat, _abyss_mat, _shard_mat]:
+	for m in _air_mats:
 		m.set_shader_parameter("bead", sun_dir)
-		m.set_shader_parameter("bead_power", power)
-		m.set_shader_parameter("drift", _drift)
+	_map_mat.set_shader_parameter("bead_power", power)
+	_map_mat.set_shader_parameter("drift", _drift)
+	_abyss_mat.set_shader_parameter("drift", _drift)
 	_apply_camera()
 
 func _apply_camera() -> void:
@@ -203,6 +226,23 @@ func _apply_camera() -> void:
 	camera.transform = Transform3D(Basis.looking_at(at - pos, Vector3.UP), pos)
 
 # --- 구성 ---
+## 대기 지도: 일식 둘레의 빛을 작은 그림으로 프레임마다 한 번만 그린다. 픽셀마다 다시 계산하지 않아 내장그래픽에서 가볍다
+func _build_map() -> void:
+	var vp := SubViewport.new()
+	vp.size = MAP_SIZE
+	vp.disable_3d = true
+	vp.use_hdr_2d = true                # 1 을 넘는 빛(테두리)과 아주 어두운 색을 그대로 담는다
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_map_mat = ShaderMaterial.new()
+	_map_mat.shader = MAP_SHADER
+	var r := ColorRect.new()
+	r.material = _map_mat
+	r.size = Vector2(MAP_SIZE)
+	vp.add_child(r)
+	add_child(vp)
+	for m: ShaderMaterial in [_sky_mat, _abyss_mat, _stone_mat, _shard_mat]:
+		m.set_shader_parameter("atmo_map", vp.get_texture())
+
 func _build_environment() -> void:
 	_sky_mat = ShaderMaterial.new()
 	_sky_mat.shader = SKY_SHADER
