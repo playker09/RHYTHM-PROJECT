@@ -44,6 +44,7 @@ func play(stream: AudioStream, from_ms: float = 0.0, lead_in_ms: float = 0.0) ->
 		_lead_ms = 0.0
 		_last_ms = from_ms
 		_player.play(from_ms / 1000.0)
+	_draw.step(Time.get_ticks_usec() / 1000.0, _raw_ms())
 
 func stop() -> void:
 	_playing = false
@@ -92,7 +93,7 @@ func is_playing() -> bool:
 func in_lead_in() -> bool:
 	return _playing and _lead_ms > 0.0
 
-## 현재 곡 시간(ms). 전역 오프셋이 반영된 값.
+## 현재 곡 시간(ms). 전역 오프셋이 반영된 값. Flick/Field 를 판정한다.
 func get_song_time_ms() -> float:
 	if not _playing or _paused:
 		return _last_ms
@@ -100,7 +101,12 @@ func get_song_time_ms() -> float:
 	_last_ms = maxf(_last_ms, _raw_ms())
 	return _last_ms
 
-## 화면에 그릴 때 쓰는 곡 시간(ms). 같은 프레임 안에서는 늘 같은 값이다. 판정은 get_song_time_ms() 로만 한다.
+## 탭/긴 노트를 판정하는 곡 시간(ms). 고른 시계를 지금 이 순간으로 읽고, 소리가 늦게 들리는 만큼 뒤로 물린다.
+func get_lane_time_ms() -> float:
+	var t: float = _draw.at(Time.get_ticks_usec() / 1000.0) if _playing and not _paused else get_draw_time_ms()
+	return t - GameConst.LANE_LATE_MS
+
+## 화면에 그릴 때 쓰는 곡 시간(ms). 같은 프레임 안에서는 늘 같은 값이다. 판정에는 쓰지 않는다.
 func get_draw_time_ms() -> float:
 	if not _playing:
 		return _last_ms

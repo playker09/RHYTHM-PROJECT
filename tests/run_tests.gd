@@ -15,6 +15,7 @@ func _init() -> void:
 	test_effects()
 	test_tap_flow()
 	test_hold_flow()
+	test_lane_clock()
 	test_score()
 	test_score_rank()
 	test_field_logic()
@@ -97,6 +98,7 @@ func test_draw_clock() -> void:
 	var last_raw: float = 0.0
 	var last: float = 0.0
 	var backwards: bool = false
+	var between: Array[float] = []       # 프레임 사이 아무 순간이나 읽은 값의 오차 (탭/긴 노트 판정)
 	for i in 600:
 		var real: float = 5000.0 + i * 16.667
 		var raw: float = real - 4000.0 + fposmod(real, 160.0) / 160.0 * 10.667
@@ -106,10 +108,13 @@ func test_draw_clock() -> void:
 			worst = maxf(worst, absf(shown - last - 16.667))
 			gap_sum += shown - raw
 			backwards = backwards or shown < last
+			var later: float = fposmod(i * 7.3, 16.667)
+			between.append(c.at(real + later) - (real + later - 4000.0))
 		last_raw = raw
 		last = shown
 	_check(raw_worst > 8.0 and worst < 0.4, "draw clock steps evenly (raw %.1f -> %.2f ms)" % [raw_worst, worst])
 	_check(absf(gap_sum / 419.0) < 0.5 and not backwards, "draw clock keeps the song's average time")
+	_check(between.max() - between.min() < 1.0 and absf(between[0] - 5.33) < 0.6 and c.shown_ms == last, "draw clock is even between frames (%.2f..%.2f ms)" % [between.min(), between.max()])
 	# 멈췄다 가면 그린 자리에서 이어지고, 크게 벌어지면(건너뛰기) 바로 맞춘다
 	c.resume(20000.0)
 	_check(absf(c.step(20016.0, last + 20.0) - last - 16.0) < 0.5, "draw clock resumes where it stopped")
@@ -264,6 +269,49 @@ func test_hold_flow() -> void:
 	_check(ok_ticks == 14, "14 ticks ok (release grace), got %d" % ok_ticks)
 	_check(miss_ticks == 2, "2 ticks missed after grace, got %d" % miss_ticks)
 	j.free()
+
+## 시계가 둘: 탭/긴 노트는 뒤로 물린 시각으로, Flick/Field 는 곡 시각으로 따로 정산한다
+func test_lane_clock() -> void:
+	var chart := ChartData.new()
+	var field := NoteData.new()
+	field.type = NoteData.Type.FIELD
+	field.keys = [{"time": 1000.0, "center": 0.5, "width": 0.2}, {"time": 2000.0, "center": 0.5, "width": 0.2}]
+	field.time = 1000.0
+	field.end_time = 2000.0
+	for n: NoteData in [NoteData.make_hold(1000.0, 2000.0, 0), field, NoteData.make_tap(3000.0, 1), _make_flick(3000.0, 0.5, "left")]:
+		chart.notes.append(n)
+	var fc := FieldController.new()
+	fc.setup(chart)
+	var count := {}                     # 노트 종류 * 10 + 등급 -> 개수
+	var j := Judge.new()
+	j.field = fc
+	j.setup(chart)
+	j.judged.connect(func(n: NoteData, g: int, _d: float, _t: bool) -> void: count[n.type * 10 + g] = count.get(n.type * 10 + g, 0) + 1)
+	var hold: int = NoteData.Type.HOLD * 10
+	var air: int = NoteData.Type.FIELD * 10
+	j.press(0, 1000.0)
+	j.advance(1500.0, 1475.0)
+	_check(count.get(hold, 0) == 1 + 7 and count.get(air, 0) == 8, "hold ticks use the lane clock, field ticks the song clock: %s" % count)
+	j.release(0, 1500.0)
+	_check(count.get(hold, 0) == 1 + 8 and count.get(air, 0) == 8, "release settles hold ticks only")
+	j.move_cursor(0.0, 1562.5)
+	_check(count.get(hold, 0) == 1 + 8 and count.get(air, 0) == 9, "cursor settles field ticks only")
+	count.clear()
+	j.advance(3095.0, 3070.0)
+	_check(not count.has(NoteData.Type.TAP * 10 + JudgeLogic.Grade.MISS), "tap still open at +70 on the lane clock")
+	j.advance(3096.0, 3071.0)
+	_check(count.get(NoteData.Type.TAP * 10 + JudgeLogic.Grade.MISS, 0) == 1, "tap missed at +71 on the lane clock")
+	_check(not count.has(NoteData.Type.FLICK * 10 + JudgeLogic.Grade.MISS), "flick still open")
+	j.advance(3131.0, 3000.0)
+	_check(count.get(NoteData.Type.FLICK * 10 + JudgeLogic.Grade.MISS, 0) == 1, "flick missed at +131 on the song clock")
+	# 키는 프레임을 기다렸다 들어온다: 기다린 시간의 절반을 빼고, 화면이 오래 끊겼으면 정해진 만큼만 뺀다
+	j.lane_time_fn = func() -> float: return 5000.0
+	j._polled_us = Time.get_ticks_usec() - 10000
+	_check(absf(j._key_time_ms() - 4995.0) < 0.5, "key time = middle of the frame")
+	j._polled_us = Time.get_ticks_usec() - 1000000
+	_check(j._key_time_ms() == 5000.0 - Judge.KEY_WAIT_MAX_MS, "key wait is capped")
+	j.free()
+	fc.free()
 
 # --- Field ---
 const KEYS := [{"time": 4000, "center": 0.3, "width": 0.25}, {"time": 6000, "center": 0.7, "width": 0.15}]

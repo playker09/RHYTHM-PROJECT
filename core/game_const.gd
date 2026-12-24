@@ -6,6 +6,10 @@ const PERFECT_MS := 35.0
 const GREAT_MS := 70.0
 const GREAT_WEIGHT := 0.7           # 점수 비율 (PERFECT = 1.0)
 const MAX_SCORE := 1000000
+# 탭/긴 노트는 이만큼 늦게 친 것을 딱 맞은 것으로 본다 (0 = 곡 시계 그대로. Flick/Field 는 늘 그대로).
+# 노래는 곡 시계보다 약 45ms 늦게 들린다. 타격음까지 노래에 맞추려고 조금 일찍 치는 사람도 있어서 그보다 작게 잡았다.
+# 결과 화면의 평균이 여러 사람에게서 계속 느림이면 늘리고, 빠름이면 줄인다.
+const LANE_LATE_MS := 35.0
 
 # 구조
 # Flick

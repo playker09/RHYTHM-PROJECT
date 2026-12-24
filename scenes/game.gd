@@ -72,6 +72,7 @@ func _ready() -> void:
 
 	judge = Judge.new()
 	judge.time_fn = conductor.get_song_time_ms
+	judge.lane_time_fn = conductor.get_lane_time_ms
 	judge.setup(chart)
 	add_child(judge)
 	judge.judged.connect(score.on_judged)
@@ -153,7 +154,7 @@ func _process(_delta: float) -> void:
 	hud.set_disc(stage.eclipse_rect())
 	hud.set_judge_anchor(cam.unproject_position(Vector3(0.0, 0.3, -JUDGE_TEXT_Z)))
 	highway.set_cursor(field.cursor_x, field.is_outside)
-	var now: float = conductor.get_draw_time_ms()      # 그리는 시계 (판정은 Judge 가 곡 시계로 따로 한다)
+	var now: float = conductor.get_draw_time_ms()      # 그리는 시계 (판정은 Judge 가 따로 한다)
 	var speed: float = GameConst.SCROLL_UNITS_PER_SEC * Settings.hispeed / 1000.0
 	var pulse: float = highway.sync(now, _timing, speed)
 	# 배경은 노트와 같은 속도로 고르게 흐른다 (BPM 이 바뀌어도 튀지 않게 시간으로만 움직인다)
@@ -261,7 +262,7 @@ func _resume() -> void:
 	conductor.resume()
 	for i in GameConst.LANE_COUNT:      # 멈춘 동안 뗀 키는 뗀 신호가 오지 않아 눌린 채로 남는다
 		if judge.is_pressed(i) and not Input.is_action_pressed("lane_%d" % i):
-			judge.release(i, conductor.get_song_time_ms())
+			judge.release(i, conductor.get_lane_time_ms())
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN
 
@@ -299,7 +300,7 @@ func _apply_settings() -> void:
 		hud.refresh_keys()
 		for i in GameConst.LANE_COUNT:      # 예전 키를 누른 채 멈췄으면 뗀 신호가 오지 않는다
 			if judge.is_pressed(i):
-				judge.release(i, conductor.get_song_time_ms())
+				judge.release(i, conductor.get_lane_time_ms())
 
 func _on_result_action(action: String) -> void:
 	match action:

@@ -2,10 +2,13 @@ class_name Judge
 extends Node
 ## 입력 이벤트 -> JudgeLogic -> 시그널.
 ## 키 입력은 _input 이벤트 시점의 곡 시간으로 판정한다 (프레임 폴링 아님).
+## 시계가 둘이다: Flick/Field 는 곡 시간(time_fn), 탭/긴 노트는 소리가 늦게 들리는 만큼 물린 시간(lane_time_fn).
 
 ## delta_ms: 입력 - 노트 시각 (tick은 0)
 signal judged(note: NoteData, grade: int, delta_ms: float, is_tick: bool)
 signal lane_changed(lane: int, pressed: bool)
+
+const KEY_WAIT_MAX_MS := 17.0         # 화면이 끊겼을 때 키가 기다린 시간을 너무 많이 빼지 않게 (30fps 의 프레임 절반)
 
 class TickEvent:
 	var time: float
@@ -16,7 +19,8 @@ class TickEvent:
 		lane = l
 		note = n
 
-var time_fn: Callable                 # 곡 시간(ms)을 돌려주는 함수
+var time_fn: Callable                 # 곡 시간(ms)을 돌려주는 함수: Flick/Field
+var lane_time_fn: Callable            # 탭/긴 노트를 판정하는 곡 시간(ms)을 돌려주는 함수
 var field: FieldController            # 없으면 Field/마우스 입력은 무시
 var total_judgements: int = 0         # 점수 정규화용 (head + tick 총합)
 
@@ -24,8 +28,11 @@ var _queues: Array = []               # lane별 미판정 Tap/Hold head 큐
 var _ptrs: Array[int] = []
 var _pressed: Array[bool] = []
 var _released_at: Array[float] = []   # lane별 마지막으로 키를 뗀 곡 시간 (Hold 떼기 유예용)
-var _ticks: Array[TickEvent] = []
+var _ticks: Array[TickEvent] = []     # Hold
 var _tick_ptr: int = 0
+var _air_ticks: Array[TickEvent] = []  # Field
+var _air_tick_ptr: int = 0
+var _polled_us: int = 0               # 지난 프레임에 시간을 본 순간
 var _flicks: Array[NoteData] = []     # time 오름차순
 var _flick_ptr: int = 0
 
@@ -35,9 +42,11 @@ func setup(chart: ChartData) -> void:
 	_pressed.clear()
 	_released_at.clear()
 	_ticks.clear()
+	_air_ticks.clear()
 	_flicks.clear()
 	_flick_ptr = 0
 	_tick_ptr = 0
+	_air_tick_ptr = 0
 	total_judgements = 0
 	for i in GameConst.LANE_COUNT:
 		_queues.append([])
@@ -51,7 +60,7 @@ func setup(chart: ChartData) -> void:
 			continue
 		if n.type == NoteData.Type.FIELD:
 			for t in chart.timing.tick_times(n.time, n.end_time, GameConst.TICK_BEAT_FRACTION):
-				_ticks.append(TickEvent.new(t, -1, n))
+				_air_ticks.append(TickEvent.new(t, -1, n))
 				total_judgements += 1
 			continue
 		if n.type != NoteData.Type.TAP and n.type != NoteData.Type.HOLD:
@@ -63,13 +72,15 @@ func setup(chart: ChartData) -> void:
 			for t in chart.timing.tick_times(n.time, n.end_time, GameConst.TICK_BEAT_FRACTION):
 				_ticks.append(TickEvent.new(t, n.lane, n))
 				total_judgements += 1
-	_ticks.sort_custom(func(a: TickEvent, b: TickEvent) -> bool: return a.time < b.time)
+	for list: Array[TickEvent] in [_ticks, _air_ticks]:
+		list.sort_custom(func(a: TickEvent, b: TickEvent) -> bool: return a.time < b.time)
 
 func is_pressed(lane: int) -> bool:
 	return _pressed[lane]
 
 func _process(_delta: float) -> void:
-	advance(time_fn.call())
+	advance(time_fn.call(), lane_time_fn.call())
+	_polled_us = Time.get_ticks_usec()
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
@@ -79,18 +90,24 @@ func _input(event: InputEvent) -> void:
 	for i in GameConst.LANE_COUNT:
 		var action: String = "lane_%d" % i
 		if event.is_action_pressed(action):
-			press(i, time_fn.call())
+			press(i, _key_time_ms())
 		elif event.is_action_released(action):
-			release(i, time_fn.call())
+			release(i, _key_time_ms())
 
-## 시간 경과 처리: 놓친 노트 MISS, 지나간 tick 판정
-func advance(now_ms: float) -> void:
+## 키를 실제로 누른(뗀) 시각. 키 신호는 프레임마다 모아서 들어오므로, 지난 프레임과 지금의 가운데로 본다.
+func _key_time_ms() -> float:
+	var waited: float = float(Time.get_ticks_usec() - _polled_us) / 1000.0
+	return lane_time_fn.call() - minf(waited * 0.5, KEY_WAIT_MAX_MS)
+
+## 시간 경과 처리: 놓친 노트 MISS, 지나간 tick 판정. lane_ms = 탭/긴 노트의 시각
+func advance(now_ms: float, lane_ms: float = now_ms) -> void:
 	if field != null:
 		field.update(now_ms)
-	_advance_ticks(now_ms)
+	_advance_air_ticks(now_ms)
 	_expire_flicks(now_ms)
+	_advance_ticks(lane_ms)
 	for i in GameConst.LANE_COUNT:
-		_expire(i, now_ms)
+		_expire(i, lane_ms)
 
 func press(lane: int, now_ms: float) -> void:
 	_advance_ticks(now_ms)       # 누르기 직전까지의 tick은 '안 눌린 상태'로 판정
@@ -115,7 +132,7 @@ func press(lane: int, now_ms: float) -> void:
 func move_cursor(dx_pixels: float, now_ms: float) -> void:
 	if field == null:
 		return
-	_advance_ticks(now_ms)       # 커서가 움직이기 직전까지의 tick은 이전 위치로 판정
+	_advance_air_ticks(now_ms)   # 커서가 움직이기 직전까지의 tick은 이전 위치로 판정
 	var prev_x: float = field.cursor_x
 	field.apply_motion(dx_pixels, now_ms)
 	_check_flicks(prev_x, field.cursor_x, field.velocity(), now_ms)
@@ -171,17 +188,20 @@ func _expire(lane: int, now_ms: float) -> void:
 		judged.emit(note, JudgeLogic.Grade.MISS, 0.0, false)
 	_ptrs[lane] = p
 
+## Hold tick
 func _advance_ticks(now_ms: float) -> void:
 	while _tick_ptr < _ticks.size() and _ticks[_tick_ptr].time <= now_ms:
 		var e: TickEvent = _ticks[_tick_ptr]
 		_tick_ptr += 1
-		var grade: int
-		if e.note.type == NoteData.Type.FIELD:
-			grade = field.evaluate_tick(e.note, e.time) if field != null else JudgeLogic.Grade.MISS
-			if grade == JudgeLogic.GRADE_SKIP:
-				continue         # 이탈 유예 중: 판정 없음 (콤보/점수 모두 변화 없음)
-		else:
-			# 뗀 직후 유예 시간 안의 tick 은 눌린 것으로 친다 (tick 시각 기준이라 늦게 정산해도 결과가 같다)
-			var held: bool = _pressed[e.lane] or e.time - _released_at[e.lane] <= GameConst.HOLD_RELEASE_GRACE_MS
-			grade = JudgeLogic.Grade.PERFECT if held else JudgeLogic.Grade.MISS
-		judged.emit(e.note, grade, 0.0, true)
+		# 뗀 직후 유예 시간 안의 tick 은 눌린 것으로 친다 (tick 시각 기준이라 늦게 정산해도 결과가 같다)
+		var held: bool = _pressed[e.lane] or e.time - _released_at[e.lane] <= GameConst.HOLD_RELEASE_GRACE_MS
+		judged.emit(e.note, JudgeLogic.Grade.PERFECT if held else JudgeLogic.Grade.MISS, 0.0, true)
+
+## Field tick
+func _advance_air_ticks(now_ms: float) -> void:
+	while _air_tick_ptr < _air_ticks.size() and _air_ticks[_air_tick_ptr].time <= now_ms:
+		var e: TickEvent = _air_ticks[_air_tick_ptr]
+		_air_tick_ptr += 1
+		var grade: int = field.evaluate_tick(e.note, e.time) if field != null else JudgeLogic.Grade.MISS
+		if grade != JudgeLogic.GRADE_SKIP:      # 이탈 유예 중: 판정 없음 (콤보/점수 모두 변화 없음)
+			judged.emit(e.note, grade, 0.0, true)
