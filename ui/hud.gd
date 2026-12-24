@@ -331,6 +331,10 @@ func hide_result() -> void:
 func is_result_open() -> bool:
 	return _result != null
 
+## 결과 화면의 키 안내가 나와서 키를 받아도 되는가
+func is_result_ready() -> bool:
+	return _result != null and _result.is_ready_for_input()
+
 # --- 빌더 ---
 func _build_score() -> void:
 	var shade := _CornerShade.new()

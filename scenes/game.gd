@@ -214,6 +214,8 @@ func _open_result(is_new: bool) -> void:
 	hud.show_result(score, is_new, _best_before, stage)
 
 func _input(event: InputEvent) -> void:
+	if _finished and not hud.is_result_ready():
+		return    # 결과 화면은 키 안내가 뜬 뒤부터 키를 받는다
 	if event is InputEventKey and event.pressed and not event.echo:
 		match (event as InputEventKey).physical_keycode:
 			KEY_ESCAPE:

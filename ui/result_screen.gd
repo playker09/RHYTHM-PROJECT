@@ -121,21 +121,29 @@ func build(score: ScoreManager, song: Dictionary, new_record: bool, best: Dictio
 	foot.add_child(hints)
 	foot.add_child(Ui.expander())
 	var retry := Ui.button("다시 하기")
-	retry.pressed.connect(func(): action.emit("retry"))
+	retry.pressed.connect(_press.bind("retry"))
 	foot.add_child(retry)
 	var quit := Ui.button("곡 선택   Enter", true)
-	quit.pressed.connect(func(): action.emit("quit"))
+	quit.pressed.connect(_press.bind("quit"))
 	foot.add_child(quit)
 
 	_animate(score, rank, side, right, foot)
 
-## Enter = 흰 버튼. 버튼이 나온 뒤에만 받아서, 곡 끝에 연달아 누른 키가 결과를 건너뛰지 않게 한다. R 과 Esc 는 Game 이 받는다.
+## 키 안내와 버튼이 나왔는가. 그 전에는 키와 클릭을 받지 않는다: 곡 끝에 연달아 누른 키가 결과를 건너뛰지 않게 한다
+func is_ready_for_input() -> bool:
+	return _foot.modulate.a > 0.5
+
+## Enter = 흰 버튼. R 과 Esc 는 Game 이 받는다 (같은 조건)
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and _foot.modulate.a > 0.5:
+	if event is InputEventKey and event.pressed and not event.echo and is_ready_for_input():
 		var k := event as InputEventKey
 		if k.physical_keycode in [KEY_ENTER, KEY_KP_ENTER] and not k.alt_pressed:
 			get_viewport().set_input_as_handled()
 			action.emit("quit")
+
+func _press(id: String) -> void:
+	if is_ready_for_input():
+		action.emit(id)
 
 func _process(_delta: float) -> void:
 	if _stage == null:
