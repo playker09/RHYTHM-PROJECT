@@ -6,9 +6,6 @@ const MIN_LEAD_MS := 1000.0           # 오디오가 나오기 전 적어도 이
 const TUTORIAL_END_MS := 3200.0       # 튜토리얼은 마지막 안내 문구를 읽을 시간을 더 준다
 const BANNER_DELAY_MS := 350.0        # 마지막 노트 뒤 FULL COMBO 문구가 뜨기까지
 const RESTART_HOLD_MS := 400           # 플레이 중에는 R 을 이만큼 누르고 있어야 다시 시작한다 (D, F 바로 위라 스치기 쉽다)
-const SPEED_STEP := 0.1
-const SPEED_MIN := 0.5
-const SPEED_MAX := 4.0
 const JUDGE_TEXT_Z := 5.0             # 판정 글자를 판정선에서 안쪽으로 얼마나 띄울지 (m)
 
 var _timing: TimingMap
@@ -231,9 +228,9 @@ func _input(event: InputEvent) -> void:
 				else:
 					_restart_at = Time.get_ticks_msec() + RESTART_HOLD_MS
 			KEY_1:
-				_change_speed(-SPEED_STEP)
+				_change_speed(-GameConst.HISPEED_STEP)
 			KEY_2:
-				_change_speed(SPEED_STEP)
+				_change_speed(GameConst.HISPEED_STEP)
 
 ## 타격음: 머리/플릭을 맞힌 순간에만 (tick 과 MISS 는 소리 없음)
 func _on_judged_sound(note: NoteData, grade: int, _delta_ms: float, is_tick: bool) -> void:
@@ -288,9 +285,14 @@ func _go_back() -> void:
 		await get_tree().process_frame
 	_leave()
 
+## 일시정지 중에 바뀐 설정을 적용한다
 func _apply_settings() -> void:
 	field.sensitivity = Settings.sensitivity
 	hud.set_speed(Settings.hispeed)
+	# 멈춰 있는 노트와 박자선을 새 배속의 간격으로 다시 놓는다 (곡 시간은 멈춘 그대로)
+	highway.sync(conductor.get_draw_time_ms(), _timing, GameConst.SCROLL_UNITS_PER_SEC * Settings.hispeed / 1000.0)
+	spawner._process(0.0)
+	field_renderer._process(0.0)
 	if Settings.lane_keys != _lane_keys:
 		_lane_keys = Settings.lane_keys.duplicate()
 		highway.refresh_keys()
@@ -307,7 +309,6 @@ func _on_result_action(action: String) -> void:
 			_leave()
 
 func _change_speed(step: float) -> void:
-	Settings.hispeed = clampf(snappedf(Settings.hispeed + step, SPEED_STEP), SPEED_MIN, SPEED_MAX)
-	Settings.save_settings()
+	Settings.set_hispeed(Settings.hispeed + step)
 	if hud != null:
 		hud.set_speed(Settings.hispeed)

@@ -39,6 +39,9 @@ func _process(_delta: float) -> void:
 	for i in range(_first, _fields.size()):
 		var n: NoteData = _fields[i]
 		if n.time - now > lookahead:
+			for far: NoteData in _views.keys():      # 배속을 올려 다시 멀어진 뷰가 제자리에 얼어붙지 않게
+				if far.time - now > lookahead:
+					_release(far)
 			break                     # 시간순 정렬이므로 이후는 모두 아직 먼 노트
 		var view: FieldView = _views.get(n) as FieldView
 		if view == null:

@@ -25,6 +25,9 @@ const TICK_BEAT_FRACTION := 0.125   # Field/Hold tick 간격 (1/8박)
 # 3D 하이웨이 (단위: m)
 const LANE_WIDTH := 1.1
 const SCROLL_UNITS_PER_SEC := 16.0  # hispeed 1.0 기준 노트 속도
+const HISPEED_MIN := 0.5            # 배속 범위와 한 칸
+const HISPEED_MAX := 4.0
+const HISPEED_STEP := 0.1
 const VIEW_DEPTH := 34.0            # 판정선에서 화면 안쪽으로 보이는 거리
 const AIR_Y := 1.5                  # 공중 Field 평면 높이
 const AIR_Z := 1.0                  # 공중 판정선의 Z (바닥 판정선보다 카메라 쪽으로 당김). 공중 노트도 같이 이동

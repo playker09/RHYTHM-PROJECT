@@ -59,6 +59,15 @@ func reset_demo() -> void:
 	tutorial_asked = false
 	set_lane_keys(LaneKeys.DEFAULT)      # 저장까지 한다
 
+## 배속을 한 칸 단위로 맞춰 바꾸고 저장한다. 실제로 바뀌었으면 true
+func set_hispeed(v: float) -> bool:
+	v = clampf(snappedf(v, GameConst.HISPEED_STEP), GameConst.HISPEED_MIN, GameConst.HISPEED_MAX)
+	if is_equal_approx(v, hispeed):
+		return false
+	hispeed = v
+	save_settings()
+	return true
+
 ## 레인 키를 바꾸고 바로 적용, 저장한다
 func set_lane_keys(keys: Array[int]) -> void:
 	lane_keys = LaneKeys.sanitize(keys)

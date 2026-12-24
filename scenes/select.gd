@@ -7,7 +7,6 @@ const PREVIEW_DELAY := 0.35
 const GRAPH_CAPTION_W := 52.0
 const GRAPH_H := 40.0
 const MARGIN := 56.0
-const SPEED_STEP := 0.1
 
 var _songs: Array = []
 var _index: int = 0
@@ -256,9 +255,9 @@ func _input(event: InputEvent) -> void:
 			KEY_RIGHT:
 				_move_slot(1)
 			KEY_1:
-				_change_speed(-SPEED_STEP)
+				_change_speed(-GameConst.HISPEED_STEP)
 			KEY_2:
-				_change_speed(SPEED_STEP)
+				_change_speed(GameConst.HISPEED_STEP)
 			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
 				if not k.echo and not k.alt_pressed:
 					_start()
@@ -393,8 +392,7 @@ func _start() -> void:
 	App.start_game(String(_songs[_index]["diffs"][_slot]["path"]))
 
 func _change_speed(step: float) -> void:
-	Settings.hispeed = clampf(snappedf(Settings.hispeed + step, SPEED_STEP), 0.5, 4.0)
-	Settings.save_settings()
+	Settings.set_hispeed(Settings.hispeed + step)
 	App.sfx("tab", 0.3)
 	_refresh_speed()
 
