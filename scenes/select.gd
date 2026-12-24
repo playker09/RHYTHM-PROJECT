@@ -219,8 +219,10 @@ func _build_footer() -> void:
 func _process(delta: float) -> void:
 	_layout()
 	if _preview_wait >= 0.0:
-		_preview_wait -= delta
-		if _preview_wait < 0.0 and not _songs.is_empty() and not _busy:
+		_preview_wait = maxf(_preview_wait - delta, 0.0)
+		# 화면이 넘어가는 중에는 틀지 않는다 (곡을 넘기자마자 나가면 다음 화면까지 미리듣기가 따라갔다)
+		if _preview_wait == 0.0 and not App.is_busy():
+			_preview_wait = -1.0
 			var s: Dictionary = _songs[_index]
 			if App.preview_play(String(s["audio"]), float(s["duration_ms"]) * 0.3, float(s["bpm"])):
 				App.bgm_stop()
