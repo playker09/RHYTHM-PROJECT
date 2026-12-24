@@ -54,7 +54,7 @@
       for (const n of chart.notes) {
         if (n.type === 'field' && !(Array.isArray(n.keys) && n.keys.length >= 2)) continue;
         if (noteStart(n) < fromMs) continue;
-        const rec = { n, type: n.type, time: noteStart(n), end: noteEnd(n), judged: false, headHit: false, missed: false };
+        const rec = { n, type: n.type, time: noteStart(n), end: noteEnd(n), judged: false, headHit: false, missed: false, waiting: 0 }; // waiting = 머리 판정을 기다리는 hold tick 수
         this.notes.push(rec);
         if (n.type === 'tap' || n.type === 'hold') {
           this.queues[n.lane].push(rec);
@@ -89,7 +89,7 @@
       const t = this.lastT;
       for (const r of nj.notes) {
         const o = old.get(r.n);
-        if (o && o.type === r.type && o.time === r.time) { r.judged = o.judged; r.headHit = o.headHit; r.missed = o.missed; }
+        if (o && o.type === r.type && o.time === r.time) { r.judged = o.judged; r.headHit = o.headHit; r.missed = o.missed; r.waiting = o.waiting; }
         else if (r.time < t - (r.type === 'flick' ? K.FLICK_WINDOW_MS : K.GREAT_MS)) r.judged = true; // 이미 지나간 시각에 새로 놓은 노트는 판정 안 함
       }
       for (let l = 0; l < K.LANE_COUNT; l++) { const q = nj.queues[l]; let p = 0; while (p < q.length && q[p].judged) p++; nj.ptrs[l] = p; }
@@ -98,7 +98,8 @@
       for (const k of ['pressed', 'releasedAt', 'cursor', 'prevCursor', 'samples', 'outsideSince', 'outside', 'counts', 'combo', 'maxCombo', 'weight', 'fast', 'slow', 'skipped', 'lastT', 'lastTickT']) nj[k] = this[k];
       // 총 판정 수 = 이미 나온 판정(+유예로 건너뛴 tick) + 앞으로 남은 판정. 지나간 시각에 새로 놓은 노트는 빠진다
       const heads = nj.notes.filter((r) => r.type !== 'field' && !r.judged).length;
-      nj.total = this.judgedCount + this.skipped + heads + (nj.ticks.length - nj.tickPtr);
+      const waiting = nj.notes.reduce((n, r) => n + r.waiting, 0);
+      nj.total = this.judgedCount + this.skipped + heads + waiting + (nj.ticks.length - nj.tickPtr);
       return nj;
     }
 
@@ -142,6 +143,7 @@
       if (g === GRADE.MISS) return; // 너무 이른 입력은 무시
       r.judged = true; r.headHit = true; this.ptrs[lane] = p + 1;
       this._emit(r, g, delta, false);
+      this._settleWaiting(r, GRADE.PERFECT);
     }
 
     release(lane, t) {
@@ -192,8 +194,14 @@
       while (p < q.length && t - q[p].time > K.GREAT_MS) {
         q[p].judged = true; p++;
         this._emit(q[p - 1], GRADE.MISS, 0, false);
+        this._settleWaiting(q[p - 1], GRADE.MISS);
       }
       this.ptrs[lane] = p;
+    }
+
+    /** 머리를 기다리던 hold tick 정산: 머리를 맞히면 눌린 것으로, 놓치면 MISS (게임 Judge._settle_waiting 과 같다) */
+    _settleWaiting(r, grade) {
+      while (r.waiting > 0) { r.waiting--; this._emit(r, grade, 0, true); }
     }
 
     activeField(t) {
@@ -225,6 +233,7 @@
         } else {
           // 뗀 직후 유예 시간 안의 tick 은 눌린 것으로 친다 (게임 Judge._advance_ticks 와 같다)
           const held = this.pressed[e.lane] || e.time - this.releasedAt[e.lane] <= K.HOLD_RELEASE_GRACE_MS;
+          if (!held && !e.rec.judged) { e.rec.waiting++; continue; } // 머리를 아직 누를 수 있다: 머리 판정을 기다린다
           g = held ? GRADE.PERFECT : GRADE.MISS;
         }
         this._emit(e.rec, g, 0, true);

@@ -159,6 +159,30 @@
     // 250 에 뗌: 62.5~250 PERFECT 4, 312.5/375 유예 안 PERFECT 2, 437.5/500 MISS 2
     return (j.total === C.stats(mk(notes)).judgments && p === 6 && m === 2) || JSON.stringify([j.total, p, m]);
   });
+  t('[play] 홀드: GREAT 안에서 늦게 누르면 그 전에 지나간 tick 도 이어지고, 놓치면 MISS', () => {
+    const notes = [{ type: 'hold', time: 1000, end: 1500, lane: 0 }];   // 첫 tick = 1062.5
+    const [a, la] = judgeOf(notes);
+    a.advance(1065); const waits = la.length === 0;
+    a.press(0, 1068); const late = eq(la, [['hold', G.GREAT, false], ['hold', G.PERFECT, true]]);
+    a.advance(1501); const all = la.length === a.total && a.combo === a.total && a.counts[2] === 0;
+    const [b, lb] = judgeOf(notes);
+    b.advance(1070); const still = lb.length === 0;
+    b.advance(1071); const miss = eq(lb, [['hold', G.MISS, false], ['hold', G.MISS, true]]);
+    b.press(0, 1100); b.advance(1501); const rest = lb.length === b.total && b.counts[2] === 2 && b.counts[0] === 7;
+    const [c, lc] = judgeOf(notes);
+    c.press(0, 900); c.advance(1063); const held = eq(lc, [['hold', G.PERFECT, true]]); // 일찍 눌러 계속 누르고 있으면 기다리지 않는다
+    return (waits && late && all && still && miss && rest && held) || JSON.stringify([waits, late, all, still, miss, rest, held]);
+  });
+  t('[play] 테스트 중 편집: 머리를 기다리던 홀드 tick 도 이어진다', () => {
+    const chart = mk([{ type: 'hold', time: 1000, end: 1500, lane: 0 }, { type: 'tap', time: 3000, lane: 1 }]);
+    const log = [];
+    let j = new PJ(chart, tm120, 0, { onJudge: (r, g, d, tick) => log.push([g, tick]) });
+    j.advance(1065);
+    chart.notes[1].time = 3500;                                   // 기다리는 동안 다른 노트를 고침
+    j = j.rebuild(chart, tm120);
+    j.press(0, 1068); j.advance(1501); j.press(1, 3500);
+    return (eq(log.slice(0, 2), [[G.GREAT, false], [G.PERFECT, true]]) && log.length === j.total && j.combo === j.total) || JSON.stringify([log, j.combo, j.total]);
+  });
   t('[play] 필드: 이탈 150ms 이내 tick 은 판정 없음, 넘으면 MISS', () => {
     const notes = [{ type: 'field', keys: [{ time: 0, center: 0.5, width: 0.2 }, { time: 1000, center: 0.5, width: 0.2 }] }];
     const [j, log] = judgeOf(notes, null, { graceMs: 150 });
