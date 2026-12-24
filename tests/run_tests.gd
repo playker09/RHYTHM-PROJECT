@@ -15,6 +15,7 @@ func _init() -> void:
 	test_effects()
 	test_tap_flow()
 	test_hold_flow()
+	test_hold_late_head()
 	test_lane_clock()
 	test_score()
 	test_score_rank()
@@ -268,6 +269,48 @@ func test_hold_flow() -> void:
 	_check(heads == 1, "one head judgement")
 	_check(ok_ticks == 14, "14 ticks ok (release grace), got %d" % ok_ticks)
 	_check(miss_ticks == 2, "2 ticks missed after grace, got %d" % miss_ticks)
+	j.free()
+
+## 긴 노트를 GREAT 안에서 늦게 누르면 그 전에 지나간 tick 도 이어진다 (120bpm: 첫 tick = +62.5)
+func test_hold_late_head() -> void:
+	var P := JudgeLogic.Grade.PERFECT
+	var G := JudgeLogic.Grade.GREAT
+	var M := JudgeLogic.Grade.MISS
+
+	var log: Array = []
+	var j := _make_judge([NoteData.make_hold(1000.0, 1500.0, 0)], log)
+	j.advance(1065.0)
+	_check(log.is_empty(), "tick waits while the head can still be hit: %s" % [log])
+	j.press(0, 1068.0)
+	_check(log == [[G, false], [P, true]], "late GREAT head keeps the passed tick: %s" % [log])
+	j.advance(1501.0)
+	_check(log.size() == j.total_judgements and not log.any(func(e: Array) -> bool: return e[0] == M), "rest of the hold is unchanged")
+	j.free()
+
+	log = []
+	j = _make_judge([NoteData.make_hold(1000.0, 1500.0, 0)], log)
+	j.advance(1070.0)
+	_check(log.is_empty(), "nothing judged at +70")
+	j.advance(1071.0)
+	_check(log == [[M, false], [M, true]], "missed head -> the waiting tick is a miss too: %s" % [log])
+	j.press(0, 1100.0)
+	j.advance(1501.0)
+	_check(log.size() == j.total_judgements and log.count([M, true]) == 1 and log.count([P, true]) == 7, "pressing after the miss still earns the later ticks: %s" % [log])
+	j.free()
+
+	log = []
+	j = _make_judge([NoteData.make_hold(1000.0, 1500.0, 0)], log)
+	j.press(0, 1100.0)          # 화면이 끊겨서 첫 tick 과 머리 만료가 한꺼번에 정산될 때
+	_check(log == [[M, false], [M, true]], "late press after a hitch: %s" % [log])
+	j.free()
+
+	log = []
+	j = _make_judge([NoteData.make_hold(1000.0, 1500.0, 0)], log)
+	j.press(0, 900.0)           # 너무 일찍 눌러서 머리로 안 쳐진 채 계속 누르고 있음: 예전과 같다
+	j.advance(1063.0)
+	_check(log == [[P, true]], "held key: tick does not wait: %s" % [log])
+	j.advance(1071.0)
+	_check(log == [[P, true], [M, false]], "early press still misses the head: %s" % [log])
 	j.free()
 
 ## 시계가 둘: 탭/긴 노트는 뒤로 물린 시각으로, Flick/Field 는 곡 시각으로 따로 정산한다

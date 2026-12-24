@@ -17,6 +17,7 @@ var noise: float = 0.0       # Field 지직거림 세기 (0~1). 모양만 찢어
 # 런타임
 var judged: bool = false
 var head_hit: bool = false
+var waiting_ticks: int = 0   # Hold: 누르기 전에 지나가서 머리 판정을 기다리는 tick 수
 var view: Node3D = null
 
 static func make_tap(t: float, lane_idx: int) -> NoteData:
@@ -38,4 +39,5 @@ static func make_hold(t: float, end: float, lane_idx: int) -> NoteData:
 func reset_runtime() -> void:
 	judged = false
 	head_hit = false
+	waiting_ticks = 0
 	view = null

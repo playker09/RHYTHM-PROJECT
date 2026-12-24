@@ -127,6 +127,7 @@ func press(lane: int, now_ms: float) -> void:
 	note.head_hit = true
 	_ptrs[lane] = p + 1
 	judged.emit(note, grade, delta, false)
+	_settle_waiting(note, JudgeLogic.Grade.PERFECT)
 
 ## 마우스 이동(픽셀) 처리: Field tick 정산 -> 커서 이동 -> Flick 통과 검사
 func move_cursor(dx_pixels: float, now_ms: float) -> void:
@@ -186,6 +187,7 @@ func _expire(lane: int, now_ms: float) -> void:
 		note.judged = true
 		p += 1
 		judged.emit(note, JudgeLogic.Grade.MISS, 0.0, false)
+		_settle_waiting(note, JudgeLogic.Grade.MISS)
 	_ptrs[lane] = p
 
 ## Hold tick
@@ -195,7 +197,17 @@ func _advance_ticks(now_ms: float) -> void:
 		_tick_ptr += 1
 		# 뗀 직후 유예 시간 안의 tick 은 눌린 것으로 친다 (tick 시각 기준이라 늦게 정산해도 결과가 같다)
 		var held: bool = _pressed[e.lane] or e.time - _released_at[e.lane] <= GameConst.HOLD_RELEASE_GRACE_MS
+		# 머리를 아직 누를 수 있으면 머리 판정을 기다린다 (빠른 곡은 GREAT 안에 눌러도 첫 tick 이 먼저 지나간다)
+		if not held and not e.note.judged:
+			e.note.waiting_ticks += 1
+			continue
 		judged.emit(e.note, JudgeLogic.Grade.PERFECT if held else JudgeLogic.Grade.MISS, 0.0, true)
+
+## 머리를 기다리던 tick 정산: 머리를 맞히면 눌린 것으로, 놓치면 MISS 로 친다
+func _settle_waiting(note: NoteData, grade: int) -> void:
+	while note.waiting_ticks > 0:
+		note.waiting_ticks -= 1
+		judged.emit(note, grade, 0.0, true)
 
 ## Field tick
 func _advance_air_ticks(now_ms: float) -> void:
