@@ -75,7 +75,8 @@
       this.fields.sort((a, b) => a.time - b.time);
       this.lastEnd = this.notes.reduce((m, r) => Math.max(m, r.end), fromMs);
       // 커서
-      this.cursor = 0.5; this.prevCursor = 0.5; this.samples = []; this.outsideSince = -1; this.outside = false;
+      // reach = 화면 끝에 막히지 않았다면 갔을 자리, over = 끝에 막힌 채 더 민 거리(속도에만 쓴다). 게임 FieldController 와 같다
+      this.cursor = 0.5; this.prevCursor = 0.5; this.reach = 0.5; this.over = 0; this.samples = []; this.outsideSince = -1; this.outside = false;
       // 점수
       this.fromMs = fromMs; this.lastT = -Infinity; this.lastTickT = -Infinity;
       this.counts = [0, 0, 0]; this.skipped = 0; this.combo = 0; this.maxCombo = 0; this.weight = 0; this.fast = 0; this.slow = 0;
@@ -95,7 +96,7 @@
       for (let l = 0; l < K.LANE_COUNT; l++) { const q = nj.queues[l]; let p = 0; while (p < q.length && q[p].judged) p++; nj.ptrs[l] = p; }
       while (nj.flickPtr < nj.flicks.length && nj.flicks[nj.flickPtr].judged) nj.flickPtr++;
       while (nj.tickPtr < nj.ticks.length && nj.ticks[nj.tickPtr].time <= this.lastTickT) nj.tickPtr++;
-      for (const k of ['pressed', 'releasedAt', 'cursor', 'prevCursor', 'samples', 'outsideSince', 'outside', 'counts', 'combo', 'maxCombo', 'weight', 'fast', 'slow', 'skipped', 'lastT', 'lastTickT']) nj[k] = this[k];
+      for (const k of ['pressed', 'releasedAt', 'cursor', 'prevCursor', 'reach', 'over', 'samples', 'outsideSince', 'outside', 'counts', 'combo', 'maxCombo', 'weight', 'fast', 'slow', 'skipped', 'lastT', 'lastTickT']) nj[k] = this[k];
       // 총 판정 수 = 이미 나온 판정(+유예로 건너뛴 tick) + 앞으로 남은 판정. 지나간 시각에 새로 놓은 노트는 빠진다
       const heads = nj.notes.filter((r) => r.type !== 'field' && !r.judged).length;
       const waiting = nj.notes.reduce((n, r) => n + r.waiting, 0);
@@ -162,10 +163,22 @@
       const prev = this.cursor;
       this.prevCursor = prev;
       this.cursor = clamp(x, 0, 1);
-      this.samples.push([t, this.cursor]);
+      this.reach = x;
+      this._push(x - this.cursor);
+      this.samples.push([t, this.cursor + this.over]);
       while (this.samples.length > 1 && t - this.samples[0][0] > VELOCITY_WINDOW_MS) this.samples.shift();
       this._refreshField(t);
-      if (prev !== this.cursor) this._checkFlicks(prev, this.cursor, this._velocity(), t);
+      if (prev !== this.reach) this._checkFlicks(prev, this.reach, this._velocity(), t);
+    }
+
+    /** 화면 끝에서 바깥으로 더 민 만큼(past)도 손이 움직인 것으로 센다. 커서가 끝에 있어도 그쪽 flick 을 튕길 수 있다 (게임 FieldController._push 와 같다) */
+    _push(past) {
+      if (past === 0 && this.cursor === this.prevCursor) return; // 옆으로 안 움직였다
+      if (past * this.over <= 0 && this.over !== 0) { // 안쪽으로 돌아온다: 민 거리는 없던 일로
+        this.over = 0;
+        for (const s of this.samples) s[1] = clamp(s[1], 0, 1);
+      }
+      this.over += past;
     }
 
     _velocity() {
@@ -173,7 +186,7 @@
         const a = this.samples[0], b = this.samples[this.samples.length - 1], dt = b[0] - a[0];
         if (dt > 0) return ((b[1] - a[1]) / dt) * 1000;
       }
-      return ((this.cursor - this.prevCursor) / FALLBACK_DT_MS) * 1000;
+      return ((this.reach - this.prevCursor) / FALLBACK_DT_MS) * 1000;
     }
 
     _checkFlicks(prev, next, v, t) {

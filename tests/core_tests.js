@@ -207,6 +207,16 @@
     j.advance(2131);
     return eq(log, [['flick', G.PERFECT, false], ['flick', G.MISS, false]]) || JSON.stringify(log);
   });
+  t('[play] 플릭: 커서가 화면 끝에 있어도 그쪽으로 더 튕기면 인정, 폭 밖이면 그대로 MISS', () => {
+    const [j, log] = judgeOf([{ type: 'flick', time: 1000, x: 0.75, dir: 'right' }, { type: 'flick', time: 2000, x: 0.5, dir: 'right' }]);
+    j.setCursor(1, 500);
+    for (let i = 0; i < 3; i++) j.moveCursor(40, 1000 + i * 7, 1);   // 끝에서 더 튕김 → PERFECT
+    for (let i = 0; i < 3; i++) j.moveCursor(40, 2000 + i * 7, 1);   // 커서(1.0)가 폭(0.185~0.815) 밖 → 인정 안 함
+    j.moveCursor(-30, 2020, 1);                                      // 바로 돌아오면 민 거리는 속도에 안 남는다
+    const back = j._velocity() < 0;
+    j.advance(2131);
+    return (back && j.cursor === 0.97 && eq(log, [['flick', G.PERFECT, false], ['flick', G.MISS, false]])) || JSON.stringify([log, back, j.cursor]);
+  });
   t('[play] 시작 지점 이전 노트는 판정하지 않음', () => {
     const [j] = judgeOf([{ type: 'tap', time: 500, lane: 0 }, { type: 'tap', time: 1500, lane: 0 }], 1000);
     return j.total === 1 || j.total;

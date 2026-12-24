@@ -1257,7 +1257,7 @@
       $(sel).value = testOpts[key];
       $(sel).onchange = (e) => { testOpts[key] = clamp(parseFloat(e.target.value) || testOpts[key], lo, hi); e.target.value = testOpts[key]; store.set(key === 'hispeed' ? 'testSpeed' : 'testSens', testOpts[key]); e.target.blur(); };
     };
-    num('#testSpeed', 'hispeed', 0.5, 4);
+    num('#testSpeed', 'hispeed', 0.5, 8);     // 게임의 HISPEED_MIN / HISPEED_MAX 와 같은 범위
     num('#testSens', 'sens', 0.1, 5);
     $('#testAuto').checked = testOpts.auto;
     $('#testAuto').onchange = (e) => { testOpts.auto = e.target.checked; store.set('testAuto', testOpts.auto); e.target.blur(); if (S.test) startTest(S.test.from); };
