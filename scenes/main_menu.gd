@@ -35,15 +35,15 @@ func _ready() -> void:
 	if not Settings.tutorial_asked:
 		_ask.open("튜토리얼을 진행하시겠어요?", "약 40초 동안 기본 조작을 연습합니다. 메인 메뉴에서 언제든 다시 할 수 있습니다.")
 
+## 종료 항목은 두지 않는다 (시연 중 손님이 게임을 끄지 않게. 끌 때는 Alt+F4)
 func _build_menu() -> void:
 	_list = MenuList.new()
 	_list.setup([
 		{"id": "play", "name": "PLAY", "sub": "곡 선택"},
 		{"id": "tutorial", "name": "TUTORIAL", "sub": "조작 연습"},
 		{"id": "settings", "name": "SETTINGS", "sub": "설정"},
-		{"id": "quit", "name": "QUIT", "sub": "게임 종료"},
 	], 54, 88.0)
-	Ui.place(_list, 0.0, 0.5, 0.5, 0.5, 0.0, -190.0, 0.0, 162.0)
+	Ui.place(_list, 0.0, 0.5, 0.5, 0.5, 0.0, -146.0, 0.0, 118.0)
 	add_child(_list)
 	_list.activated.connect(_on_activated)
 	_list.highlighted.connect(_show)
@@ -77,7 +77,6 @@ func _process(_delta: float) -> void:
 ## 고른 메뉴 항목의 내용을 원반에 띄운다
 func _show(id: String, animated: bool = true) -> void:
 	_disc.swap(_fill_disc.bind(id), animated)
-	_world.stage.set_post(0.4 if id == "quit" else 0.0, 0.0, 0.5 if animated else 0.0)      # 종료를 고르면 회랑이 어두워진다
 	if _info_tween != null and _info_tween.is_valid():
 		_info_tween.kill()
 	if not animated:
@@ -131,8 +130,6 @@ func _fill_info(id: String) -> void:
 		"settings":
 			_line(Ui.t("싱크 오프셋 %+.0f ms" % Settings.offset_ms, 17, Ui.TEXT, 500))
 			_line(Ui.t("전체 음량 %d%%" % roundi(Settings.volume * 100.0), 15, Ui.TEXT_2))
-		"quit":
-			_line(Ui.t("게임을 끝내고 바탕 화면으로 나갑니다", 17, Ui.TEXT, 500))
 
 func _line(l: Label) -> void:
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -170,9 +167,6 @@ func _on_activated(id: String) -> void:
 			App.start_tutorial()
 		"settings":
 			_settings.open()
-		"quit":
-			App.sfx("back")
-			get_tree().quit()
 
 func _on_tutorial_answer(yes: bool) -> void:
 	Settings.tutorial_asked = true
