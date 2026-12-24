@@ -522,10 +522,21 @@ func test_flick_width_and_air_alert() -> void:
 	_check(mid.y == 0.0 and mid.w == 1.0, "flick right of the cursor -> RIGHT, whatever its direction")
 	(notes[2] as NoteData).judged = true
 	_check(alert.sample(8000.0 - half, 0.5) == Vector4.ZERO, "a judged flick is not announced any more")
-	# 앞 Flick 이 남아 있으면 그 자리에서 본 쪽: 커서 0.9, 노트 0.2 -> 0.6 이면 두 번째는 RIGHT
-	alert.setup([mk_flick.call(5000.0, "left", 0.2), mk_flick.call(5400.0, "left", 0.6)])
-	mid = alert.sample(4900.0, 0.9)
-	_check(mid.y > 0.0 and mid.w > 0.0, "the next flick is seen from the one before it")
+	# 붙어 있는 Flick: 앞 것이 지나야 다음 것이 뜬다. 어느 순간에도 한쪽만
+	alert.setup([mk_flick.call(5000.0, "left", 0.2), mk_flick.call(5400.0, "right", 0.8), mk_flick.call(5400.0, "right", 0.9), mk_flick.call(5550.0, "left", 0.3)])
+	mid = alert.sample(4900.0, 0.5)
+	_check(mid.y > 0.0 and mid.w == 0.0, "the next flick waits for the one before it")
+	mid = alert.sample(5200.0, 0.5)
+	_check(mid.y == 0.0 and mid.w == 1.0, "the next flick is announced right after")
+	var both: bool = false
+	for t in range(3400, 5600, 5):
+		mid = alert.sample(t, 0.5)
+		both = both or (mid.y > 0.0 and mid.w > 0.0)
+	_check(not both, "LEFT and RIGHT are never up together")
+	# Field 를 따라가는 중: 커서(0.1)가 아니라 Field 가 끝나는 자리(0.5)에서 본다
+	alert.setup([mk_field.call(4000.0, 4800.0, 0.1), mk_flick.call(5000.0, "left", 0.5)])
+	mid = alert.sample(4200.0, 0.1)
+	_check(mid.y == 1.0 and mid.w == 0.0, "during a field the alert looks from where the field leads")
 	# 스카이 도착 지점 마커: Field 의 첫 키프레임 center 에만, 노트 시각 전 LEAD_MS 동안만
 	var marker := AirMarker.new()
 	marker.setup([NoteData.make_tap(1000.0, 0), mk_flick.call(5000.0, "left", 0.2), mk_field.call(5300.0, 6000.0, 0.7)])
