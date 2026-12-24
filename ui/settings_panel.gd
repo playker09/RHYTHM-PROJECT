@@ -8,7 +8,7 @@ signal closed
 
 const ROWS := [
 	{"key": "section", "name": "플레이"},
-	{"key": "speed", "name": "배속", "lo": 0.5, "hi": 4.0, "step": 0.1, "fmt": "%.1f",
+	{"key": "speed", "name": "배속", "lo": GameConst.HISPEED_MIN, "hi": GameConst.HISPEED_MAX, "step": GameConst.HISPEED_STEP, "fmt": "%.1f",
 		"help": "노트가 내려오는 속도입니다. 플레이 중에도 1, 2 키로 바꿀 수 있습니다."},
 	{"key": "offset", "name": "싱크 오프셋", "lo": -200.0, "hi": 200.0, "step": 1.0, "fmt": "%+.0f ms",
 		"help": "노트가 소리보다 늦게 느껴지면 + 쪽으로 올리세요."},

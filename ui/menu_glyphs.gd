@@ -11,8 +11,6 @@ var value: float = 1.0:              # 지금 설정 값 (SPEED 배속, OFFSET m
 	set(v):
 		value = v
 		queue_redraw()
-var low: float = 0.5                 # 설정에서 고를 수 있는 범위 (SettingsPanel 의 "speed")
-var high: float = 4.0
 var keys: Array[int] = []            # KEYS: 보여 줄 레인 키
 var active: int = -1                 # KEYS: 새 키를 기다리는 레인 (-1 = 없음)
 var _t: float = 0.0
@@ -32,7 +30,7 @@ func _draw() -> void:
 		Kind.CONTROLS:
 			_draw_controls()
 		Kind.SPEED:
-			_draw_dial(low, high, 0.1, 5)
+			_draw_dial(GameConst.HISPEED_MIN, GameConst.HISPEED_MAX, GameConst.HISPEED_STEP, 5)
 			draw_string(Ui.font(true, 600), size * 0.5 + Vector2(-100.0, 22.0), "%.1f" % value, HORIZONTAL_ALIGNMENT_CENTER, 200.0, 62, Ui.TEXT)
 		Kind.LEVEL:
 			_draw_dial(0.0, 1.0, 0.05, 5)
