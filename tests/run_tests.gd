@@ -24,6 +24,7 @@ func _init() -> void:
 	test_field_flow()
 	test_flick_logic()
 	test_flick_flow()
+	test_flick_at_edge()
 	test_flick_width_and_air_alert()
 	test_chart_summary()
 	test_lane_keys()
@@ -313,7 +314,7 @@ func test_hold_late_head() -> void:
 	_check(log == [[P, true], [M, false]], "early press still misses the head: %s" % [log])
 	j.free()
 
-## 시계가 둘: 탭/긴 노트는 뒤로 물린 시각으로, Flick/Field 는 곡 시각으로 따로 정산한다
+## 시계가 둘: 탭/긴 노트/Flick 은 뒤로 물린 시각으로, Field 는 곡 시각으로 따로 정산한다
 func test_lane_clock() -> void:
 	var chart := ChartData.new()
 	var field := NoteData.new()
@@ -344,9 +345,10 @@ func test_lane_clock() -> void:
 	_check(not count.has(NoteData.Type.TAP * 10 + JudgeLogic.Grade.MISS), "tap still open at +70 on the lane clock")
 	j.advance(3096.0, 3071.0)
 	_check(count.get(NoteData.Type.TAP * 10 + JudgeLogic.Grade.MISS, 0) == 1, "tap missed at +71 on the lane clock")
-	_check(not count.has(NoteData.Type.FLICK * 10 + JudgeLogic.Grade.MISS), "flick still open")
-	j.advance(3131.0, 3000.0)
-	_check(count.get(NoteData.Type.FLICK * 10 + JudgeLogic.Grade.MISS, 0) == 1, "flick missed at +131 on the song clock")
+	j.advance(3155.0, 3130.0)
+	_check(not count.has(NoteData.Type.FLICK * 10 + JudgeLogic.Grade.MISS), "flick still open at +130 on the lane clock")
+	j.advance(3156.0, 3131.0)
+	_check(count.get(NoteData.Type.FLICK * 10 + JudgeLogic.Grade.MISS, 0) == 1, "flick missed at +131 on the lane clock")
 	# 키는 프레임을 기다렸다 들어온다: 기다린 시간의 절반을 빼고, 화면이 오래 끊겼으면 정해진 만큼만 뺀다
 	j.lane_time_fn = func() -> float: return 5000.0
 	j._polled_us = Time.get_ticks_usec() - 10000
@@ -534,6 +536,44 @@ func test_flick_flow() -> void:
 	_check(log.size() == 1 and log[0] == M, "single miss judgement")
 	j.free()
 	fc.free()
+
+	# Flick 의 시각은 따로 받는다 (노래가 늦게 들리는 만큼 물린 시각)
+	log = []
+	rig = _flick_rig([_make_flick(3000.0, 0.5, "right")], log)
+	j = rig[0]
+	fc = rig[1]
+	fc.set_cursor(0.3, 3030.0)
+	j.move_cursor(300.0, 3050.0, 3030.0)
+	_check(log == [P], "flick is graded on its own clock: %s" % [log])
+	j.free()
+	fc.free()
+
+## 커서가 화면 끝에 있어도 그쪽으로 더 튕기면 Flick 이 된다 (마우스를 들어 옮기며 같은 쪽을 이어 치는 사람)
+func test_flick_at_edge() -> void:
+	var P: int = JudgeLogic.Grade.PERFECT
+	for right: bool in [true, false]:
+		var way: float = 1.0 if right else -1.0
+		var edge: float = 1.0 if right else 0.0
+		var dir: String = "right" if right else "left"
+		var log: Array = []
+		var rig: Array = _flick_rig([_make_flick(3000.0, 0.5 + way * 0.25, dir), _make_flick(4000.0, 0.5, dir)], log)
+		var j: Judge = rig[0]
+		var fc: FieldController = rig[1]
+		fc.set_cursor(edge, 2000.0)
+		for i in 5:
+			j.move_cursor(way * 2.0, 2950.0 + i * 10.0)
+		_check(log.is_empty(), "slow push at the edge is not a flick (%s)" % dir)
+		for i in 3:
+			j.move_cursor(way * 40.0, 3000.0 + i * 7.0)
+		_check(log == [P] and fc.cursor_x == edge, "push past the edge counts (%s): %s" % [dir, log])
+		for i in 3:
+			j.move_cursor(way * 40.0, 4000.0 + i * 7.0)
+		_check(log == [P], "cursor outside the flick width still does not count (%s)" % dir)
+		# 끝을 밀다가 바로 돌아오면 민 거리는 속도에 남지 않는다
+		j.move_cursor(-way * 30.0, 4020.0)
+		_check(fc.velocity() * way < 0.0, "turning back forgets the push (%s): %f" % [dir, fc.velocity()])
+		j.free()
+		fc.free()
 
 # --- ScoreManager ---
 func test_score() -> void:

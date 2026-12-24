@@ -2,7 +2,7 @@ class_name Judge
 extends Node
 ## 입력 이벤트 -> JudgeLogic -> 시그널.
 ## 키 입력은 _input 이벤트 시점의 곡 시간으로 판정한다 (프레임 폴링 아님).
-## 시계가 둘이다: Flick/Field 는 곡 시간(time_fn), 탭/긴 노트는 소리가 늦게 들리는 만큼 물린 시간(lane_time_fn).
+## 시계가 둘이다: 박자에 맞춰 치는 것(탭/긴 노트/Flick)은 소리가 늦게 들리는 만큼 물린 시간(lane_time_fn), 따라가는 Field 는 곡 시간(time_fn).
 
 ## delta_ms: 입력 - 노트 시각 (tick은 0)
 signal judged(note: NoteData, grade: int, delta_ms: float, is_tick: bool)
@@ -19,8 +19,8 @@ class TickEvent:
 		lane = l
 		note = n
 
-var time_fn: Callable                 # 곡 시간(ms)을 돌려주는 함수: Flick/Field
-var lane_time_fn: Callable            # 탭/긴 노트를 판정하는 곡 시간(ms)을 돌려주는 함수
+var time_fn: Callable                 # 곡 시간(ms)을 돌려주는 함수: Field
+var lane_time_fn: Callable            # 탭/긴 노트/Flick 을 판정하는 곡 시간(ms)을 돌려주는 함수
 var field: FieldController            # 없으면 Field/마우스 입력은 무시
 var total_judgements: int = 0         # 점수 정규화용 (head + tick 총합)
 
@@ -85,7 +85,7 @@ func _process(_delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		# screen_relative: 창 크기/스트레치와 무관한 실제 픽셀 이동량
-		move_cursor((event as InputEventMouseMotion).screen_relative.x, time_fn.call())
+		move_cursor((event as InputEventMouseMotion).screen_relative.x, time_fn.call(), lane_time_fn.call())
 		return
 	for i in GameConst.LANE_COUNT:
 		var action: String = "lane_%d" % i
@@ -99,12 +99,12 @@ func _key_time_ms() -> float:
 	var waited: float = float(Time.get_ticks_usec() - _polled_us) / 1000.0
 	return lane_time_fn.call() - minf(waited * 0.5, KEY_WAIT_MAX_MS)
 
-## 시간 경과 처리: 놓친 노트 MISS, 지나간 tick 판정. lane_ms = 탭/긴 노트의 시각
+## 시간 경과 처리: 놓친 노트 MISS, 지나간 tick 판정. lane_ms = 탭/긴 노트/Flick 의 시각
 func advance(now_ms: float, lane_ms: float = now_ms) -> void:
 	if field != null:
 		field.update(now_ms)
 	_advance_air_ticks(now_ms)
-	_expire_flicks(now_ms)
+	_expire_flicks(lane_ms)
 	_advance_ticks(lane_ms)
 	for i in GameConst.LANE_COUNT:
 		_expire(i, lane_ms)
@@ -129,14 +129,14 @@ func press(lane: int, now_ms: float) -> void:
 	judged.emit(note, grade, delta, false)
 	_settle_waiting(note, JudgeLogic.Grade.PERFECT)
 
-## 마우스 이동(픽셀) 처리: Field tick 정산 -> 커서 이동 -> Flick 통과 검사
-func move_cursor(dx_pixels: float, now_ms: float) -> void:
+## 마우스 이동(픽셀) 처리: Field tick 정산 -> 커서 이동 -> Flick 통과 검사. lane_ms = Flick 의 시각
+func move_cursor(dx_pixels: float, now_ms: float, lane_ms: float = now_ms) -> void:
 	if field == null:
 		return
 	_advance_air_ticks(now_ms)   # 커서가 움직이기 직전까지의 tick은 이전 위치로 판정
 	var prev_x: float = field.cursor_x
 	field.apply_motion(dx_pixels, now_ms)
-	_check_flicks(prev_x, field.cursor_x, field.velocity(), now_ms)
+	_check_flicks(prev_x, field.reach_x, field.velocity(), lane_ms)
 
 func _check_flicks(prev_x: float, new_x: float, velocity: float, now_ms: float) -> void:
 	if prev_x == new_x:

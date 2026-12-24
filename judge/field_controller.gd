@@ -7,6 +7,7 @@ extends Node
 const PIXELS_FULL_SWEEP := 1000.0   # 감도 1.0에서 커서가 0->1 가려면 필요한 마우스 이동 픽셀
 
 var cursor_x: float = 0.5
+var reach_x: float = 0.5            # 화면 끝에 막히지 않았다면 이번 움직임으로 갔을 자리 (Flick 판정용)
 var sensitivity: float = 1.0
 var grace_ms: float = 150.0
 var is_outside: bool = false        # 현재 활성 Field 영역 밖인가 (시각 효과용)
@@ -15,7 +16,8 @@ const VELOCITY_WINDOW_MS := 60.0
 const FALLBACK_DT_MS := 16.0
 
 var _prev_x: float = 0.5
-var _samples: Array[Vector2] = []   # (시각 ms, 커서 x) 최근 기록
+var _samples: Array[Vector2] = []   # (시각 ms, 커서 x + _over) 최근 기록
+var _over: float = 0.0              # 화면 끝에 막힌 채 더 민 거리 (부호 있음). 속도에만 쓴다
 var _fields: Array[NoteData] = []
 var _first: int = 0
 var _outside_since: float = -1.0
@@ -29,7 +31,9 @@ func setup(chart: ChartData) -> void:
 	_outside_since = -1.0
 	is_outside = false
 	cursor_x = 0.5
+	reach_x = 0.5
 	_prev_x = 0.5
+	_over = 0.0
 	_samples.clear()
 
 func apply_motion(dx_pixels: float, t: float) -> void:
@@ -38,12 +42,24 @@ func apply_motion(dx_pixels: float, t: float) -> void:
 func set_cursor(x: float, t: float) -> void:
 	_prev_x = cursor_x
 	cursor_x = clampf(x, 0.0, 1.0)
-	_samples.append(Vector2(t, cursor_x))
+	reach_x = x
+	_push(x - cursor_x)
+	_samples.append(Vector2(t, cursor_x + _over))
 	while _samples.size() > 1 and t - _samples[0].x > VELOCITY_WINDOW_MS:
 		_samples.pop_front()
 	_refresh(t)
 
-## 최근 VELOCITY_WINDOW_MS 동안의 부호 있는 커서 속도 (단위/초, + = 오른쪽).
+## 화면 끝에서 바깥으로 더 민 만큼(past)도 손이 움직인 것으로 센다. 커서가 끝에 있어도 그쪽 Flick 을 튕길 수 있다.
+func _push(past: float) -> void:
+	if past == 0.0 and cursor_x == _prev_x:
+		return                       # 옆으로 안 움직였다
+	if past * _over <= 0.0 and _over != 0.0:
+		_over = 0.0                  # 안쪽으로 돌아온다: 민 거리는 없던 일로 하고 실제 커서 자리만 남긴다
+		for i in _samples.size():
+			_samples[i].y = clampf(_samples[i].y, 0.0, 1.0)
+	_over += past
+
+## 최근 VELOCITY_WINDOW_MS 동안의 부호 있는 커서 속도 (단위/초, + = 오른쪽). 화면 끝에 막힌 움직임도 들어간다.
 ## 직전 샘플이 오래됐으면(정지 후 첫 움직임) 한 프레임 동안 움직였다고 가정한다.
 func velocity() -> float:
 	if _samples.size() >= 2:
@@ -52,7 +68,7 @@ func velocity() -> float:
 		var dt: float = b.x - a.x
 		if dt > 0.0:
 			return (b.y - a.y) / dt * 1000.0
-	return (cursor_x - _prev_x) / FALLBACK_DT_MS * 1000.0
+	return (reach_x - _prev_x) / FALLBACK_DT_MS * 1000.0
 
 ## 영역이 움직여서 커서가 밖이 되는 경우를 위해 매 프레임 호출
 func update(now: float) -> void:
