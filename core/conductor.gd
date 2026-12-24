@@ -119,6 +119,8 @@ func _raw_ms() -> float:
 	var offset: float = Settings.offset_ms + chart_offset_ms
 	if _lead_ms > 0.0:
 		return _lead_clock_ms() + offset
+	if not _player.playing:
+		return _last_ms      # 노래가 끝나고 finished 신호가 오기 전 한 프레임은 재생 위치가 0 으로 돌아가 있다 (그대로 쓰면 화면이 튄다)
 	var t: float = _player.get_playback_position() \
 		+ AudioServer.get_time_since_last_mix() \
 		- AudioServer.get_output_latency()
