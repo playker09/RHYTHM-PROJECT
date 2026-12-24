@@ -1,10 +1,10 @@
 class_name AirMarker
 extends RefCounted
-## 스카이 도착 지점 마커 (아르케아 식): 스카이 롱노트(Field)가 시작하기 전에 공중 판정선 위, 시작할 x 에 마름모를 띄운다.
+## 스카이 도착 지점 마커: 스카이 롱노트(Field)가 시작하기 전에 공중 판정선 위, 시작할 x 에 작은 일식을 띄운다 (air_marker.gdshader).
 ## Flick 에는 쓰지 않는다(LEFT/RIGHT 알림이 맡는다). 노트 시각에 사라진다.
 ## 상태 없이 곡 시간에서 바로 계산한다(판정과 무관, 오토로드 참조 없음).
 
-const LEAD_MS := 1000.0       # 노트 시각보다 이만큼 먼저 띄운다 (스카이 알림과 같다)
+const LEAD_MS := 1000.0       # 노트 시각보다 이만큼 먼저 띄운다
 
 var _entries: Array[Vector2] = []    # (노트 시각 ms, x 0~1), 시각 오름차순
 

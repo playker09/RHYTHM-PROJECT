@@ -47,7 +47,7 @@ const CUE_ARROW_SHADER := preload("res://gameplay/shaders/cue_arrow.gdshader")
 const CURSOR_SHADER := preload("res://gameplay/shaders/air_cursor.gdshader")
 const MARKER_SHADER := preload("res://gameplay/shaders/air_marker.gdshader")
 const MARKER_COUNT := 3                          # 동시에 띄울 수 있는 도착 지점 마커 수
-const MARKER_SIZE := 0.62                        # 마커 한 변 (m)
+const MARKER_SIZE := 1.0                         # 마커 한 변 (m)
 const MARKER_COLOR := Color(0.28, 0.66, 1.0)     # Field 색
 
 ## true 면 메뉴 배경용: 키 패드/공중 판정선/커서를 만들지 않는다. add_child 전에 정한다.
