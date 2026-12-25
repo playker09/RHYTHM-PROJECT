@@ -292,7 +292,7 @@
   function shiftSelected(steps) {
     const list = selNotes();
     if (!list.length) return;
-    const d = steps * stepMsAt(S.cur);
+    const d = steps * stepMsAt(Math.min(...list.map(noteStart))); // 빨간 선이 아니라 노트가 있는 구간의 BPM
     if (Math.min(...list.map(noteStart)) + d < 0) return toast('곡 시작보다 앞으로는 옮길 수 없습니다');
     mutate(() => list.forEach((n) => {
       if (n.type === 'field') n.keys.forEach((k) => { k.time += d; });
