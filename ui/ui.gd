@@ -219,6 +219,19 @@ static func backdrop(lod: float = 3.0, tint: Color = Color(0.03, 0.025, 0.06, 0.
 	place(r, 0.0, 0.0, 1.0, 1.0)
 	return r
 
+## 화면을 통째로 덮는 창을 여닫는다. 바탕(back)이 먼저 덮이고 내용(body)이 나타난다. 닫을 때는 반대.
+## 같이 흐려지면 두 화면의 글자가 겹쳐 보인다. 끝난 뒤에 할 일은 tween.chain() 으로 잇는다.
+static func fade_sheet(tween: Tween, back: Control, body: Control, on: bool) -> void:
+	tween.set_parallel()
+	if on:
+		back.modulate.a = 0.0
+		body.modulate.a = 0.0
+		tween.tween_property(back, "modulate:a", 1.0, 0.1)
+		tween.tween_property(body, "modulate:a", 1.0, 0.13).set_delay(0.07)
+	else:
+		tween.tween_property(body, "modulate:a", 0.0, 0.07)
+		tween.tween_property(back, "modulate:a", 0.0, 0.1).set_delay(0.05)
+
 ## 기울어진 작은 칩 (난이도, NEW RECORD 등)
 static func chip(text: String, color: Color, filled: bool = true, size: int = 14) -> PanelContainer:
 	var p := PanelContainer.new()

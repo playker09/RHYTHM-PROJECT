@@ -16,7 +16,8 @@ const CHECKS := 16                   # 확인할 때 평균을 내는 최근 횟
 const RING := 1.14                   # 진행 고리의 크기 (원반 반지름의 배수)
 const TEXT_X := 72.0
 
-var _root: Control
+var _back: Control                   # 바탕 (먼저 덮인다)
+var _root: Control                   # 내용
 var _glass: ColorRect                # 여닫는 동안의 바탕
 var _solid: ColorRect                # 다 열린 뒤의 바탕
 var _glow: ColorRect
@@ -72,11 +73,12 @@ func open(first_run: bool = false, instant: bool = false) -> void:
 	visible = true
 	_begin(false)
 	if instant:
+		_back.modulate.a = 1.0
 		_root.modulate.a = 1.0
 		_cover(true)
 	else:
 		App.sfx("confirm")
-		_fade(1.0, 0.18)
+		_fade(true)
 
 func close() -> void:
 	if not _is_open:
@@ -87,8 +89,8 @@ func close() -> void:
 		Settings.save_settings()
 	_conductor.fade_out(0.15)
 	App.hush_music(false)
-	_fade(0.0, 0.18)
-	_tween.tween_callback(func():
+	_fade(false)
+	_tween.chain().tween_callback(func():
 		visible = false
 		_conductor.queue_free())
 	closed.emit()
@@ -98,16 +100,14 @@ func _exit_tree() -> void:
 		get_viewport().disable_3d = false
 		App.hush_music(false)
 
-func _fade(to: float, time: float) -> void:
+func _fade(on: bool) -> void:
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
 	_cover(false)
-	if to > 0.5:
-		_root.modulate.a = 0.0
 	_tween = create_tween()
-	_tween.tween_property(_root, "modulate:a", to, time)
-	if to > 0.5:
-		_tween.tween_callback(_cover.bind(true))
+	Ui.fade_sheet(_tween, _back, _root, on)
+	if on:
+		_tween.chain().tween_callback(_cover.bind(true))
 
 ## 다 열리면 뒤가 보이지 않으므로 3D 무대를 그리지 않는다
 func _cover(on: bool) -> void:
@@ -117,16 +117,20 @@ func _cover(on: bool) -> void:
 
 # --- 화면 ---
 func _build() -> void:
+	_back = Control.new()
+	Ui.place(_back, 0.0, 0.0, 1.0, 1.0)
+	add_child(_back)
 	_root = Control.new()
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	Ui.place(_root, 0.0, 0.0, 1.0, 1.0)
 	add_child(_root)
 	_glass = Ui.backdrop(5.0, Color(SettingsPanel.BACK, 0.965))
 	_glass.mouse_filter = Control.MOUSE_FILTER_STOP
-	_root.add_child(_glass)
+	_back.add_child(_glass)
 	_solid = ColorRect.new()
 	_solid.color = SettingsPanel.BACK
 	Ui.place(_solid, 0.0, 0.0, 1.0, 1.0)
-	_root.add_child(_solid)
+	_back.add_child(_solid)
 
 	# --- 왼쪽: 재는 동안 ---
 	_ask = Ui.vbox(14)

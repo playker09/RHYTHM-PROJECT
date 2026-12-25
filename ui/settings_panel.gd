@@ -36,7 +36,8 @@ const GLYPHS := {
 	"offset": MenuGlyphs.Kind.OFFSET, "sens": MenuGlyphs.Kind.SENS, "controller": MenuGlyphs.Kind.PAD, "keys": MenuGlyphs.Kind.KEYS,
 	"volume": MenuGlyphs.Kind.VOLUME, "hit": MenuGlyphs.Kind.HIT, "fullscreen": MenuGlyphs.Kind.SCREEN}
 
-var _root: Control
+var _back: Control                   # 바탕 (먼저 덮인다)
+var _root: Control                   # 내용
 var _glass: ColorRect                # 여닫는 동안의 바탕: 뒤 화면이 흐리게 비친다
 var _solid: ColorRect                # 다 열린 뒤의 바탕
 var _rows: Array[_Row] = []
@@ -65,16 +66,20 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
 
+	_back = Control.new()
+	Ui.place(_back, 0.0, 0.0, 1.0, 1.0)
+	add_child(_back)
 	_root = Control.new()
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	Ui.place(_root, 0.0, 0.0, 1.0, 1.0)
 	add_child(_root)
 	_glass = Ui.backdrop(5.0, Color(BACK, 0.965))
 	_glass.mouse_filter = Control.MOUSE_FILTER_STOP
-	_root.add_child(_glass)
+	_back.add_child(_glass)
 	_solid = ColorRect.new()
 	_solid.color = BACK
 	Ui.place(_solid, 0.0, 0.0, 1.0, 1.0)
-	_root.add_child(_solid)
+	_back.add_child(_solid)
 
 	# --- 왼쪽: 항목 ---
 	var v := Ui.vbox(0)
@@ -161,7 +166,7 @@ func open() -> void:
 	_sync()
 	_select_row(0)
 	App.sfx("confirm")
-	_fade(1.0, 0.18)
+	_fade(true)
 
 func close() -> void:
 	if not _is_open:
@@ -169,21 +174,19 @@ func close() -> void:
 	_is_open = false
 	_capture = -1
 	App.sfx("back")
-	_fade(0.0, 0.12)
-	_tween.tween_callback(func():
+	_fade(false)
+	_tween.chain().tween_callback(func():
 		visible = false
 		closed.emit())
 
-func _fade(to: float, time: float) -> void:
+func _fade(on: bool) -> void:
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
 	_cover(false)
-	if to > 0.5:
-		_root.modulate.a = 0.0
 	_tween = create_tween()
-	_tween.tween_property(_root, "modulate:a", to, time)
-	if to > 0.5:
-		_tween.tween_callback(_cover.bind(true))
+	Ui.fade_sheet(_tween, _back, _root, on)
+	if on:
+		_tween.chain().tween_callback(_cover.bind(true))
 
 ## 다 열리면 뒤 화면이 보이지 않으므로 3D 무대를 그리지 않는다 (내장그래픽에서 가장 무거운 화면이던 것이 가장 가벼워진다)
 func _cover(on: bool) -> void:
