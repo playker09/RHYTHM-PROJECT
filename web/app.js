@@ -1224,7 +1224,7 @@
       }
     }
     lastCur = S.cur;
-    const over = (audioEl.ended || S.cur > totalMs() + 2000) && audioStarted;
+    const past = S.cur > totalMs() + 2000, over = audioStarted ? audioEl.ended || past : past && !hasAudio;
     if (S.loop && !S.test && (over || S.cur >= S.loop.b)) { S.cur = S.loop.a; return seekPlaying(); }
     if (over && S.test && S.test.looping) S.test.wrap = true; else if (over) stop();
   }
@@ -1674,7 +1674,7 @@
         [-10, -1, 1, 10].map((d) => h('button', { onclick: () => nudgeOffset(d), title: `박자선을 ${Math.abs(d)}ms ${d < 0 ? '앞으로(일찍)' : '뒤로(늦게)'}` }, (d > 0 ? '+' : '') + d)),
         h('span', { class: 'dim' }, `offset ${off}ms`)),
       h('div', { class: 'sub' }, '③ 확인'),
-      h('label', { class: 'chk' }, h('input', Object.assign({ type: 'checkbox', onchange: (e) => setMetro(e.target.checked) }, S.metro ? { checked: true } : {})), ' 메트로놈 (재생 중 박마다 삑)'),
+      h('label', { class: 'chk' }, h('input', Object.assign({ type: 'checkbox', onchange: (e) => { setMetro(e.target.checked); e.target.blur(); } }, S.metro ? { checked: true } : {})), ' 메트로놈 (재생 중 박마다 삑)'),
       h('div', { class: 'hint' }, '삑 소리가 노래보다 일찍 나면 +, 늦게 나면 − 로 옮기세요. 처음엔 맞다가 점점 어긋나면 BPM 이 틀린 것입니다.'));
     renderTapTempo();
     el.append(h('h4', {}, '곡 정보'), form,
