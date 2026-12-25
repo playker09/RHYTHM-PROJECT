@@ -6,6 +6,9 @@ extends CanvasLayer
 signal result_action(action: String)    # "retry" | "quit"
 
 const COMBO_SIZE := Vector2(360.0, 150.0)
+const COMBO_FONT_SIZE := 70
+const COMBO_TOP := 8.0
+const COMBO_FIT := 0.8               # 콤보 숫자가 차지해도 되는 폭 (일식 원반 지름의 비율). 네 자리부터 줄어든다
 const JUDGE_SIZE := Vector2(520.0, 96.0)
 const JUDGE_FONT_SIZE := 40
 const JUDGE_WEIGHT := 600
@@ -36,6 +39,7 @@ var _rate: Label
 var _counts: Array[Label] = []
 var _combo_box: Control
 var _combo: Label
+var _combo_digits: int = 0
 var _judge_box: Control
 var _judge: Label
 var _judge_sub: Label
@@ -121,6 +125,11 @@ func warm_up() -> void:
 	_combo_box.visible = true
 	await get_tree().process_frame
 	await get_tree().process_frame
+	_combo.text = "0000"                # 네 자리 콤보의 작은 글자도 미리
+	_fit_combo()
+	_combo.text = "0123456789"
+	await get_tree().process_frame
+	_combo_digits = 0
 	_judge_box.modulate.a = 0.0
 	_refresh()
 
@@ -285,10 +294,21 @@ func _refresh() -> void:
 		if _combo.text != str(c):
 			_combo_punch = 0.12
 		_combo.text = str(c)
+		if _combo.text.length() != _combo_digits:
+			_fit_combo()
 		_combo_box.visible = true
 	else:
 		_combo.text = ""
 		_combo_box.visible = false
+
+## 콤보 숫자가 일식 원반 밖으로 나가지 않게 자릿수에 맞춰 크기를 정한다. 숫자마다 폭이 달라도 크기가 바뀌지 않게 가장 넓은 숫자로 잰다
+func _fit_combo() -> void:
+	_combo_digits = _combo.text.length()
+	var font: Font = _combo.get_theme_font("font")
+	var room: float = _count_ring.rect.size.x * COMBO_FIT
+	var px: int = LaneKeys.fit(font, "0".repeat(_combo_digits), COMBO_FONT_SIZE, room) if room > 0.0 else COMBO_FONT_SIZE
+	_combo.add_theme_font_size_override("font_size", px)
+	_combo.offset_top = COMBO_TOP + (font.get_height(COMBO_FONT_SIZE) - font.get_height(px)) * 0.5      # 줄어도 세로 가운데는 그대로
 
 func _on_judged(_note: NoteData, grade: int, delta_ms: float, is_tick: bool) -> void:
 	if not is_tick and grade != JudgeLogic.Grade.MISS:
@@ -422,9 +442,9 @@ func _build_center() -> void:
 	_combo_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_combo_box.visible = false
 	_root.add_child(_combo_box)
-	_combo = Ui.f("", 70, Color(1, 1, 1, 0.96), "oxanium", 600)
+	_combo = Ui.f("", COMBO_FONT_SIZE, Color(1, 1, 1, 0.96), "oxanium", 600)
 	_combo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	Ui.place(_combo, 0.0, 0.0, 1.0, 0.0, 0.0, 8.0, 0.0, 100.0)
+	Ui.place(_combo, 0.0, 0.0, 1.0, 0.0, 0.0, COMBO_TOP, 0.0, 100.0)
 	_combo_box.add_child(_combo)
 	var cap := Ui.f("COMBO", 12, Color(1, 1, 1, 0.7), "oxanium", 600, 4)
 	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
