@@ -72,7 +72,7 @@ func _ready() -> void:
 		settings_changed.emit())
 
 func _input(event: InputEvent) -> void:
-	if not visible or _settings.is_open():
+	if not visible or _settings.is_open() or App.is_busy():      # 다시 시작/나가기를 고른 뒤 화면이 넘어가는 동안은 받지 않는다
 		return
 	if event is InputEventKey and event.pressed:
 		var k := event as InputEventKey
