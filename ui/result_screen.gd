@@ -28,8 +28,8 @@ func build(score: ScoreManager, song: Dictionary, new_record: bool, best: Dictio
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var rank: String = score.rank()
 	var total: int = score.counts[0] + score.counts[1] + score.counts[2]
-	var side := SoftShade.new(0.9, true, true)
-	Ui.place(side, 0.42, 0.0, 1.0, 1.0)
+	var side := SoftShade.new(0.9, true, true, 0.68)      # 글자가 시작하는 곳(0.57)까지는 돌 무늬가 비치지 않게
+	Ui.place(side, 0.4, 0.0, 1.0, 1.0)
 	add_child(side)
 
 	# --- 일식: 등급과 정확도 ---
