@@ -39,10 +39,11 @@ func _ready() -> void:
 	_root.add_child(_dial)
 
 	var head := Ui.vbox(0)
-	Ui.place(head, 0.0, 0.5, 1.0, 0.5, 72.0, -222.0, 0.0, -124.0)
+	Ui.place(head, 0.0, 0.5, 0.36, 0.5, 72.0, -222.0, 0.0, -124.0)      # 긴 제목이 원반을 가로지르지 않게
 	_root.add_child(head)
 	head.add_child(Ui.t("일시정지", 40, Ui.TEXT, 700))
 	_where = Ui.t("", 15, Ui.TEXT_2)
+	Ui.ellipsis(_where)
 	head.add_child(_where)
 
 	_list = MenuList.new()
