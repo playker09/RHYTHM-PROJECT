@@ -361,7 +361,7 @@ func _build_song() -> void:
 	Ui.place(shade, 1.0, 0.0, 1.0, 0.0, -520.0, 0.0, 0.0, 150.0)
 	_root.add_child(shade)
 	var h := Ui.hbox(14)
-	Ui.place(h, 1.0, 0.0, 1.0, 0.0, -560.0, 24.0, -32.0, 96.0)
+	Ui.place(h, 1.0, 0.0, 1.0, 0.0, -496.0, 24.0, -32.0, 96.0)      # 긴 제목이 원반에 닿지 않는 폭
 	h.alignment = BoxContainer.ALIGNMENT_END
 	_root.add_child(h)
 	var v := Ui.vbox(0)
