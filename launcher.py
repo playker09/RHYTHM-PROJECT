@@ -31,7 +31,8 @@ LANE_COUNT = 4
 TIME_MAX_MS = 3600000  # 이보다 늦은 노트는 게임이 버린다 (GameConst.TIME_MAX_MS)
 AUDIO_EXT = {".wav", ".ogg", ".mp3"}
 MAX_UPLOAD = 200 * 1024 * 1024
-FOLDER_RE = re.compile(r"^[A-Za-z0-9가-힣._\- ]{1,64}$")
+# 윈도우가 받아 주는 폴더 이름이면 된다 (괄호, 작은따옴표, 일본어...). 앞뒤 공백/마침표와 장치 이름만 막는다. web/app.js 의 badFolder 와 같게
+FOLDER_RE = re.compile(r'^(?![ .])(?!(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$))[^<>:"/\\|?*\x00-\x1f]{1,120}(?<![ .])\Z', re.I)
 # 난이도 슬롯 = 곡 폴더 안 채보 파일 (게임 core/chart_loader.gd 의 DIFFS / DIFF_FILES 와 같게)
 DIFFS = ["EZ", "NM", "HD"]
 DIFF_FILES = {"EZ": "ez.json", "NM": "nm.json", "HD": "hd.json"}
@@ -266,7 +267,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _song_dir(self, folder: str) -> Path | None:
         d = self._charts_dir()
-        if d is None or not FOLDER_RE.match(folder or "") or folder in (".", ".."):
+        if d is None or not FOLDER_RE.match(folder or ""):
             return None
         return d / folder
 

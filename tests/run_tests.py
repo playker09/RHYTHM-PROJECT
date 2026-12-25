@@ -137,6 +137,12 @@ def run_server():
           and songs[0]["charts"] == {"EZ": None, "NM": None, "HD": None})
     c, b, _ = req("/api/chart?song=..%2F..")
     check("[srv] 경로 탈출 차단", c == 400)
+    ok_names = ["Don't Stop (feat. A)", "夢の果て", "A & B", "R [HD]", "100% C#", "a+b=c", "console"]
+    no_names = ["", ".", "..", "../x", "a/b", "a\\b", "a:b", " a", "a ", "a.", "con", "NUL.txt", "x\n", "x" * 121]
+    check("[srv] 폴더 이름: 윈도우가 받아 주는 이름은 되고, 경로/장치 이름은 안 된다",
+          [n for n in ok_names if not launcher.FOLDER_RE.match(n)] == [] and [n for n in no_names if launcher.FOLDER_RE.match(n)] == [])
+    c, b, _ = req("/api/chart?diff=NM&song=" + urllib.parse.quote(ok_names[0], safe=""))
+    check("[srv] 괄호와 따옴표가 든 폴더도 열린다", c == 200 and json.loads(b)["ok"], b)
     c, b, _ = req("/api/chart?song=demo")
     check("[srv] 채보 없는 곡 -> chart null + 오디오 목록", json.loads(b)["chart"] is None and json.loads(b)["audio_files"] == ["song.wav"])
 

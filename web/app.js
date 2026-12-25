@@ -2091,12 +2091,14 @@
   $('#formOsu').addEventListener('submit', (e) => { e.preventDefault(); $('#dlgOsu').close(); runOsu(); });
 
   /* 새 곡 대화상자 */
+  /** 폴더 이름으로 못 쓰는 이름인가 (launcher.py 의 FOLDER_RE 와 같게) */
+  const badFolder = (s) => !s || s.length > 120 || /[<>:"/\\|?*\x00-\x1f]/.test(s) || /^[ .]|[ .]$/.test(s) || /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(s);
   $('#btnNew').onclick = () => $('#dlgNew').showModal();
   $('#newCancel').onclick = () => $('#dlgNew').close();
   $('#formNew').addEventListener('submit', async (e) => {
     e.preventDefault();
     const folder = $('#newFolder').value.trim();
-    if (!/^[A-Za-z0-9가-힣._\- ]{1,64}$/.test(folder)) return toast('폴더 이름에 쓸 수 없는 문자가 있습니다');
+    if (badFolder(folder)) return toast('폴더 이름에 쓸 수 없는 이름입니다 (\\ / : * ? " < > | 는 못 씁니다)', 4000);
     if (S.songs.some((s) => s.folder === folder)) return toast('이미 있는 폴더입니다');
     const file = $('#newAudio').files[0];
     let audioName = '';
