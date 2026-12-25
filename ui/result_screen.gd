@@ -40,7 +40,7 @@ func build(score: ScoreManager, song: Dictionary, new_record: bool, best: Dictio
 	add_child(_ring)
 
 	# --- 원반 아래: 점수 ---
-	_score_shade = SoftShade.new(0.85)
+	_score_shade = SoftShade.new(0.9, false, false, 0.62)      # 물결 줄무늬가 작은 글자를 가로지르지 않게
 	add_child(_score_shade)
 	_score_box = Ui.vbox(0)
 	add_child(_score_box)
@@ -112,6 +112,9 @@ func build(score: ScoreManager, song: Dictionary, new_record: bool, best: Dictio
 	right.add_child(hist)
 
 	# --- 하단 ---
+	var floor_shade := SoftShade.from_bottom(0.92)
+	Ui.place(floor_shade, 0.0, 1.0, 1.0, 1.0, 0.0, -120.0)
+	add_child(floor_shade)
 	var foot := Ui.hbox(14)
 	_foot = foot
 	Ui.place(foot, 0.0, 1.0, 1.0, 1.0, MARGIN, -68.0, -MARGIN, -22.0)

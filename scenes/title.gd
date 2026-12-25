@@ -10,6 +10,7 @@ var _logo: Control
 var _mark: Wordmark
 var _mirror: Wordmark
 var _press: Control
+var _press_shade: SoftShade          # 물결 줄무늬가 안내 글자를 가로지르지 않게
 var _leaving: bool = false
 var _t: float = 0.0
 
@@ -76,6 +77,10 @@ func _add_mark(word: String, mirror: bool) -> Wordmark:
 	return m
 
 func _build_press() -> void:
+	_press_shade = SoftShade.new(0.88, false, false, 0.5)
+	Ui.place(_press_shade, 0.5, 1.0, 0.5, 1.0, -190.0, -78.0, 190.0, 12.0)
+	add_child(_press_shade)
+	Ui.reveal(_press_shade, 1.2, 0.9)
 	_press = Ui.t("아무 키나 누르세요", 18, Ui.TEXT, 500)
 	(_press as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	Ui.place(_press, 0.0, 1.0, 1.0, 1.0, 0.0, -48.0, 0.0, -16.0)      # 아래 줄의 키 안내와 같은 높이
@@ -99,6 +104,7 @@ func _process(delta: float) -> void:
 	_logo.position = Vector2(x - size.x * 0.5, e.end.y + 26.0)
 	_logo.size = Vector2(size.x, 160.0)
 	_press.position.x = x - size.x * 0.5
+	_press_shade.position.x = x - 190.0
 	if _t > 2.1 and not _leaving:
 		_press.modulate.a = 0.7 + 0.3 * sin(_t * 2.4)
 
