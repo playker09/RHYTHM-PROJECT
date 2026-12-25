@@ -280,6 +280,12 @@
       ok('Ctrl+X: 잘라내서 옮기기 (곡 시작보다 앞에는 안 붙는다)', gone && at('t0 t1') === true, at('t0 t1'));
       P.mutate(() => { S.chart = JSON.parse(keep); }); S.sel.clear(); }
 
+    { // 프로그램을 껐다 켜서 예전 창의 요청을 받아 주지 않을 때(403): 저장하면 파일로 내려받는다
+      const real = window.fetch, click = HTMLAnchorElement.prototype.click; let got = '';
+      window.fetch = () => Promise.resolve(new Response('{"ok":false,"error":"forbidden"}', { status: 403 })); HTMLAnchorElement.prototype.click = function () { got = this.download; };
+      const d0 = S.dirty; S.dirty = true; await P.save(); window.fetch = real; HTMLAnchorElement.prototype.click = click;
+      ok('예전 창에서 저장하면 파일로 남긴다', got === `${S.diff.toLowerCase()}.json` && S.dirty && !document.querySelector('#toast').textContent.includes('forbidden'), got); S.dirty = d0; }
+
     // 오류가 있으면 저장 거부
     P.mutate(() => { S.chart.notes.push({ id: 9999, type: 'tap', time: 1, lane: 7 }); });
     const before = JSON.stringify((await (await fetch('/api/chart?song=sample&t=' + encodeURIComponent(window.__TOKEN))).json()).chart);

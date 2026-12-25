@@ -26,6 +26,10 @@
       if (path !== '/api/ping') toast('패턴 툴 프로그램과 연결이 끊겼습니다. 이 창을 닫고 PatternTool.exe 를 다시 켜세요', 8000);
       throw err;
     }
+    if (r.status === 403) { // 프로그램을 껐다 다시 켠 경우: 예전 창은 새 프로그램과 이어지지 않는다
+      if (path !== '/api/ping') toast('이 창은 지금 켜진 패턴 툴의 창이 아닙니다. 이 창을 닫고 새로 뜬 창에서 이어 하세요', 8000);
+      throw new Error('forbidden');
+    }
     return r.json();
   }
   const post = (path, body) => api(path, { method: 'POST', body: typeof body === 'string' || body instanceof Blob ? body : JSON.stringify(body) });
@@ -1904,7 +1908,7 @@
     if (!r) { // 연결이 끊겨도 작업은 잃지 않게 파일로 내려받는다
       const name = `${S.diff.toLowerCase()}.json`, a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(obj, null, 1)], { type: 'application/json' })), download: name });
       a.click();
-      return toast(`프로그램과 연결이 끊겨 저장하지 못했습니다. 대신 ${name} 을 내려받았으니 charts/${S.song} 폴더에 넣으세요`, 10000);
+      return toast(`패턴 툴 프로그램과 연결이 끊겨 저장하지 못했습니다. 대신 ${name} 을 내려받았으니 charts/${S.song} 폴더에 넣으세요`, 10000);
     }
     if (!r.ok) { toast(r.error || '저장 실패', 5000); return; }
     S.dirty = S.seq !== seq; // 저장하는 사이에 또 고쳤으면 아직 저장 안 된 것이 있다
