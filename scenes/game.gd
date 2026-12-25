@@ -13,6 +13,7 @@ var _chart_end_ms: float = 0.0
 var _end_ms: float = 0.0
 var _finished: bool = false
 var _restart_at: int = 0              # 이때(ms)까지 R 을 누르고 있으면 다시 시작한다. 0 = 누르고 있지 않음
+var _away: bool = false                # 화면이 넘어오는 동안 다른 창이 앞으로 나왔다
 var _go_ms: float = 0.0               # GO 가 뜨는 곡 시각
 var _main: Vector2                    # 가장 긴 BPM 구간 (시작 ms, BPM): 배경 기둥의 간격과 자리
 var _banner_done: bool = false
@@ -172,6 +173,10 @@ func _process(_delta: float) -> void:
 	stage.set_spectrum(spectrum.levels, _spectrum_amount)
 	if _finished:
 		return
+	if _away and not App.is_busy():
+		_away = false
+		_pause()
+		return
 	if _restart_at > 0:
 		if not Input.is_physical_key_pressed(KEY_R):
 			_restart_at = 0
@@ -254,7 +259,10 @@ func _pause() -> void:
 
 ## 다른 창이 앞으로 나오면 곡이 혼자 흘러가지 않게 멈춘다
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and not _finished:
+	if what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_away = false
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT and not _finished:
+		_away = App.is_busy()      # 화면이 넘어오는 중이면 다 넘어온 뒤에 멈춘다
 		_pause()
 
 func _resume() -> void:
