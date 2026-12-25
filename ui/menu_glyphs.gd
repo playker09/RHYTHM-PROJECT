@@ -2,12 +2,12 @@ class_name MenuGlyphs
 extends Control
 ## 메인 메뉴와 설정 화면의 원반 안 그림. 게임의 조작과 설정 값을 실제 모양 그대로 작게 보여 준다. 움직임은 느리다.
 
-enum Kind { CONTROLS, SPEED, OFFSET, SENS, LEVEL, SCREEN, PAD, KEYS }
+enum Kind { CONTROLS, SPEED, OFFSET, SENS, VOLUME, HIT, SCREEN, PAD, KEYS }
 
 const WAIT_COLOR := Color("ffdb6b")
 
 var kind: Kind = Kind.CONTROLS
-var value: float = 1.0:              # 지금 설정 값 (SPEED 배속, OFFSET ms, SENS 배수, LEVEL 0~1, SCREEN 0/1)
+var value: float = 1.0:              # 지금 설정 값 (SPEED 배속, OFFSET ms, SENS 배수, VOLUME/HIT 0~1, SCREEN 0/1)
 	set(v):
 		value = v
 		queue_redraw()
@@ -15,16 +15,32 @@ var keys: Array[int] = []            # KEYS: 보여 줄 레인 키
 var active: int = -1                 # KEYS: 새 키를 기다리는 레인 (-1 = 없음)
 var presses := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])      # KEYS: 레인별 눌린 정도
 var _t: float = 0.0
+var _levels := PackedFloat32Array()  # VOLUME: 지금 나오는 소리의 크기 (오른쪽 끝이 방금)
+var _next_level: float = 0.0
+var _struck: float = -10.0           # HIT: 마지막으로 소리가 난 때
+
+const LEVELS := 41
+const LEVEL_STEP := 0.06            # 초
 
 func _init(k: Kind) -> void:
 	kind = k
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	keys = LaneKeys.current()
+	_levels.resize(LEVELS)
 
 func _process(delta: float) -> void:
 	_t += delta
-	if kind in [Kind.CONTROLS, Kind.SENS] and is_visible_in_tree():
+	if kind == Kind.VOLUME and _t >= _next_level:
+		_next_level = _t + LEVEL_STEP
+		var peak: float = maxf(AudioServer.get_bus_peak_volume_left_db(0, 0), AudioServer.get_bus_peak_volume_right_db(0, 0))
+		_levels.remove_at(0)
+		_levels.append(clampf(db_to_linear(peak), 0.0, 1.0))
+	if kind in [Kind.CONTROLS, Kind.SENS, Kind.VOLUME, Kind.HIT] and is_visible_in_tree():
 		queue_redraw()
+
+## HIT: 방금 타격음을 들려줬다
+func strike() -> void:
+	_struck = _t
 
 func _draw() -> void:
 	match kind:
@@ -33,8 +49,12 @@ func _draw() -> void:
 		Kind.SPEED:
 			_draw_dial(GameConst.HISPEED_MIN, GameConst.HISPEED_MAX, GameConst.HISPEED_STEP, 5)
 			draw_string(Ui.font(true, 600), size * 0.5 + Vector2(-100.0, 22.0), "%.1f" % value, HORIZONTAL_ALIGNMENT_CENTER, 200.0, 62, Ui.TEXT)
-		Kind.LEVEL:
+		Kind.VOLUME:
 			_draw_dial(0.0, 1.0, 0.05, 5)
+			_draw_levels()
+		Kind.HIT:
+			_draw_dial(0.0, 1.0, 0.05, 5)
+			_draw_hit()
 		Kind.OFFSET:
 			_draw_offset()
 		Kind.SENS:
@@ -72,6 +92,46 @@ func _draw_offset() -> void:
 		draw_line(c, p, Color(NoteView.TAP_COLOR, 0.7), 2.0, true)
 	_diamond(p, 8.0, NoteView.TAP_COLOR.lightened(0.4))
 	_text(Vector2(p.x, c.y + r * 0.42 + 9.0), "노트", Color(NoteView.TAP_COLOR, 0.9))
+
+## 음량: 지금 스피커로 나가는 소리의 크기가 왼쪽으로 흘러간다 (음량을 줄이면 같이 낮아진다)
+func _draw_levels() -> void:
+	var c: Vector2 = size * 0.5
+	var r: float = size.y * 0.5
+	var gap: float = r * 1.2 / (LEVELS - 1)
+	for i in LEVELS:
+		var k: float = float(i) / (LEVELS - 1)
+		var h: float = maxf(_levels[i] * r * 0.75, 0.7)
+		var x: float = c.x + (i - (LEVELS - 1) * 0.5) * gap
+		var col := Color(Ui.VIOLET.lerp(Ui.MAGENTA, k).lightened(0.25), smoothstep(0.0, 0.3, k) * (1.0 - 0.6 * smoothstep(0.92, 1.0, k)))
+		draw_line(Vector2(x, c.y - h), Vector2(x, c.y + h), col, 1.6, true)
+
+## 타격음: 판정선에 놓인 노트에서 소리가 퍼져 나간다. 클수록 멀리 간다. 값을 바꿀 때마다(= 소리가 날 때마다) 한 번 울린다
+func _draw_hit() -> void:
+	var r: float = size.y * 0.5
+	var c: Vector2 = size * 0.5 + Vector2(0.0, r * 0.12)
+	var since: float = _t - _struck
+	var ring: float = exp(-since * 3.0)
+	_axis(c, r * 0.78, Color(1, 1, 1, 0.5))
+	for i in 4:
+		var far: float = (i + 1) / 4.0
+		var a: float = clampf((value - far + 0.25) * 4.0, 0.0, 1.0)
+		if a <= 0.0:
+			break
+		var wave: float = exp(-pow((since * 1.6 - far) * 5.0, 2.0)) if since < 2.0 else 0.0
+		var col: Color = Ui.GOLD.lerp(Color.WHITE, wave * 0.5)
+		var pts := PackedVector2Array()
+		var cols := PackedColorArray()
+		var w: float = r * (0.2 + far * 0.38)
+		for j in 33:
+			var t: float = j / 32.0 * PI
+			pts.append(c + Vector2(-cos(t) * w, -sin(t) * w * 0.78))
+			cols.append(Color(col, a * pow(sin(t), 1.2) * (0.62 - far * 0.32 + wave * 0.6)))
+		draw_polyline_colors(pts, cols, 1.6, true)
+	var half: float = r * 0.17
+	var lift: float = r * 0.045
+	var tap: Color = NoteView.TAP_COLOR.lerp(Color.WHITE, 0.35 + ring * 0.65)
+	Ui.smooth_poly(self, PackedVector2Array([c + Vector2(-half * 0.88, -lift * 2.2), c + Vector2(half * 0.88, -lift * 2.2), c + Vector2(half, lift), c + Vector2(-half, lift)]),
+		PackedColorArray([Color(tap, 0.55), Color(tap, 0.55), tap, tap]))
 
 ## 감도: 같은 마우스 움직임(위)에 커서(아래)가 얼마나 움직이는지
 func _draw_sens() -> void:

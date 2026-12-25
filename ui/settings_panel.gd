@@ -34,7 +34,7 @@ const GLOW_SPAN := 1.75             # 빛이 그려지는 사각형 (원반 반�
 
 const GLYPHS := {
 	"offset": MenuGlyphs.Kind.OFFSET, "sens": MenuGlyphs.Kind.SENS, "controller": MenuGlyphs.Kind.PAD, "keys": MenuGlyphs.Kind.KEYS,
-	"volume": MenuGlyphs.Kind.LEVEL, "hit": MenuGlyphs.Kind.LEVEL, "fullscreen": MenuGlyphs.Kind.SCREEN}
+	"volume": MenuGlyphs.Kind.VOLUME, "hit": MenuGlyphs.Kind.HIT, "fullscreen": MenuGlyphs.Kind.SCREEN}
 
 var _root: Control
 var _glass: ColorRect                # 여닫는 동안의 바탕: 뒤 화면이 흐리게 비친다
@@ -392,6 +392,8 @@ func _on_row_value(v: float, key: String) -> void:
 		"hit":
 			Settings.hit_volume = v
 			App.sfx("hit_tap", v)
+			if is_instance_valid(_glyph):
+				_glyph.strike()
 		"controller":
 			Settings.controller = v > 0.5
 		"fullscreen":
@@ -472,10 +474,10 @@ class _Row extends Control:
 			_val.text = "켬" if v > 0.5 else "끔"
 		elif String(_spec["fmt"]) == "pct":
 			_val.text = "%d%%" % roundi(v * 100.0)
-		else:
-			_val.text = String(_spec["fmt"]) % v
 		elif String(_spec["fmt"]) == "ms":
 			_val.text = Ui.signed_ms(v)
+		else:
+			_val.text = String(_spec["fmt"]) % v
 		_color_value()
 
 	func _color_value() -> void:
