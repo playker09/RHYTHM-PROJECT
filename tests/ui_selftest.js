@@ -246,6 +246,22 @@
       ok('보관: 버린 것도 목록에는 있다', dlg.open && document.querySelectorAll('#keepList button').length >= 1, document.querySelector('#keepMsg').textContent);
       document.querySelector('#keepClose').click(); window.confirm = real; }
 
+    { // 마구 조작하기(2026-12-25)에서 나온 것들. 원래 채보로 되돌려 놓고 끝낸다
+      const keep = JSON.stringify(S.chart), bpm0 = S.timing.bpmAt(0); S.snap = 16; S.sel.clear();
+      P.mutate(() => { S.chart.notes = [{ id: 9101, type: 'tap', time: 30, lane: 0 }, { id: 9102, type: 'tap', time: 2000, lane: 1 }, { id: 9103, type: 'field', keys: [{ time: 4000, center: 0.5, width: 0.3 }, { time: 4030, center: 0.6, width: 0.3 }] }]; });
+      const nt = (id) => S.chart.notes.find((n) => n.id === id);
+      S.sel = new Set([9101]); key('ArrowDown', { shiftKey: true });
+      ok('곡 시작보다 앞으로는 안 옮긴다', nt(9101).time === 30, nt(9101).time);
+      P.setBpmHere(195.5); S.sel = new Set([9103]); key('q');
+      ok('격자에 맞춰도 필드 키프레임이 같은 시각으로 붙지 않는다', nt(9103).keys[1].time - nt(9103).keys[0].time > 0.5, JSON.stringify(nt(9103).keys));
+      S.sel.clear(); P.setTool('select'); S.cur = 1500; await sleep(60);
+      ev('mousedown', P.laneCx(1), P.yOf(2000)); ev('mousemove', P.laneCx(1), P.yOf(2500)); const moved = nt(9102).time, u = S.undo.length;
+      key('z', { ctrlKey: true }); ev('mousemove', P.laneCx(1), P.yOf(2900)); ev('mouseup', P.laneCx(1), P.yOf(2900));
+      ok('끄는 도중에 되돌리면 거기서 끝난다', moved > 2100 && nt(9102).time === 2000 && S.undo.length === u - 1, `${moved} ${nt(9102).time} ${S.undo.length - u}`);
+      S.sel = new Set([9102]); ev('mousedown', P.laneCx(1), P.yOf(2000), { shiftKey: true });
+      ok('Shift+클릭으로 선택에서 빼면 끌리지 않는다', !S.sel.has(9102) && !S.drag); ev('mouseup', P.laneCx(1), P.yOf(2000));
+      P.mutate(() => { S.chart = JSON.parse(keep); }); S.sel.clear(); ok('원래대로', S.timing.bpmAt(0) === bpm0); }
+
     // 오류가 있으면 저장 거부
     P.mutate(() => { S.chart.notes.push({ id: 9999, type: 'tap', time: 1, lane: 7 }); });
     const before = JSON.stringify((await (await fetch('/api/chart?song=sample&t=' + encodeURIComponent(window.__TOKEN))).json()).chart);

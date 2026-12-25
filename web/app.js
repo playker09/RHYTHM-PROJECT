@@ -88,6 +88,7 @@
     return k;
   }
   function restore(snap) {
+    S.drag = null; // 끌고 있는 도중에 되돌렸으면 거기서 놓은 것으로 친다
     S.chart = JSON.parse(snap);
     if (!Array.isArray(S.chart.effects)) S.chart.effects = [];
     if (!S.chart.effects.some((f) => f.id === S.fxSel)) S.fxSel = null;
@@ -260,7 +261,7 @@
         n.keys.forEach((k, i) => {
           const r = snapT(k.time);
           const lo = i > 0 ? n.keys[i - 1].time : -Infinity, hi = i < n.keys.length - 1 ? n.keys[i + 1].time : Infinity;
-          if (r > lo && r < hi) { if (Math.round(r) !== Math.round(k.time)) moved++; k.time = r; }
+          if (r > lo + 0.5 && r < hi - 0.5) { if (Math.round(r) !== Math.round(k.time)) moved++; k.time = r; }
         });
       } else {
         n.time = q(n.time);
@@ -286,6 +287,7 @@
     const list = selNotes();
     if (!list.length) return;
     const d = steps * stepMsAt(S.cur);
+    if (Math.min(...list.map(noteStart)) + d < 0) return toast('곡 시작보다 앞으로는 옮길 수 없습니다');
     mutate(() => list.forEach((n) => {
       if (n.type === 'field') n.keys.forEach((k) => { k.time += d; });
       else { n.time += d; if (n.type === 'hold') n.end += d; }
@@ -838,6 +840,7 @@
     if (e.shiftKey) { S.sel.has(n.id) ? S.sel.delete(n.id) : S.sel.add(n.id); }
     else if (!S.sel.has(n.id)) { S.sel.clear(); S.sel.add(n.id); }
     renderPanels(); invalidate();
+    if (!S.sel.has(n.id)) return; // Shift+클릭으로 선택에서 뺐다
     const snap0 = snapshot();
     if (h0.part === 'key') S.drag = { type: 'key', note: n, idx: h0.idx, edge: h0.edge, snap0 };
     else if (h0.part === 'end') S.drag = { type: 'holdEnd', note: n, snap0 };
