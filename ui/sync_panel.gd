@@ -271,7 +271,8 @@ func _finish() -> void:
 	_ring.visible = false
 	_list.select(0, false)
 	_note.text = "노트에 맞춰 눌러서 확인해 보세요"
-	var hints: Array = [["↑↓", "선택"], ["Enter", "확인"], ["Esc", _leave_name()]]
+	var by_tab: bool = KEY_UP in Settings.lane_keys or KEY_DOWN in Settings.lane_keys
+	var hints: Array = [["Tab" if by_tab else "↑↓", "선택"], ["Enter", "확인"], ["Esc", _leave_name()]]
 	if not (KEY_LEFT in Settings.lane_keys or KEY_RIGHT in Settings.lane_keys):      # 레인에 쓰는 화살표는 노트를 치는 키다
 		hints.insert(2, ["←→", "1 ms 씩 고치기"])
 	_fill_foot(hints)
@@ -381,6 +382,9 @@ func _input(event: InputEvent) -> void:
 		KEY_ESCAPE:
 			if not k.echo:
 				_cancel()
+		KEY_TAB:      # ↑↓ 를 레인에 쓰는 사람도 고를 수 있게
+			if _measured and not k.echo:
+				_list.step(1)
 		KEY_LEFT, KEY_RIGHT:      # 누르고 있으면 계속 바뀐다
 			if _measured:
 				_nudge(-1.0 if k.physical_keycode == KEY_LEFT else 1.0)

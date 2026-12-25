@@ -61,6 +61,9 @@ func select(i: int, with_sound: bool = true) -> void:
 		App.sfx("move")
 	highlighted.emit(current_id())
 
+func step(by: int) -> void:
+	select(posmod(_index + by, _items.size()))
+
 func activate() -> void:
 	_flash = 1.0
 	activated.emit(current_id())
@@ -69,9 +72,9 @@ func activate() -> void:
 func handle_key(event: InputEventKey) -> bool:
 	match event.physical_keycode:
 		KEY_UP:
-			select(posmod(_index - 1, _items.size()))
+			step(-1)
 		KEY_DOWN:
-			select(posmod(_index + 1, _items.size()))
+			step(1)
 		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
 			if event.alt_pressed:
 				return false      # Alt+Enter = 전체 화면 (App)
