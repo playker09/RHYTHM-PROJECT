@@ -11,6 +11,7 @@ var _disc: EclipseDisc
 var _info: VBoxContainer             # 원반 아래 설명
 var _info_shade: SoftShade
 var _foot: Control
+var _shown: String = ""              # 지금 원반에 띄운 항목
 var _info_tween: Tween
 
 func _ready() -> void:
@@ -66,13 +67,15 @@ func _build_disc() -> void:
 	Ui.reveal(_info, 0.45, 0.5)
 
 func _process(_delta: float) -> void:
-	var asking: bool = _ask.is_open() or _sync.visible
-	if asking == _list.visible:
-		# 질문이나 싱크 맞추기가 떠 있는 동안: 메뉴 글자는 비우고 원반에 튜토리얼 그림만 남긴다
+	# 질문이나 싱크 맞추기가 떠 있는 동안: 메뉴 글자는 비우고, 질문이면 원반에 튜토리얼 그림만 남긴다
+	var want: String = "tutorial" if _ask.is_open() else _list.current_id()
+	if want != _shown:
+		_show(want)
+	var covered: bool = _ask.is_open() or _sync.visible
+	if covered == _list.visible:
 		for c: CanvasItem in [_list, _info, _info_shade, _foot]:
-			c.visible = not asking
-		_show("tutorial" if asking else _list.current_id())
-		if not asking:
+			c.visible = not covered
+		if not covered:
 			Ui.reveal(_list, 0.0, 0.25)
 			Ui.reveal(_foot, 0.0, 0.25)
 	_disc.follow(_world.stage.eclipse_rect())
@@ -84,6 +87,7 @@ func _process(_delta: float) -> void:
 
 ## 고른 메뉴 항목의 내용을 원반에 띄운다
 func _show(id: String, animated: bool = true) -> void:
+	_shown = id
 	_disc.swap(_fill_disc.bind(id), animated)
 	if _info_tween != null and _info_tween.is_valid():
 		_info_tween.kill()
