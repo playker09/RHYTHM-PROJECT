@@ -289,6 +289,8 @@
       const c = mk(AC.generate(synth, tm, off, { diff, air: true, seed, density: seed % 2 ? 1 : 1.5 }).notes.map((n, i) => ({ ...n, id: i + 1 })));
       const errs = C.validate(c).filter((i) => i.level === 'error');
       if (errs.length) return `${diff} ${seed} ${errs[0].msg}`;
+      const ts = c.notes.filter((n) => n.type !== 'field').map((n) => n.time).sort((a, b) => a - b), near = ts.findIndex((v, i) => i && v !== ts[i - 1] && v - ts[i - 1] < 20);
+      if (near > 0) return `${diff} ${seed} ${ts[near - 1]}ms 와 ${ts[near]}ms`; // 바뀌는 자리에 거의 같은 시각의 노트 두 개
     }
     return true;
   });
