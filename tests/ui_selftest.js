@@ -297,6 +297,8 @@
       inp.dispatchEvent(new Event('change')); inp.blur(); await frames();
       const alive = x2.isConnected; x2.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); if (alive) x2.click(); await frames();
       ok('BPM 을 넣고 바로 ×2 를 눌러도 넣은 값의 두 배가 된다', alive && S.chart.timing[1].bpm === 100 && tab().querySelector('input').value === '100', `${alive} ${S.chart.timing[1].bpm}`);
+      const undo0 = S.undo.length, dirty0 = S.dirty, snap0 = S.snap; S.snap = 16; S.dirty = false; S.sel = new Set([990001]); key('q');
+      ok('이미 격자에 맞은 노트에 Q 를 눌러도 되돌리기 칸과 저장 표시가 생기지 않는다', S.undo.length === undo0 && !S.dirty && S.chart.notes[0].time === 1000); S.snap = snap0; S.dirty = dirty0;
       S.sel = new Set([990001]); const snap = S.snap; S.snap = 16; key('ArrowUp', { shiftKey: true }); S.snap = snap;
       ok('노트를 한 칸 옮길 때는 노트가 있는 구간의 BPM 을 쓴다', S.chart.notes[0].time === 1125, S.chart.notes[0].time);
       PT.mutate(() => { const o = JSON.parse(keep); S.chart.timing = o.timing; S.chart.notes = o.notes; }); S.sel.clear(); PT.setCur(0); await frames(); }

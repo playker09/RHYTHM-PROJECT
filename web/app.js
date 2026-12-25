@@ -267,8 +267,8 @@
     const list = S.sel.size ? selNotes() : S.chart.notes;
     if (!list.length) return;
     let moved = 0;
-    mutate(() => list.forEach((n) => {
-      const q = (v) => { const r = snapT(v); if (Math.round(r) !== Math.round(v)) moved++; return r; };
+    const next = list.map((src) => {
+      const n = JSON.parse(JSON.stringify(src)), q = (v) => { const r = snapT(v); if (Math.round(r) !== Math.round(v)) moved++; return r; };
       if (n.type === 'field') {
         n.keys.forEach((k, i) => {
           const r = snapT(k.time);
@@ -279,7 +279,10 @@
         n.time = q(n.time);
         if (n.type === 'hold') n.end = Math.max(q(n.end), n.time + stepMsAt(n.time));
       }
-    }));
+      return n;
+    });
+    if (!moved) return toast(`${list.length}개 모두 이미 격자에 맞아 있습니다`); // 되돌리기 칸과 저장 표시를 만들지 않는다
+    mutate(() => list.forEach((n, i) => Object.assign(n, next[i])));
     toast(`${list.length}개 중 ${moved}곳을 ${S.snap ? '1/' + S.snap : ''} 격자에 맞췄습니다`);
   }
   function deleteSelected() {
