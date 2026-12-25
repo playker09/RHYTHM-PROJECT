@@ -250,7 +250,7 @@ func _pause() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	hud.visible = false      # 점수/판정 글자와 얼어붙은 타격 빛이 메뉴 뒤에 비치지 않게
 	hit_fx.visible = false
-	pause_menu.open_pause(_title, clampf(conductor.get_song_time_ms(), 0.0, _chart_end_ms), _chart_end_ms, stage.eclipse_rect())
+	pause_menu.open_pause(_title, clampf(conductor.get_song_time_ms(), 0.0, _chart_end_ms), _chart_end_ms, stage.eclipse_rect)
 
 ## 다른 창이 앞으로 나오면 곡이 혼자 흘러가지 않게 멈춘다
 func _notification(what: int) -> void:

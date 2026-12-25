@@ -93,8 +93,8 @@ func _input(event: InputEvent) -> void:
 			# "다시 시작"을 고르면 씬이 바로 다시 로드돼 이 노드가 트리에서 빠진다
 			get_viewport().set_input_as_handled()
 
-## title = 멈춘 곡, now_ms / end_ms = 멈춘 위치와 곡 길이, disc = 일식 원반 자리(화면 px, Stage.eclipse_rect())
-func open_pause(title: String, now_ms: float, end_ms: float, disc: Rect2) -> void:
+## title = 멈춘 곡, now_ms / end_ms = 멈춘 위치와 곡 길이, disc = 일식 원반 자리를 주는 함수 (Stage.eclipse_rect. 멈춘 동안 창 크기가 바뀌어도 따라간다)
+func open_pause(title: String, now_ms: float, end_ms: float, disc: Callable) -> void:
 	_where.text = title
 	_dial.setup(now_ms, end_ms, disc)
 	_speed.refresh()
@@ -222,13 +222,22 @@ class _Dial extends Control:
 	var _now: float = 0.0
 	var _end: float = 1.0
 	var _rect := Rect2()
+	var _disc := Callable()
 
-	func setup(now_ms: float, end_ms: float, disc: Rect2) -> void:
+	func setup(now_ms: float, end_ms: float, disc: Callable) -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_now = now_ms
 		_end = maxf(end_ms, 1.0)
-		_rect = disc
+		_disc = disc
+		_rect = disc.call()
 		queue_redraw()
+
+	func _process(_delta: float) -> void:
+		if is_visible_in_tree() and _disc.is_valid():
+			var r: Rect2 = _disc.call()
+			if not r.is_equal_approx(_rect):
+				_rect = r
+				queue_redraw()
 
 	func _draw() -> void:
 		var c: Vector2 = _rect.get_center()
