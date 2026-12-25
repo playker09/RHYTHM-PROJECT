@@ -286,6 +286,21 @@
       const d0 = S.dirty; S.dirty = true; await P.save(); window.fetch = real; HTMLAnchorElement.prototype.click = click;
       ok('예전 창에서 저장하면 파일로 남긴다', got === `${S.diff.toLowerCase()}.json` && S.dirty && !document.querySelector('#toast').textContent.includes('forbidden'), got); S.dirty = d0; }
 
+    { // 곡 · BPM 탭: 지금 빨간 선이 있는 구간의 BPM 을 다룬다
+      const keep = JSON.stringify(S.chart), frames = () => sleep(80), tab = () => document.querySelector('#tab-song .row.tight');
+      document.querySelector('#tabs button[data-tab=song]').click();
+      PT.mutate(() => { S.chart.timing = [{ time: 0, bpm: 120 }, { time: 8000, bpm: 60 }]; S.chart.notes = [{ id: 990001, type: 'tap', lane: 0, time: 1000 }]; });
+      PT.setCur(12000); await frames();
+      ok('빨간 선을 다른 BPM 구간으로 옮기면 BPM 칸도 따라온다', tab().querySelector('input').value === '60', tab().querySelector('input').value);
+      const inp = tab().querySelector('input'), x2 = [...tab().querySelectorAll('button')].find((b) => b.textContent === '×2');
+      inp.focus(); inp.value = '50'; x2.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      inp.dispatchEvent(new Event('change')); inp.blur(); await frames();
+      const alive = x2.isConnected; x2.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); if (alive) x2.click(); await frames();
+      ok('BPM 을 넣고 바로 ×2 를 눌러도 넣은 값의 두 배가 된다', alive && S.chart.timing[1].bpm === 100 && tab().querySelector('input').value === '100', `${alive} ${S.chart.timing[1].bpm}`);
+      S.sel = new Set([990001]); const snap = S.snap; S.snap = 16; key('ArrowUp', { shiftKey: true }); S.snap = snap;
+      ok('노트를 한 칸 옮길 때는 노트가 있는 구간의 BPM 을 쓴다', S.chart.notes[0].time === 1125, S.chart.notes[0].time);
+      PT.mutate(() => { const o = JSON.parse(keep); S.chart.timing = o.timing; S.chart.notes = o.notes; }); S.sel.clear(); PT.setCur(0); await frames(); }
+
     { // 파일 끌어다 놓기
       const osu = 'osu file format v14\n[General]\nMode: 3\n[Difficulty]\nCircleSize:4\n[TimingPoints]\n0,500,4,2,1,60,1,0\n[HitObjects]\n64,192,1000,1,0\n', dlg = document.querySelector('#dlgOsu'), info = () => document.querySelector('#osuInfo').textContent, opened = async () => { for (let i = 0; i < 80 && !dlg.open; i++) await sleep(50); };
       const drop = (names) => { const dt = new DataTransfer(); names.forEach((n) => dt.items.add(new File([osu], n))); const e = new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }); document.body.dispatchEvent(e); return e.defaultPrevented; };

@@ -103,7 +103,13 @@
   function undo() { if (S.draft) return dropKey(); if (!S.undo.length) return; S.redo.push(snapshot()); restore(S.undo.pop()); }
   function redo() { if (!S.redo.length) return; S.undo.push(snapshot()); restore(S.redo.pop()); }
 
-  let panelQueued = false;
+  let panelQueued = false, pressing = false;
+  // 오른쪽 패널의 버튼을 누르고 있는 동안에는 패널을 다시 그리지 않는다. 값을 넣고 바로 버튼을 누르면, 칸을 벗어날 때 패널이 새로 그려져 그 클릭이 사라졌다
+  window.addEventListener('mousedown', (e) => { pressing = e.target !== canvas; }, true);
+  const released = () => { if (pressing) { pressing = false; if (panelQueued) setTimeout(flushPanels, 0); } };
+  window.addEventListener('mouseup', released, true);
+  window.addEventListener('blur', released);
+  function flushPanels() { if (pressing || !panelQueued) return; panelQueued = false; renderPanels(); }
   function changed() {
     S.dirty = true; S.seq += 1; S.load = null;
     S.timing = new Timing(S.chart.timing);
@@ -113,7 +119,7 @@
     if (S.song && au && !S.audioFiles.includes(au)) S.issues.push({ level: 'warn', t: null, ids: [], msg: `곡 폴더에 ${au} 파일이 없습니다 — 이대로면 게임의 곡 목록에 나오지 않습니다 (곡 · BPM 탭의 audio)` });
     S.stats = Core.stats(S.chart);
     invalidate();
-    if (!panelQueued) { panelQueued = true; requestAnimationFrame(() => { panelQueued = false; renderPanels(); }); }
+    if (!panelQueued) { panelQueued = true; requestAnimationFrame(flushPanels); }
   }
 
   /* ------------------------------------------------------------ 좌표 */
@@ -1637,9 +1643,12 @@
       h('div', { class: 'hint' }, '연출은 채보 파일의 effects 에 저장되고 게임에서 나옵니다. 툴의 테스트 화면에는 나오지 않습니다.'));
   }
 
+  /** 곡 · BPM 탭에 보이는 BPM 이 어느 구간 것인지. 빨간 선이 다른 BPM 구간으로 가면 다시 그린다 (updateClock) */
+  let songSeg = '';
+  const segKey = () => { const g = S.timing.segment(Math.max(0, S.cur)); return g.index + ':' + g.bpm; };
   function renderSong() {
-    const el = $('#tab-song'), m = S.chart.meta;
-    if (el.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return; // 입력 중 포커스 유지
+    const el = $('#tab-song'), m = S.chart.meta, at = document.activeElement;
+    if (el.contains(at) && at.tagName === 'INPUT' && at.type !== 'checkbox') return; // 입력 중 포커스 유지
     el.replaceChildren();
     const set = (k, conv) => (e) => mutate(() => { m[k] = conv ? conv(e.target.value) : e.target.value; });
     const form = h('div', { class: 'form' });
@@ -1655,7 +1664,8 @@
     row('difficulty', h('input', { value: S.diff, disabled: true, title: '난이도는 파일(ez/nm/hd.json)로 정해집니다. 위쪽 EZ/NM/HD 버튼으로 바꾸세요' }));
     const song = curSong();
     const others = DIFFS.filter((d) => d !== S.diff && song && song.charts[d]);
-    const seg = S.timing.segment(Math.max(0, S.cur)), off = +m.offset || 0;
+    const segNow = () => S.timing.segment(Math.max(0, S.cur)), seg = segNow(), off = +m.offset || 0;
+    songSeg = segKey();
     el.append(
       h('h4', {}, '박자 맞추기'),
       h('div', { class: 'hint' }, '박자선(가로 격자)이 노래의 박과 맞아야 스냅이 쓸모 있습니다. ① BPM → ② 첫 박 → ③ 메트로놈으로 확인.'),
@@ -1663,8 +1673,8 @@
       h('div', { class: 'sub' }, '① BPM (빠르기)'),
       h('div', { class: 'row tight' },
         numField(seg.bpm, (v) => setBpmHere(v), { step: 0.01, min: 0.01, title: '지금 위치의 BPM' }),
-        h('button', { onclick: () => setBpmHere(seg.bpm / 2), title: '박자선이 두 배로 촘촘할 때' }, '÷2'),
-        h('button', { onclick: () => setBpmHere(seg.bpm * 2), title: '박자선이 절반만 있을 때' }, '×2')),
+        h('button', { onclick: () => setBpmHere(segNow().bpm / 2), title: '박자선이 두 배로 촘촘할 때' }, '÷2'),
+        h('button', { onclick: () => setBpmHere(segNow().bpm * 2), title: '박자선이 절반만 있을 때' }, '×2')),
       h('div', { id: 'tapOut', class: 'tapout' }),
       h('div', { class: 'sub' }, '② 첫 박 위치 (박자선을 앞뒤로 옮기기)'),
       h('div', { class: 'hint' }, '왼쪽 파형에서 첫 박(소리가 터지는 곳)을 빨간 선에 맞춘 뒤 누르세요. Ctrl+휠로 확대하면 잘 보입니다.'),
@@ -2192,6 +2202,7 @@
   }
 
   function updateClock() {
+    if (S.tab === 'song' && !pressing && segKey() !== songSeg) renderSong();
     $('#clock').textContent = `${beatLabel(S.cur)} · ${fmtTime(S.cur)} · ${S.timing.bpmAt(S.cur)}BPM`;
   }
   function setMetro(on) {
