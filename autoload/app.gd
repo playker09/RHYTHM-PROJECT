@@ -324,13 +324,16 @@ func get_record(chart_path: String) -> Dictionary:
 	var cfg := ConfigFile.new()
 	if cfg.load(RECORDS_PATH) != OK or not cfg.has_section(chart_path):
 		return {}
+	var num := func(key: String) -> float:      # 파일이 망가져 숫자가 아니면 0
+		var v: Variant = cfg.get_value(chart_path, key, 0)
+		return float(v) if (v is float or v is int) else 0.0
 	return {
-		"score": int(cfg.get_value(chart_path, "score", 0)),
+		"score": int(num.call("score")),
 		"rank": str(cfg.get_value(chart_path, "rank", "")),
-		"max_combo": int(cfg.get_value(chart_path, "max_combo", 0)),
-		"rate": float(cfg.get_value(chart_path, "rate", 0.0)),
-		"full_combo": bool(cfg.get_value(chart_path, "full_combo", false)),
-		"plays": int(cfg.get_value(chart_path, "plays", 0)),
+		"max_combo": int(num.call("max_combo")),
+		"rate": num.call("rate"),
+		"full_combo": cfg.get_value(chart_path, "full_combo", false) is bool and cfg.get_value(chart_path, "full_combo", false),
+		"plays": int(num.call("plays")),
 	}
 
 ## 플레이 횟수는 항상 올리고, 점수/등급은 최고 점수일 때만 갱신한다. 갱신했으면 true.

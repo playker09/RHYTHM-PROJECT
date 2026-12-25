@@ -25,17 +25,24 @@ func load_settings() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(PATH) != OK:
 		return
-	offset_ms = cfg.get_value("sync", "offset_ms", offset_ms)
-	sensitivity = cfg.get_value("input", "sensitivity", sensitivity)
-	hispeed = cfg.get_value("play", "hispeed", hispeed)
-	field_grace_ms = cfg.get_value("play", "field_grace_ms", field_grace_ms)
-	volume = cfg.get_value("audio", "volume", volume)
-	hit_volume = cfg.get_value("audio", "hit_volume", hit_volume)
-	fullscreen = cfg.get_value("display", "fullscreen", fullscreen)
-	controller = cfg.get_value("input", "controller", controller)
+	offset_ms = _read(cfg, "sync", "offset_ms", offset_ms, -GameConst.OFFSET_MAX_MS, GameConst.OFFSET_MAX_MS)
+	sensitivity = _read(cfg, "input", "sensitivity", sensitivity, 0.2, 3.0)
+	hispeed = _read(cfg, "play", "hispeed", hispeed, GameConst.HISPEED_MIN, GameConst.HISPEED_MAX)
+	field_grace_ms = _read(cfg, "play", "field_grace_ms", field_grace_ms, 0.0, 1000.0)
+	volume = _read(cfg, "audio", "volume", volume, 0.0, 1.0)
+	hit_volume = _read(cfg, "audio", "hit_volume", hit_volume, 0.0, 1.0)
+	fullscreen = _read(cfg, "display", "fullscreen", fullscreen)
+	controller = _read(cfg, "input", "controller", controller)
 	lane_keys = LaneKeys.sanitize(cfg.get_value("input", "lane_keys", []))
-	tutorial_asked = cfg.get_value("play", "tutorial_asked", tutorial_asked)
-	sync_asked = cfg.get_value("play", "sync_asked", tutorial_asked)      # 이 값이 없던 때부터 하던 사람에게는 띄우지 않는다
+	tutorial_asked = _read(cfg, "play", "tutorial_asked", tutorial_asked)
+	sync_asked = _read(cfg, "play", "sync_asked", tutorial_asked)      # 이 값이 없던 때부터 하던 사람에게는 띄우지 않는다
+
+## 저장된 값. 종류가 다르면(파일이 망가졌으면) 지금 값 그대로, 숫자는 범위 안으로
+static func _read(cfg: ConfigFile, section: String, key: String, now: Variant, lo: float = -INF, hi: float = INF) -> Variant:
+	var v: Variant = cfg.get_value(section, key, now)
+	if now is bool:
+		return v if v is bool else now
+	return clampf(float(v), lo, hi) if (v is float or v is int) else now
 
 func save_settings() -> void:
 	var cfg := ConfigFile.new()
