@@ -283,6 +283,15 @@
     }
     return (counts[0] < counts[1] && counts[1] < counts[2]) || JSON.stringify(counts);
   });
+  t('[auto] 변속곡: BPM 이 마디 중간에 바뀌어도 노트가 겹치지 않는다', () => {
+    const off = -Math.round(tempo.firstBeatMs), tm = new C.Timing([{ time: 0, bpm: 128 }, { time: 3751, bpm: 97 }, { time: 6226, bpm: 64 }, { time: 9040, bpm: 210 }, { time: 12184, bpm: 128 }]);
+    for (const diff of ['EZ', 'NM', 'HD']) for (let seed = 1; seed <= 40; seed++) {
+      const c = mk(AC.generate(synth, tm, off, { diff, air: true, seed, density: seed % 2 ? 1 : 1.5 }).notes.map((n, i) => ({ ...n, id: i + 1 })));
+      const errs = C.validate(c).filter((i) => i.level === 'error');
+      if (errs.length) return `${diff} ${seed} ${errs[0].msg}`;
+    }
+    return true;
+  });
 
   /* ---------------- .osu 불러오기 ---------------- */
   // 150 BPM(한 박 400ms), 첫 박 1000ms. 레인 x = 64/192/320/448. 마지막 두 줄은 같은 레인 겹침

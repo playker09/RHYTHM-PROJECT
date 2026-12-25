@@ -232,7 +232,7 @@
       const eighth = Math.abs(pos - 0.5) < 0.01;
       const w = g.strong ? 1.25 : g.onBeat ? 1.1 : eighth ? 0.95 : 0.78;
       return { t: g.t, beat, onBeat: g.onBeat, raw: peak(f.novelty, f, A(g.t), 30), w };
-    });
+    }).filter((s, i, a) => !a[i + 1] || a[i + 1].t - s.t >= Math.min(30, (s.beat * 2) / P.div)); // BPM 이 바뀌는 자리: 앞 구간의 마지막 칸이 새 구간 첫 칸과 몇 ms 차이로 겹치면 새 구간 것만
     const p95 = percentile(slots.map((s) => s.raw), 0.95) || 1;
     // 조용한 구간도 비지 않게: 주변 ±4초 최댓값과 전체 기준을 섞어 정규화
     for (let i = 0, lo = 0, hi = 0; i < slots.length; i++) {
@@ -280,7 +280,7 @@
       const nextT = next ? next.t : to;
       const level0 = peak(f.rms, f, A(t), 30);
       if (nextT - t >= P.holdBeats * s.beat && level0 > 0 && mean(f.rms, f, A(t), A(nextT - s.beat * 0.5)) >= 0.55 * level0) {
-        const end = Math.round(timing.snap(nextT - s.beat * 0.5, P.div));
+        const end = Math.min(Math.round(timing.snap(nextT - s.beat * 0.5, P.div)), Math.round(nextT) - 60); // BPM 이 바뀌면 붙는 격자가 다음 노트 바로 앞일 수 있다
         if (end - t >= s.beat * 0.5) {
           notes.push({ type: 'hold', time: t, end, lane });
           busy[lane] = end;
