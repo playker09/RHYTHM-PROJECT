@@ -16,6 +16,7 @@ const MAGENTA := Color("ff4f9e")
 const CYAN := Color("62f2e6")
 const GOLD := Color("ffdd8a")
 const RED := Color("ff5a66")
+const PRESSED := Color("cbc1ff")      # 흰 슬랩을 고르거나 가리킬 때 물드는 색
 const SLANT := 0.28
 
 const GRADE_COLORS: Array[Color] = [GOLD, CYAN, RED]
@@ -295,7 +296,7 @@ static func button(text: String, primary: bool = false) -> Button:
 	b.add_theme_color_override("font_hover_color", INK)
 	b.add_theme_color_override("font_pressed_color", INK)
 	b.add_theme_stylebox_override("normal", _btn_style(TEXT if primary else Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.34)))
-	b.add_theme_stylebox_override("hover", _btn_style(CYAN if primary else TEXT, TEXT))
+	b.add_theme_stylebox_override("hover", _btn_style(PRESSED if primary else TEXT, TEXT))
 	b.add_theme_stylebox_override("pressed", _btn_style(MAGENTA, MAGENTA))
 	b.mouse_entered.connect(func(): App.sfx("move"))
 	return b

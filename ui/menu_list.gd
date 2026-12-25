@@ -124,4 +124,4 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	Ui.draw_slab(self, 0.0, _slab_w, _slab_y + 6.0, _slab_y + _row_h - 6.0, Ui.TEXT.lerp(Ui.CYAN, _flash))
+	Ui.draw_slab(self, 0.0, _slab_w, _slab_y + 6.0, _slab_y + _row_h - 6.0, Ui.TEXT.lerp(Ui.PRESSED, _flash))
