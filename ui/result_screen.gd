@@ -82,7 +82,9 @@ func build(score: ScoreManager, song: Dictionary, new_record: bool, best: Dictio
 	var title := Ui.song(String(song["title"]), 28)
 	Ui.ellipsis(title)
 	names.add_child(title)
-	names.add_child(Ui.t(String(song["artist"]), 14, Ui.TEXT_2))
+	var artist := Ui.t(String(song["artist"]), 14, Ui.TEXT_2)
+	Ui.ellipsis(artist)      # 줄이지 않으면 긴 이름이 오른쪽 판정 수를 화면 밖으로 민다
+	names.add_child(artist)
 	var slot: int = int(song.get("diff", -1))
 	if slot >= 0:
 		var chip := Ui.diff_chip(slot, int(song.get("level", 0)), true, 13)
