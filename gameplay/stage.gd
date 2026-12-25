@@ -54,7 +54,7 @@ var _stone_mat: ShaderMaterial
 var _shard_mat: ShaderMaterial
 var _post_mat: ShaderMaterial
 var _light: bool = false            # 플레이 구도: 가벼운 하늘/수면/마무리 셰이더를 쓴다
-var _glitch: float = 0.0
+var _glitch: float = 0.0            # 연출 글리치 1
 var _blur: float = 0.0              # 지금 화면 흐림 (mip 단계)
 var _bays: Array[Node3D] = []       # 기둥 + 아치 한 칸 (물에 비친 복사본 포함)
 var _towers: Array[Node3D] = []     # 바깥 탑 (반 칸 어긋남)
@@ -162,16 +162,20 @@ func _pick_post() -> void:
 	else:
 		_post_mat.shader = POST_PLAY_SHADER if _light and _glitch <= 0.0 else POST_SHADER
 
-## 채보 연출 값. flash = 왼쪽/오른쪽 발광(0~1, 기둥 + 화면 가장자리 빛), glitch = 화면 글리치(0~1).
-## 전부 0 이면 원래 화면 그대로다.
-func set_fx(flash_left: float, flash_right: float, glitch: float) -> void:
+## 채보 연출 값. flash = 왼쪽/오른쪽 발광(0~1, 기둥 + 화면 가장자리 빛). 0 이면 원래 화면 그대로다.
+func set_fx(flash_left: float, flash_right: float) -> void:
 	_stone_mat.set_shader_parameter("flash", Vector2(flash_left, flash_right))
-	if (glitch > 0.0) != (_glitch > 0.0):
-		_glitch = glitch
-		_pick_post()
-	_glitch = glitch
-	_post_mat.set_shader_parameter("glitch", glitch)
 	_post_mat.set_shader_parameter("flash", Vector2(flash_left, flash_right))
+
+## 연출 글리치 1: 3D 화면만 가로 띠로 밀리고 빨강/파랑이 갈라진다 (0~1). HUD 까지 찢는 글리치 2 는 GlitchView 가 그린다.
+func set_glitch(v: float) -> void:
+	if v == _glitch:
+		return
+	var swap: bool = (v > 0.0) != (_glitch > 0.0)
+	_glitch = v
+	if swap:
+		_pick_post()
+	_post_mat.set_shader_parameter("glitch", v)
 
 ## 하늘 전체 밝기 (1 = 기본)
 func set_sky_energy(v: float) -> void:

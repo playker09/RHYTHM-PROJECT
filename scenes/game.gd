@@ -37,6 +37,7 @@ var pause_menu: PauseMenu
 var highway: Highway
 var hit_fx: HitFx
 var effects: EffectTrack
+var glitch: GlitchView
 var air_alert: AirAlert
 var air_marker: AirMarker
 var spectrum: SongSpectrum
@@ -122,6 +123,9 @@ func _ready() -> void:
 	_timing = chart.timing
 	_title = chart.title
 
+	glitch = GlitchView.new()
+	add_child(glitch)      # HUD 위, 일시정지 메뉴 아래
+
 	pause_menu = PauseMenu.new()
 	if _tutorial:
 		pause_menu.quit_name = "메인 메뉴로"
@@ -144,6 +148,7 @@ func _ready() -> void:
 	hud.warm_up()
 	hit_fx.warm_up()
 	field_renderer.warm_up()
+	glitch.warm_up()
 	conductor.play(stream, 0.0, maxf(GameConst.LEAD_IN_MS - _go_ms + chart.offset_ms + Settings.offset_ms, MIN_LEAD_MS))
 
 func _process(_delta: float) -> void:
@@ -162,7 +167,9 @@ func _process(_delta: float) -> void:
 	stage.sync((now - _main.x) * speed, 240000.0 / _main.y * speed, pulse)
 	# 채보 연출: 곡 시간에서 바로 계산해 넘긴다 (판정과 무관). 회전은 하이웨이와 타격 이펙트만 돈다
 	var fx: Dictionary = effects.sample(now)
-	stage.set_fx(fx["flash_l"], fx["flash_r"], fx["glitch"])
+	stage.set_fx(fx["flash_l"], fx["flash_r"])
+	stage.set_glitch(0.0 if _finished else fx["glitch1"])
+	glitch.set_state(0.0 if _finished else fx["glitch"], fx["glitch_t"], _timing.beat_in_segment(now), stage.eclipse_rect())
 	highway.set_flash(fx["flash_l"], fx["flash_r"])
 	var alert: Vector4 = air_alert.sample(now, field.cursor_x)    # 스카이 알림 (판정과 무관): 커서에서 본 다음 Flick 의 쪽
 	highway.set_air_alert(maxf(alert.x * alert.y, alert.z * alert.w))
@@ -255,6 +262,8 @@ func _pause() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	hud.visible = false      # 점수/판정 글자와 얼어붙은 타격 빛이 메뉴 뒤에 비치지 않게
 	hit_fx.visible = false
+	glitch.visible = false
+	stage.set_glitch(0.0)
 	pause_menu.open_pause(_title, clampf(conductor.get_song_time_ms(), 0.0, _chart_end_ms), _chart_end_ms, stage.eclipse_rect)
 
 ## 다른 창이 앞으로 나오면 곡이 혼자 흘러가지 않게 멈춘다

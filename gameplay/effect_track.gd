@@ -11,9 +11,9 @@ var _effects: Array[Dictionary] = []
 func setup(effects: Array[Dictionary]) -> void:
 	_effects = effects
 
-## {flash_l, flash_r, glitch: 0~1, spin: 라디안(+ = 화면에서 반시계)}
+## {flash_l, flash_r, glitch1: 0~1 (글리치 1), glitch: 0~1 (글리치 2), glitch_t: 글리치 2 가 시작된 지 몇 ms, spin: 라디안(+ = 화면에서 반시계)}
 func sample(now_ms: float) -> Dictionary:
-	var out := {"flash_l": 0.0, "flash_r": 0.0, "glitch": 0.0, "spin": 0.0}
+	var out := {"flash_l": 0.0, "flash_r": 0.0, "glitch1": 0.0, "glitch": 0.0, "glitch_t": 0.0, "spin": 0.0}
 	for e in _effects:
 		var t: float = now_ms - float(e["time"])
 		if t < 0.0:
@@ -26,11 +26,15 @@ func sample(now_ms: float) -> Dictionary:
 					out["flash_l"] = maxf(out["flash_l"], v)
 				if e["side"] != "left":
 					out["flash_r"] = maxf(out["flash_r"], v)
-			"glitch":
+			"glitch1", "glitch":
 				var span: float = maxf(dur, GLITCH_MIN_MS)
 				if t < span:
 					var tail: float = 1.0 - smoothstep(0.8, 1.0, t / span)
-					out["glitch"] = maxf(out["glitch"], clampf(e["strength"], 0.0, 1.0) * tail)
+					var g: float = clampf(e["strength"], 0.0, 1.0) * tail
+					if g > out[e["type"]]:
+						out[e["type"]] = g
+						if e["type"] == "glitch":
+							out["glitch_t"] = t
 			"spin":
 				var p: float = t / maxf(dur, 1.0)
 				if p < 1.0:

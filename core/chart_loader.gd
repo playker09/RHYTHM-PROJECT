@@ -266,7 +266,8 @@ static func _num(v: Variant, fallback: float = NAN) -> float:
 ## 연출 종류별 기본값 (패턴 툴 web/core.js 의 FX 와 같다)
 const FX_DEFAULTS := {
 	"flash": {"duration": 0.0, "side": "left", "strength": 1.0},
-	"glitch": {"duration": 500.0, "strength": 0.5},
+	"glitch1": {"duration": 500.0, "strength": 0.5},      # 글리치 1: 3D 화면만 띠로 밀린다
+	"glitch": {"duration": 500.0, "strength": 0.5},       # 글리치 2: 박자에 맞춰 HUD 까지 찢어진다
 	"spin": {"duration": 2000.0, "turns": 1.0, "dir": "cw"},
 }
 
@@ -334,6 +335,7 @@ static func _parse_note(d: Dictionary) -> NoteData:
 			fld.time = float(keys[0]["time"])
 			fld.end_time = float(keys[keys.size() - 1]["time"])
 			fld.noise = clampf(float(d["noise"]), 0.0, 1.0) if _is_num(d.get("noise")) else 0.0
+			fld.noise_style = 1 if _num(d.get("noise_style"), 2.0) == 1.0 else 2
 			return fld
 	return _bad(d)
 

@@ -43,6 +43,14 @@ func bpm_max() -> float:
 func beat_ms_at(t: float) -> float:
 	return 60000.0 / bpm_at(t)
 
+## 지금 BPM 구간이 시작된 뒤 지난 박 수와 박 길이(ms)
+func beat_in_segment(t: float) -> Vector2:
+	var from: int = 0
+	for i in _times.size():
+		if _times[i] <= t:
+			from = i
+	return Vector2((t - _times[from]) * _bpms[from] / 60000.0, 60000.0 / _bpms[from])
+
 ## 시각 t 까지 지난 박 수 (BPM 변화 반영). 첫 포인트 이전은 첫 BPM으로 외삽한다.
 func beat_at(t: float) -> float:
 	var beats: float = 0.0

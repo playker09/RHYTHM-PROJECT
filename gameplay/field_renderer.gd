@@ -3,6 +3,7 @@ extends Node
 ## 보이는 Field 노트에 FieldView를 배정한다. 뷰는 재사용한다.
 
 var time_fn: Callable
+var timing: TimingMap                # 지직거리는 필드가 박자를 타게
 
 var _fields: Array[NoteData] = []
 var _first: int = 0
@@ -12,6 +13,7 @@ var _views: Dictionary = {}          # NoteData -> FieldView
 var _free: Array[FieldView] = []
 
 func setup(chart: ChartData, parent: Node3D, controller: FieldController) -> void:
+	timing = chart.timing
 	_parent = parent
 	_controller = controller
 	for n in chart.notes:
@@ -22,8 +24,13 @@ func setup(chart: ChartData, parent: Node3D, controller: FieldController) -> voi
 func warm_up() -> void:
 	if _fields.is_empty():
 		return
+	var n: NoteData = _fields[0]
+	for f in _fields:
+		if f.noise > 0.0:                    # 지직거리는 필드는 쓰는 셰이더가 하나 더 많다
+			n = f
+			break
 	var v: FieldView = _acquire()
-	v.draw(_fields[0], _fields[0].time, GameConst.SCROLL_UNITS_PER_SEC / 1000.0, 2000.0, false)
+	v.draw(n, n.time, GameConst.SCROLL_UNITS_PER_SEC / 1000.0, 2000.0, false)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	v.visible = false
@@ -33,6 +40,8 @@ func _process(_delta: float) -> void:
 	var now: float = time_fn.call()
 	var speed: float = GameConst.SCROLL_UNITS_PER_SEC * Settings.hispeed / 1000.0
 	var lookahead: float = GameConst.VIEW_DEPTH / speed
+	var beat: Vector2 = timing.beat_in_segment(now)
+	var pulse: Vector3 = GlitchPulse.at(beat.x, beat.y)
 	while _first < _fields.size() and _fields[_first].end_time < now:
 		_release(_fields[_first])
 		_first += 1
@@ -48,7 +57,7 @@ func _process(_delta: float) -> void:
 			view = _acquire()
 			_views[n] = view
 		var active: bool = n.time <= now
-		view.draw(n, now, speed, lookahead, active and _controller.is_outside)
+		view.draw(n, now, speed, lookahead, active and _controller.is_outside, pulse)
 
 func _acquire() -> FieldView:
 	var v: FieldView = _free.pop_back() if not _free.is_empty() else _make()

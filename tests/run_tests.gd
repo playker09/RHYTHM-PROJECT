@@ -22,6 +22,7 @@ func _init() -> void:
 	test_score_rank()
 	test_field_logic()
 	test_field_noise()
+	test_glitch_pulse()
 	test_field_flow()
 	test_flick_logic()
 	test_flick_flow()
@@ -237,6 +238,12 @@ func test_effects() -> void:
 	track.setup(fx)
 	var s: Dictionary = track.sample(999.0)
 	_check(s["flash_r"] == 0.0 and s["glitch"] == 0.0 and s["spin"] == 0.0, "nothing before first effect")
+	var both := EffectTrack.new()
+	both.setup(ChartLoader.parse_effects([{"type": "glitch1", "time": 0, "strength": 0.4}, {"type": "glitch", "time": 100, "strength": 0.8}]))
+	var g: Dictionary = both.sample(50.0)
+	_check(is_equal_approx(g["glitch1"], 0.4) and g["glitch"] == 0.0, "glitch 1 only")
+	g = both.sample(150.0)
+	_check(is_equal_approx(g["glitch1"], 0.4) and is_equal_approx(g["glitch"], 0.8) and is_equal_approx(g["glitch_t"], 50.0), "glitch 1 and 2 at the same time")
 	s = track.sample(1000.0)
 	_check(is_equal_approx(s["flash_r"], 1.0) and s["flash_l"] == 0.0, "flash right only")
 	_check(track.sample(1200.0)["flash_r"] < 1.0 and track.sample(1500.0)["flash_r"] == 0.0, "flash fades out")
@@ -436,12 +443,22 @@ func test_field_noise() -> void:
 	_check(ChartLoader._parse_note(raw).noise == 0.0, "field noise bad value = 0")
 	raw.erase("noise")
 	_check(ChartLoader._parse_note(raw).noise == 0.0, "field noise default 0")
-	var a := FieldTears.sample(f, 4100.0, 5900.0, 4100.0)
-	var good := a.size() > 40
+	var a := FieldTears.sample(f, 4100.0, 5900.0, GlitchPulse.at(8.2, 500.0))
+	var good := a.size() > 15
 	for p in a:
-		good = good and p[0] >= 4100.0 and p[1] <= 5900.0 and p[1] > p[0] and p[3] > p[2]
+		good = good and p[0] >= 4100.0 and p[1] <= 5900.0 and p[1] > p[0] and p[3] > p[2] and p[5] > p[4]
 	_check(good, "field tears stay inside time range")
-	_check(a == FieldTears.sample(f, 4100.0, 5900.0, 4100.0) and a != FieldTears.sample(f, 4100.0, 5900.0, 4400.0), "field tears depend on song time only")
+	_check(a == FieldTears.sample(f, 4100.0, 5900.0, GlitchPulse.at(8.2, 500.0)) and a != FieldTears.sample(f, 4100.0, 5900.0, GlitchPulse.at(8.8, 500.0)), "field tears depend on song time only")
+
+func test_glitch_pulse() -> void:
+	var map := TimingMap.new([{"time": 0, "bpm": 120}, {"time": 4000, "bpm": 200}])
+	var at := func(t: float) -> Vector3:
+		var b: Vector2 = map.beat_in_segment(t)
+		return GlitchPulse.at(b.x, b.y)
+	_check(at.call(500.0).x == 4.0 and at.call(500.0).y == 1.0, "glitch strongest on the beat")
+	_check(is_equal_approx(at.call(550.0).y, 0.6) and is_equal_approx(at.call(600.0).y, 0.32), "glitch settles after the hit")
+	_check(is_equal_approx(at.call(750.0).y, 0.85), "glitch off-beat weaker")
+	_check(at.call(4000.0).x == 0.0 and at.call(4000.0).y == 1.0, "glitch restarts at a new BPM segment")
 
 func test_field_flow() -> void:
 	var chart := ChartData.new()

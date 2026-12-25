@@ -1,7 +1,7 @@
 shader_type canvas_item;
 render_mode unshaded, blend_premul_alpha;
 // 화면 마무리, 플레이 화면용: 화면을 읽지 않고 겹쳐 그린다. GPU 가 화면 복사본을 만들지 않아 가볍다.
-// post.gdshaderinc 와 같은 비네트/발광/그레인/어둡게. 화면을 읽어야 하는 색수차와 글리치는 없다 (글리치가 켜지면 Stage 가 post.gdshader 로 바꾼다).
+// post.gdshaderinc 와 같은 비네트/발광/그레인/어둡게. 화면을 읽어야 하는 색수차와 글리치 1 은 없다 (글리치 1 이 켜지면 Stage 가 post.gdshader 로 바꾼다).
 uniform float dim = 0.0;
 uniform float vignette = 0.55;
 uniform vec2 flash = vec2(0.0);

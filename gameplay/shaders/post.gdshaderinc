@@ -3,7 +3,7 @@
 uniform float dim = 0.0;            // 0~1 잉크색으로 덮는 정도
 uniform float aberration = 0.3;
 uniform float vignette = 0.55;
-uniform float glitch = 0.0;         // 0~1 연출용 글리치
+uniform float glitch = 0.0;         // 0~1 연출용 글리치 1 (글리치 2 는 GlitchView)
 uniform vec2 flash = vec2(0.0);     // 연출 발광 (왼쪽, 오른쪽) 0~1: 화면 가장자리에서 번지는 빛
 uniform vec3 flash_left = vec3(0.56, 0.48, 1.0);
 uniform vec3 flash_right = vec3(1.0, 0.31, 0.62);
