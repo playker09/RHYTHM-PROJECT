@@ -2042,6 +2042,40 @@
     inp.addEventListener('cancel', () => inp.remove());
     inp.click();
   }
+  /** 파일 이름에 적힌 난이도 ("menu HD.osu", "곡 [NM].osu"). 없으면 '' */
+  const diffInName = (name) => ((/(?:^|[^a-z])(ez|nm|hd)(?=[^a-z]|$)/i.exec(String(name || '').replace(/\.[^.]*$/, '')) || [])[1] || '').toUpperCase();
+
+  /* 파일을 창에 끌어다 놓기: .osu = 바닥 노트 불러오기, 노래 = 새 곡. 막지 않으면 브라우저가 그 파일을 열어 툴 화면이 사라진다 */
+  const fileDrag = (e) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files') && !(e.target instanceof HTMLInputElement && e.target.type === 'file'); // 새 곡 창의 파일 칸에는 그대로 놓을 수 있다
+  window.addEventListener('dragover', (e) => {
+    if (!fileDrag(e)) return;
+    e.preventDefault();
+    const busy = !!document.querySelector('dialog[open]');
+    e.dataTransfer.dropEffect = busy ? 'none' : 'copy';
+    document.body.classList.toggle('dropping', !busy);
+  });
+  window.addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('dropping'); });
+  window.addEventListener('drop', (e) => {
+    document.body.classList.remove('dropping');
+    if (!fileDrag(e)) return;
+    e.preventDefault();
+    if (!document.querySelector('dialog[open]')) dropFiles([...e.dataTransfer.files]);
+  });
+  async function dropFiles(files) {
+    const ext = (f) => (/\.[^.]+$/.exec(f.name) || [''])[0].toLowerCase(), list = files.filter((f) => ext(f) === '.osu');
+    const song = files.find((f) => ['.wav', '.ogg', '.mp3'].includes(ext(f)));
+    if (list.length) { // 난이도별로 여러 개를 놓으면 지금 난이도의 것
+      const f = list.find((x) => diffInName(x.name) === S.diff) || list[0];
+      return openOsu(await f.text(), f.name);
+    }
+    if (song) {
+      const name = song.name.replace(/\.[^.]+$/, ''), dt = new DataTransfer(), folder = name.replace(/[<>:"/\\|?*\x00-\x1f\s]+/g, ' ').slice(0, 80).replace(/^[ .]+|[ .]+$/g, '');
+      dt.items.add(song);
+      $('#newFolder').value = folder; $('#newTitle').value = name; $('#newArtist').value = ''; $('#newAudio').files = dt.files;
+      return $('#dlgNew').showModal();
+    }
+    toast(files.some((f) => ext(f) === '.json') ? '채보(.json)는 게임의 charts/곡 폴더에 넣고 곡 목록에서 여세요' : '.osu 파일이나 노래(wav / ogg / mp3)를 놓으세요', 4000);
+  }
   const isFloor = (n) => n.type === 'tap' || n.type === 'hold';
   function openOsu(text, name) {
     if (!S.song) return toast('먼저 곡을 여세요');
@@ -2055,7 +2089,7 @@
       // 옆 박자로 잘못 붙지 않게 한 박의 1/8 까지만 옮겨 본다
       auto = AutoChart.attackShift(chans, b.sampleRate, data.notes.map((n) => n.time), Math.round(Math.min(60, 60000 / data.points[0].bpm / 8)));
     }
-    osu = { data, auto };
+    osu = { data, auto, diff: diffInName(name) };
     const taps = data.notes.filter((n) => n.type === 'tap').length;
     const floor = S.chart.notes.filter(isFloor).length, air = S.chart.notes.length - floor, fx = S.chart.effects.length;
     $('#osuDiff').textContent = `— ${S.diff}`;
@@ -2078,6 +2112,7 @@
     if (use && S.chart.notes.some((n) => !isFloor(n))) warn.push('⚠ 박자선이 바뀌면 이미 찍은 공중 노트의 박자가 어긋날 수 있습니다.');
     if (!use && !r.sameBpm) warn.push('⚠ 파일과 지금 채보의 BPM 이 달라 박자선에 맞출 수 없습니다. 노트가 격자에서 벗어납니다.');
     if (S.audioDur && last > S.audioDur + 1000) warn.push('⚠ 노트가 노래보다 깁니다. 다른 노래의 채보인지 확인하세요.');
+    if (osu.diff && osu.diff !== S.diff) warn.push(`⚠ 파일 이름은 ${osu.diff} 인데 지금 난이도는 ${S.diff} 입니다.`);
     if (r.dropped) warn.push(`겹치거나 노래 시작 전인 노트 ${r.dropped}개는 뺍니다.`);
     $('#osuNote').textContent = warn.join(' ');
   }
@@ -2212,7 +2247,7 @@
   // 자동 테스트/디버그용 훅
   window.PT = {
     S, L, Core, startTest, closeTest, openAuto, runAuto, openOsu, runOsu, addAudio, hit, mutate, changed, canvas, yOf, xAir, laneCx, setTool, save, undo, redo, commitDraft, mirrorSelected, deleteSelected, repeatSelected, cutSelected, paste,
-    fxHit, fxSubW, quantizeSelected, audioEl, mergeNoisy, glitchOver, setBpmHere, nudgeOffset, setDownbeatHere, detectTempo, setRec, setMetro, beatLabel, snapT,
+    dropFiles, fxHit, fxSubW, quantizeSelected, audioEl, mergeNoisy, glitchOver, setBpmHere, nudgeOffset, setDownbeatHere, detectTempo, setRec, setMetro, beatLabel, snapT,
     toggleLoop, setLoop, clearLoop, play, stop, setCur, openSong, keepNow, openKeeps, handLoad, mapY,
     validate: () => Core.validate(S.chart, { durationMs: S.audioDur }),
   };

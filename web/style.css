@@ -90,6 +90,7 @@ td input { width: 100%; padding: 2px 4px; }
 
 dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 18px; min-width: 380px; }
 dialog::backdrop { background: #0009; }
+body.dropping::after { content: '.osu = 바닥 노트 불러오기 · 노래 = 새 곡 만들기'; position: fixed; inset: 10px; display: grid; place-items: center; background: #0b0d15cc; border: 2px dashed var(--accent, #7c8cff); border-radius: 10px; font-size: 18px; z-index: 50; pointer-events: none; }
 dialog form { display: flex; flex-direction: column; gap: 10px; }
 dialog h3 { margin: 0 0 4px; }
 dialog label { flex-direction: column; align-items: stretch; }

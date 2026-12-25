@@ -286,6 +286,16 @@
       const d0 = S.dirty; S.dirty = true; await P.save(); window.fetch = real; HTMLAnchorElement.prototype.click = click;
       ok('예전 창에서 저장하면 파일로 남긴다', got === `${S.diff.toLowerCase()}.json` && S.dirty && !document.querySelector('#toast').textContent.includes('forbidden'), got); S.dirty = d0; }
 
+    { // 파일 끌어다 놓기
+      const osu = 'osu file format v14\n[General]\nMode: 3\n[Difficulty]\nCircleSize:4\n[TimingPoints]\n0,500,4,2,1,60,1,0\n[HitObjects]\n64,192,1000,1,0\n', dlg = document.querySelector('#dlgOsu'), info = () => document.querySelector('#osuInfo').textContent, opened = async () => { for (let i = 0; i < 80 && !dlg.open; i++) await sleep(50); };
+      const drop = (names) => { const dt = new DataTransfer(); names.forEach((n) => dt.items.add(new File([osu], n))); const e = new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }); document.body.dispatchEvent(e); return e.defaultPrevented; };
+      const all = drop(['a EZ.osu', 'a NM.osu', 'a HD.osu']); await opened(); const mine = dlg.open && info().includes(`a ${S.diff}.osu`); dlg.close();
+      const other = S.diff === 'HD' ? 'EZ' : 'HD'; drop([`a [${other}].osu`]); await opened(); const warn = document.querySelector('#osuNote').textContent.includes(other); dlg.close();
+      ok('.osu 를 끌어다 놓으면 지금 난이도 것을 불러오고, 이름의 난이도가 다르면 알린다', all && mine && warn, `${all} ${mine} ${warn}`);
+      const nw = document.querySelector('#dlgNew'); drop(['Don\'t: Stop?.mp3']); await sleep(50);
+      ok('노래를 놓으면 새 곡 창이 채워진다', nw.open && document.querySelector('#newFolder').value === "Don't Stop" && document.querySelector('#newAudio').files.length === 1, document.querySelector('#newFolder').value); nw.close();
+      ok('다른 파일을 놓아도 화면이 바뀌지 않는다', drop(['x.png']) && !nw.open && !dlg.open); }
+
     { // 다른 프로그램이 같은 채보 파일을 고쳤을 때. 끝나면 파일과 화면을 원래대로
       const real = window.confirm, url = '/api/chart?song=sample&diff=' + S.diff + '&t=' + encodeURIComponent(window.__TOKEN);
       const read = async () => (await (await fetch(url)).json()).chart, orig = await read(), keep = JSON.stringify(S.chart);
