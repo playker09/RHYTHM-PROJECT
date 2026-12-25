@@ -64,6 +64,8 @@ func open(first_run: bool = false, instant: bool = false) -> void:
 		_build()
 	_was_flat = get_viewport().disable_3d
 	App.hush_music(true)
+	if is_instance_valid(_conductor):      # 닫히는 도중에 다시 열었다
+		_conductor.queue_free()
 	_conductor = Conductor.new()
 	add_child(_conductor)
 	_conductor.finished.connect(_play)
