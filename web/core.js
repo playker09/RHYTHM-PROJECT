@@ -21,14 +21,20 @@
     FLICK_MIN_GAP_MS: 260,
     FLICK_REVERSE_GAP_MS: 350,
     MAX_CURSOR_SPEED: 3.0,
+    FIELD_HAND_LAG_MS: 100, // 필드 길을 따라가는 손이 늦는 정도
+    FIELD_GRACE_MS: 150,    // 필드에서 벗어나도 MISS 가 아닌 시간 (게임 Settings.field_grace_ms 기본값)
+    LOAD_STEP_MS: 250,      // 손 부담(handLoad)을 재는 간격
+    LOAD_WINDOW_MS: 1000,   // 한 번에 보는 길이
+    BUSY_LEFT: { EZ: 2, NM: 3, HD: 4 }, // 양손 겹침(busySpans) 기준: 왼손 = 초당 바닥 노트 수
+    BUSY_RIGHT: 1,                      //                          오른손 = 초당 공중 움직임
     // 같은 레인에서 이보다 가까운 노트는 같은 노트로 본다 (스냅 없이 찍은 노트를 복붙한 뒤 격자에 또 찍으면 몇 ms 차이로 겹친다).
     // 게임은 한 번 누르면 한 노트만 판정하므로 이런 쌍은 쳐도 하나가 MISS. 20ms = 초당 50연타라 실제 패턴과 겹치지 않는다
     SAME_NOTE_MS: 20,
   };
 
-  /* 연출 효과(채보 JSON 최상위 `effects` 배열). 게임(ChartLoader)은 아직 이 키를 읽지 않는다 — 저장만 된다.
+  /* 연출 효과(채보 JSON 최상위 `effects` 배열). 게임(ChartLoader.parse_effects)이 읽어서 화면에 낸다.
    * 한 항목 = { type, time(ms), duration(ms, 0 = 한 번 터지고 끝), ...종류별 값 }.
-   * 종류를 추가/변경하면 게임 쪽 구현과 CLAUDE.md "연출 효과 형식"도 같이 맞춘다. (지금 목록은 임시) */
+   * 종류를 추가/변경하면 게임 쪽 구현과 CLAUDE.md "연출 효과 형식"도 같이 맞춘다. */
   const FX = {
     flash: { name: '발광', short: '발광', color: '#ffd95a', dur: 0, params: { side: 'left', strength: 1 }, opts: { side: ['left', 'right', 'both'] },
       help: 'side = 어느 쪽에서 빛나는지, strength = 세기(0~1)' },
@@ -260,6 +266,71 @@
     return Object.assign({ meta, timing, notes }, effects.length ? { effects } : {}, chart.extra || {});
   }
 
+  /** 필드 길을 0.1초 늦게, 정해진 빠르기 안에서 따라가는 손이 놓치는(= MISS 가 뜨는) 구간들. 가까운 것은 하나로 묶는다.
+   *  반환: [{ t(벗어난 시각), end, from, to(그 사이 길의 중심), lost(놓친 시간 ms) }] */
+  function fieldLosses(note) {
+    const STEP = 5, out = [], t0 = noteStart(note), t1 = noteEnd(note);
+    let x = note.keys[0].center, since = null;
+    const close = (t) => {
+      if (since != null && t - since > K.FIELD_GRACE_MS) {
+        const last = out[out.length - 1], lost = t - since - K.FIELD_GRACE_MS;
+        if (last && since - last.end < 500) { last.end = t; last.lost += lost; }
+        else out.push({ t: since, end: t, from: fieldAt(note, Math.max(t0, since - STEP)).center, to: fieldAt(note, Math.min(t1, since + K.FIELD_GRACE_MS)).center, lost });
+      }
+      since = null;
+    };
+    for (let t = t0; t <= t1; t += STEP) {
+      const goal = fieldAt(note, Math.max(t0, t - K.FIELD_HAND_LAG_MS)).center, max = K.MAX_CURSOR_SPEED * STEP / 1000;
+      x += clamp(goal - x, -max, max);
+      const a = fieldAt(note, t);
+      if (Math.abs(x - a.center) <= a.width / 2 + 1e-6) close(t);
+      else if (since == null) since = t;
+    }
+    close(t1);
+    return out;
+  }
+
+  /** 곡 전체의 손 부담을 K.LOAD_STEP_MS 간격으로 잰다. 각 값은 그 시각 앞뒤 0.5초(K.LOAD_WINDOW_MS)를 본 것.
+   *  left = 초당 바닥 노트 수. right = 초당 공중 움직임: 플릭 하나 = 1, 필드를 따라 화면 폭의 1/4 을 움직이면 1.
+   *  필드 안에 머물 수 있으면 움직이지 않은 것으로 친다 (넓은 필드가 조금 흔들리는 것은 부담이 아니다).
+   *  반환: { step, left: Float32Array, right: Float32Array, maxLeft, maxRight, L, R(칸마다 센 값) } */
+  function handLoad(chart, endMs) {
+    const step = K.LOAD_STEP_MS, n = Math.max(1, Math.ceil(endMs / step) + 1), L = new Float32Array(n), R = new Float32Array(n);
+    const put = (a, t, v) => { const i = Math.floor(t / step); if (i >= 0 && i < n) a[i] += v; };
+    for (const o of chart.notes) {
+      if ((o.type === 'tap' || o.type === 'hold') && isNum(o.time)) put(L, o.time, 1);
+      else if (o.type === 'flick' && isNum(o.time)) put(R, o.time, 1);
+      else if (o.type === 'field' && Array.isArray(o.keys) && o.keys.length > 1) {
+        let x = o.keys[0].center;
+        for (let t = noteStart(o), e = noteEnd(o); t <= e; t += 20) {
+          const a = fieldAt(o, t), w = a.width / 2, nx = clamp(x, a.center - w, a.center + w);
+          if (nx !== x) { put(R, t, Math.abs(nx - x) * 4); x = nx; }
+        }
+      }
+    }
+    // i 번째 값 = [i*step - 창/2, i*step + 창/2) 의 합을 초당으로
+    const half = K.LOAD_WINDOW_MS / 2 / step, perSec = 1000 / K.LOAD_WINDOW_MS;
+    const smooth = (a) => { const o = new Float32Array(n); for (let i = 0; i < n; i++) { let v = 0; for (let j = Math.max(0, i - half); j < Math.min(n, i + half); j++) v += a[j]; o[i] = v * perSec; } return o; };
+    const left = smooth(L), right = smooth(R), top = (a) => a.reduce((m, v) => Math.max(m, v), 0);
+    return { step, left, right, maxLeft: top(left), maxRight: top(right), L, R };
+  }
+
+  /** 왼손이 바쁘게 치는 도중에 오른손도 움직여야 하는 구간들: [{ start, end, left(가장 높은 값), right }].
+   *  바닥이 끝나고 공중이 이어받는 자리(왼손 노트가 앞뒤 한쪽에만 있다)는 넣지 않는다. 1초 안에 다시 이어지면 하나로 묶는다. */
+  function busySpans(load, diff) {
+    const out = [], minLeft = K.BUSY_LEFT[diff] || K.BUSY_LEFT.NM;
+    const any = (a, i, j) => { for (let k = Math.max(0, i); k < Math.min(a.length, j); k++) if (a[k] > 0) return true; return false; };
+    for (let i = 0; i < load.left.length; i++) {
+      if (load.left[i] < minLeft - 1e-3 || load.right[i] < K.BUSY_RIGHT - 1e-3) continue;
+      if (!any(load.R, i - 1, i + 1) || !any(load.L, i - 2, i) || !any(load.L, i, i + 2)) continue;
+      const t = i * load.step, last = out[out.length - 1];
+      if (last && t - last.end <= 1000) { last.end = t; last.left = Math.max(last.left, load.left[i]); last.right = Math.max(last.right, load.right[i]); }
+      else out.push({ start: t, end: t, left: load.left[i], right: load.right[i] });
+    }
+    for (const s of out) { s.start = Math.max(0, s.start - load.step); s.end += load.step; }
+    return out;
+  }
+
   /* ---------------- 검증 ---------------- */
   /** 반환: [{ level:'error'|'warn'|'info', msg, t, ids }]. error 가 있으면 저장 불가. */
   function validate(chart, opts) {
@@ -347,6 +418,12 @@
       }
       curX = f.keys[f.keys.length - 1].center;
       curT = noteEnd(f);
+    }
+
+    // 필드 안에서 길이 순간이동하거나 너무 빨리 꺾이는 곳 (휴리스틱)
+    for (const f of fields) {
+      if (f.keys.some((k) => !isNum(k.width) || !isNum(k.center))) continue;
+      for (const l of fieldLosses(f)) add('warn', `field @${fmt(l.t)}: 길이 ${l.from.toFixed(2)} → ${l.to.toFixed(2)} 로 너무 빨리 움직여 따라가다 놓치기 쉽습니다 (${fmt(l.t)}~${fmt(l.end)})`, l.t, [f.id]);
     }
 
     // flick: 필드 안 배치 / 간격 / 방향 급변
@@ -497,5 +574,5 @@
     return buf;
   }
 
-  root.Core = { K, FX, FX_TYPES, Timing, clamp, round3, isNum, noteStart, noteEnd, fieldAt, fieldNoise, fieldTears, flickWidth, newId, defaultChart, fromJSON, toJSON, validate, stats, dedupeLanes, parseOsu, convertOsu, wavBytes };
+  root.Core = { K, FX, FX_TYPES, Timing, clamp, round3, isNum, noteStart, noteEnd, fieldAt, fieldLosses, handLoad, busySpans, fieldNoise, fieldTears, flickWidth, newId, defaultChart, fromJSON, toJSON, validate, stats, dedupeLanes, parseOsu, convertOsu, wavBytes };
 })(typeof window !== 'undefined' ? window : globalThis);

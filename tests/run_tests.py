@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -98,6 +99,8 @@ def run_server():
     audio = bytes(range(256)) * 40
     (root / "charts" / "demo" / "song.wav").write_bytes(audio)
     launcher.State.root = root
+    local = os.environ.get("LOCALAPPDATA")
+    os.environ["LOCALAPPDATA"] = str(root / "local")  # 자동 보관이 사용자의 실제 폴더에 섞이지 않게
     srv = launcher.make_server(0)
     port = srv.server_address[1]
     dup = launcher.make_server(port)
@@ -181,6 +184,53 @@ def run_server():
     check("[srv] 오디오 확장자 제한", c == 400)
     c, b, _ = req("/api/audio?song=new_song&name=a.ogg", b"OggS")
     check("[srv] 새 곡 폴더 + 오디오 생성", c == 200 and (root / "charts" / "new_song" / "a.ogg").is_file())
+
+    # 자동 보관
+    keep = lambda n, song="demo", diff="NM": req(f"/api/keep?song={song}&diff={diff}", json.dumps({**good, "notes": good["notes"][:n]}).encode("utf-8"))
+    keeps = lambda diff="NM": json.loads(req(f"/api/keeps?song=demo&diff={diff}")[1])
+    before = (root / "charts" / "demo" / "nm.json").read_bytes()
+    check("[보관] 처음엔 비어 있고 물어볼 것도 없다", keeps()["items"] == [] and keeps()["pending"] is False)
+    c, b, _ = keep(2)
+    first = json.loads(b)["name"]
+    k = keeps()
+    check("[보관] 저장하지 않은 작업은 다시 열 때 물어본다", c == 200 and k["pending"] is True and k["items"][0]["notes"] == 2, k)
+    check("[보관] 게임 폴더의 채보는 건드리지 않는다", (root / "charts" / "demo" / "nm.json").read_bytes() == before
+          and not [p for p in (root / "charts" / "demo").iterdir() if p.name.startswith("20")])
+    keep(3)
+    check("[보관] 3분 안에는 한 파일에 덮어쓴다", [(i["name"], i["notes"]) for i in keeps()["items"]] == [(first, 3)])
+    c, b, _ = req(f"/api/keep?song=demo&diff=NM&name={first}")
+    check("[보관] 되살리기", c == 200 and len(json.loads(b)["chart"]["notes"]) == 3)
+    check("[보관] 난이도마다 따로", keeps("EZ")["items"] == [])
+    time.sleep(0.05)
+    req("/api/chart?song=demo&diff=NM", json.dumps(good).encode("utf-8"))
+    k = keeps()
+    check("[보관] 저장하고 나면 묻지 않는다 (목록에는 남는다)", k["pending"] is False and len(k["items"]) == 1, k)
+    time.sleep(0.05)
+    keep(1)
+    check("[보관] 저장한 뒤에 또 고치면 다시 묻는다", keeps()["pending"] is True)
+    time.sleep(0.05)
+    req("/api/keep-settle?song=demo&diff=NM", b"{}")
+    check("[보관] 버리기로 하면 묻지 않는다", keeps()["pending"] is False)
+    c1, _, _ = keep(1, "..%2F..")
+    c2, _, _ = req("/api/keep?song=demo&diff=NM&name=..%2F..%2Fconfig.json")
+    c3, _, _ = req("/api/keep?song=demo&diff=NM", b"[1]")
+    c4, _, _ = req("/api/keep?song=demo&diff=NM", b"{}", token=False)
+    check("[보관] 이상한 곡 이름/파일 이름/내용은 거부", [c1, c2, c3, c4] == [400, 400, 400, 403], [c1, c2, c3, c4])
+    kd = root / "pick"
+    kd.mkdir()
+    now = time.mktime((2026, 1, 2, 12, 0, 0, 0, 0, -1))
+    f1 = launcher.pick_keep(kd, now)
+    f1.write_text("{}")
+    check("[보관] 3분이 지나면 새 파일", launcher.pick_keep(kd, now + 100) == f1 and launcher.pick_keep(kd, now + 200) != f1)
+    names = [Path(time.strftime("%Y%m%d-%H%M%S", time.localtime(now - i * 180)) + "-abcd.json") for i in range(200)]
+    drop = launcher.stale_keeps(names)
+    left = [n for n in names if n not in drop]
+    gaps = [launcher.keep_born(a) - launcher.keep_born(b) for a, b in zip(left[9:], left[10:])]
+    check("[보관] 최근 것은 다 남기고 오래된 것은 드문드문, 최대 40개", left[:10] == names[:10] and len(left) == 40 and min(gaps) >= 600, len(left))
+    if local is None:
+        del os.environ["LOCALAPPDATA"]
+    else:
+        os.environ["LOCALAPPDATA"] = local
     srv.shutdown()
     shutil.rmtree(root, ignore_errors=True)
 

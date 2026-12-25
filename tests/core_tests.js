@@ -70,6 +70,15 @@
     return (bad.length === 2 && good.length === 0 && out[0].width === 0.3 && !('width' in out[1]) && C.flickWidth(out[1]) === C.K.FLICK_DEFAULT_WIDTH)
       || JSON.stringify([bad, good, out]);
   });
+  t('경고: 필드 길이 순간이동하면 알리고, 따라갈 수 있는 길과 폭만 바뀌는 필드는 조용', () => {
+    const w = (keys) => lv(mk([{ type: 'field', keys: keys.map(([time, center, width]) => ({ time, center, width })) }]), 'warn').filter((m) => m.includes('너무 빨리'));
+    const jump = w([[1000, 0.2, 0.3], [2000, 0.2, 0.3], [2001, 0.8, 0.3], [3000, 0.8, 0.3]]);
+    const twice = w([[1000, 0.2, 0.3], [2000, 0.2, 0.3], [2001, 0.8, 0.3], [4000, 0.8, 0.3], [4001, 0.2, 0.3], [5000, 0.2, 0.3]]);
+    const small = w([[1000, 0.4, 0.3], [2000, 0.4, 0.3], [2001, 0.5, 0.3], [3000, 0.5, 0.3]]);
+    const slow = w([[1000, 0.2, 0.3], [2000, 0.8, 0.3], [3000, 0.2, 0.3]]);
+    const width = w([[1000, 0.5, 0.3], [1050, 0.5, 1], [1100, 0.5, 0.1], [1150, 0.5, 0.7], [2000, 0.5, 0.1]]);
+    return (jump.length === 1 && jump[0].includes('2.0') && jump[0].includes('0.20 → 0.80') && twice.length === 2 && !small.length && !slow.length && !width.length) || JSON.stringify([jump, twice, small, slow, width]);
+  });
   t('오류: 필드 시간 겹침', () => {
     const e = lv(mk([
       { type: 'field', keys: [{ time: 0, center: 0.5, width: 0.3 }, { time: 1000, center: 0.5, width: 0.3 }] },
@@ -324,6 +333,34 @@
     const a = C.fieldTears(n, 100, 900, 100), s = JSON.stringify;
     const torn = a.filter((p) => Math.abs(p[2] - 0.35) > 1e-9 || Math.abs(p[3] - 0.65) > 1e-9).length;
     return (a.every((p) => p[0] >= 100 && p[1] <= 900 && p[1] > p[0] && p[3] > p[2]) && torn > 8 && torn < a.length && s(a) === s(C.fieldTears(n, 100, 900, 100)) && s(a) !== s(C.fieldTears(n, 100, 900, 400))) || `${torn}/${a.length}`;
+  });
+
+  t('[부담] 왼손 = 초당 바닥 노트, 오른손 = 플릭과 필드 이동 (필드 안에 머물 수 있으면 0)', () => {
+    const c = C.defaultChart(), field = (a, b, w) => ({ type: 'field', keys: [{ time: 5000, center: a, width: w }, { time: 6000, center: b, width: w }] });
+    c.notes = [0, 200, 400, 600, 800].map((d, i) => ({ type: 'tap', time: 1000 + d, lane: i % 4 }));
+    const tap = C.handLoad(c, 8000);
+    c.notes = [field(0.2, 0.7, 0.2)]; const move = C.handLoad(c, 8000);
+    c.notes = [field(0.45, 0.55, 0.4)]; const still = C.handLoad(c, 8000);
+    c.notes = [{ type: 'flick', time: 3000, x: 0.5, dir: 'left' }, { type: 'flick', time: 3300, x: 0.5, dir: 'right' }]; const flick = C.handLoad(c, 8000);
+    const at = (a, ms) => a[ms / tap.step];
+    return (tap.maxLeft === 5 && at(tap.left, 1500) === 5 && at(tap.left, 3000) === 0 && tap.maxRight === 0 && move.maxRight > 1 && move.maxRight <= 2 && move.maxLeft === 0
+      && still.maxRight === 0 && flick.maxRight === 2) || JSON.stringify([tap.maxLeft, move.maxRight, still.maxRight, flick.maxRight]);
+  });
+  t('[부담] 양손 겹침: 둘 다 바쁠 때만, 난이도마다 기준이 다르다', () => {
+    const c = C.defaultChart(), taps = (t0) => [0, 250, 500, 750].map((d, i) => ({ type: 'tap', time: t0 + d, lane: i }));
+    c.notes = [...taps(2000), ...taps(6000), { type: 'flick', time: 6400, x: 0.5, dir: 'left' }, { type: 'flick', time: 9000, x: 0.5, dir: 'left' },
+      ...taps(10000), { type: 'flick', time: 11100, x: 0.5, dir: 'left' }]; // 바닥이 끝난 뒤의 플릭은 겹친 것이 아니다
+    const w = C.handLoad(c, 14000), hd = C.busySpans(w, 'HD'), nm = C.busySpans(w, 'NM');
+    return (hd.length === 1 && hd[0].start >= 5500 && hd[0].end <= 7500 && nm.length === 1 && nm[0].end - nm[0].start >= hd[0].end - hd[0].start && C.busySpans(C.handLoad(C.defaultChart(), 5000), 'NM').length === 0) || JSON.stringify([hd, nm]);
+  });
+  t('[반복] 구간 판정: 그 안의 노트와 tick 만 센다. 테스트 중에 고쳐도 유지된다', () => {
+    const c = C.defaultChart();
+    c.notes = [500, 1000, 1500, 2000, 2500].map((time, i) => ({ id: i + 1, type: 'tap', time, lane: i % 4 }));
+    c.notes.push({ id: 9, type: 'hold', time: 1750, end: 3000, lane: 0 });
+    const tm = new C.Timing(c.timing), PJ = window.PlayTest.PlayJudge, j = new PJ(c, tm, 1000, { untilMs: 2000 });
+    const ticks = tm.tickTimes(1750, 3000, C.K.TICK_BEAT_FRACTION).filter((x) => x <= 2000).length;
+    j.advance(900); const r = j.rebuild(c, tm);
+    return (j.notes.length === 3 && j.total === 3 + ticks && r.notes.length === 3 && r.total === j.total) || JSON.stringify([j.notes.length, j.total, ticks, r.total]);
   });
 
   document.title = results.every((r) => r.ok) ? 'PASS' : 'FAIL';

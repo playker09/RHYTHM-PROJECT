@@ -34,13 +34,14 @@
   const flickSpeedOk = (v, dir) => (dir === 'left' ? -v : v) >= K.FLICK_MIN_SPEED;
 
   /* ---------------- 판정기 (judge.gd + field_controller.gd) ----------------
-   * fromMs 이후에 시작하는 노트만 판정한다 (테스트 시작 지점 이전 노트는 무시).
+   * fromMs 이후에 시작하는 노트만 판정한다 (테스트 시작 지점 이전 노트는 무시). opts.untilMs = 구간 반복의 끝 (그 뒤는 없는 것으로).
    * onJudge(rec, grade, deltaMs, isTick) 로 결과를 알린다. */
   class PlayJudge {
     constructor(chart, timing, fromMs, opts) {
       opts = opts || {};
       this.graceMs = opts.graceMs == null ? 150 : opts.graceMs;
       this.auto = !!opts.auto;
+      this.untilMs = opts.untilMs == null ? Infinity : opts.untilMs;
       this.onJudge = opts.onJudge || (() => {});
       this.queues = [[], [], [], []];
       this.ptrs = [0, 0, 0, 0];
@@ -53,20 +54,20 @@
       this.total = 0;
       for (const n of chart.notes) {
         if (n.type === 'field' && !(Array.isArray(n.keys) && n.keys.length >= 2)) continue;
-        if (noteStart(n) < fromMs) continue;
+        if (noteStart(n) < fromMs || noteStart(n) >= this.untilMs) continue;
         const rec = { n, type: n.type, time: noteStart(n), end: noteEnd(n), judged: false, headHit: false, missed: false, waiting: 0 }; // waiting = 머리 판정을 기다리는 hold tick 수
         this.notes.push(rec);
         if (n.type === 'tap' || n.type === 'hold') {
           this.queues[n.lane].push(rec);
           this.total += 1;
           if (n.type === 'hold') {
-            for (const t of timing.tickTimes(rec.time, rec.end, K.TICK_BEAT_FRACTION)) { this.ticks.push({ time: t, lane: n.lane, rec }); this.total += 1; }
+            for (const t of timing.tickTimes(rec.time, rec.end, K.TICK_BEAT_FRACTION)) { if (t > this.untilMs) break; this.ticks.push({ time: t, lane: n.lane, rec }); this.total += 1; }
           }
         } else if (n.type === 'flick') {
           this.flicks.push(rec); this.total += 1;
         } else if (n.type === 'field') {
           this.fields.push(rec);
-          for (const t of timing.tickTimes(rec.time, rec.end, K.TICK_BEAT_FRACTION)) { this.ticks.push({ time: t, lane: -1, rec }); this.total += 1; }
+          for (const t of timing.tickTimes(rec.time, rec.end, K.TICK_BEAT_FRACTION)) { if (t > this.untilMs) break; this.ticks.push({ time: t, lane: -1, rec }); this.total += 1; }
         }
       }
       for (const q of this.queues) q.sort((a, b) => a.time - b.time);
@@ -85,7 +86,7 @@
     /** 채보가 바뀌었을 때(테스트 중 편집): 지금까지의 점수/콤보/입력 상태는 그대로 두고 새 채보로 판정기를 다시 만든다.
      *  이미 지나간 노트는 그대로 두고(같은 노트 객체면 판정 상태 유지), 아직 안 온 노트만 새 채보를 따른다. */
     rebuild(chart, timing) {
-      const nj = new PlayJudge(chart, timing, this.fromMs, { graceMs: this.graceMs, auto: this.auto, onJudge: this.onJudge });
+      const nj = new PlayJudge(chart, timing, this.fromMs, { graceMs: this.graceMs, auto: this.auto, untilMs: this.untilMs, onJudge: this.onJudge });
       const old = new Map(this.notes.map((r) => [r.n, r]));
       const t = this.lastT;
       for (const r of nj.notes) {

@@ -58,7 +58,10 @@
     metro: store.get('metro', false), rec: false, recLat: store.get('recLat', 0),
     audioDur: 0, peaks: null, peakBucketMs: 10,
     issues: [], stats: null, tab: 'props',
-    test: null, // 플레이 테스트 중: { from, view, judge, done }
+    test: null, // 플레이 테스트 중: { from, view, judge, done, looping, pass, last }
+    loop: null, // 반복 구간 { a, b } (ms, 마디 단위)
+    load: null, busy: [], // 손 부담과 양손 겹침 (handLoad 가 채운다)
+    seq: 0, keptSeq: 0, // 바뀐 횟수, 마지막으로 자동 보관했을 때의 값
   };
   const L = {}; // 레이아웃
   let needsDraw = true;
@@ -97,7 +100,7 @@
 
   let panelQueued = false;
   function changed() {
-    S.dirty = true;
+    S.dirty = true; S.seq += 1; S.load = null;
     S.timing = new Timing(S.chart.timing);
     if (S.test && !S.test.done) S.test.judge = S.test.judge.rebuild(S.chart, S.timing);
     S.issues = Core.validate(S.chart, { durationMs: S.audioDur });
@@ -112,7 +115,9 @@
     L.gutter = 150; // 왼쪽 = 파형(넓게) + 마디 번호
     L.waveCx = 52; L.waveHalf = 46;
     L.fxW = 112; // 오른쪽 끝 = 연출 효과 트랙 (종류마다 한 칸)
-    const avail = W - L.gutter - 56 - 24 - (L.fxW + 14);
+    L.mapW = W >= 760 ? 46 : 0; // 스크롤바 옆 = 곡 전체의 손 부담 그래프
+    L.mapX = W - 12 - L.mapW;
+    const avail = W - L.gutter - 56 - 24 - (L.fxW + 14) - (L.mapW ? L.mapW + 4 : 0);
     L.airW = Math.max(220, Math.round(avail * 0.6));
     L.laneW = clamp(Math.floor((avail - L.airW) / 4), 40, 92);
     L.airX = L.gutter;
@@ -175,6 +180,53 @@
     return 99;
   }
   const totalMs = () => Math.max(10000, S.audioDur + (+S.chart.meta.offset || 0), (S.stats ? S.stats.endTime : 0) + 3000);
+
+  /** 손 부담: 채보가 바뀐 뒤 처음 필요할 때만 다시 잰다 */
+  function handLoad() {
+    if (!S.load) { S.load = Core.handLoad(S.chart, totalMs()); S.busy = Core.busySpans(S.load, S.diff); }
+    return S.load;
+  }
+  const loadAt = (t) => { const w = handLoad(), i = clamp(Math.round(t / w.step), 0, w.left.length - 1); return [w.left[i], w.right[i]]; };
+  const loadText = ([l, r]) => `왼손 초당 ${l.toFixed(0)}개 · 오른손 ${r ? r.toFixed(1) : 0}`;
+
+  /* ------------------------------------------------------------ 구간 반복 */
+  /** t 가 든 마디의 시작(end = false) 또는 끝 */
+  function barEdge(t, end) {
+    t = Math.max(0, t);
+    const g = S.timing.segment(t), o = S.timing.pts[g.index].time, bar = 240000 / g.bpm;
+    const k = end ? Math.ceil((t - o) / bar - 1e-6) : Math.floor((t - o) / bar + 1e-6);
+    return Math.max(0, Math.min(g.end, o + k * bar));
+  }
+  const barNo = (t) => beatLabel(t).split('마디')[0];
+  const loopText = () => { const i = barNo(S.loop.a + 20), j = barNo(S.loop.b - 20); return i === j ? `${i}마디` : `${i}~${j}마디`; };
+  function setLoop(a, b, quiet) {
+    let lo = barEdge(Math.min(a, b), false), hi = barEdge(Math.max(a, b), true);
+    if (hi <= lo) hi = barEdge(lo + 1, true);
+    S.loop = { a: lo, b: hi };
+    $('#btnLoop').classList.add('on');
+    if (!quiet) loopChanged();
+    invalidate();
+  }
+  function clearLoop() {
+    S.loop = null; $('#btnLoop').classList.remove('on');
+    loopChanged(); invalidate();
+  }
+  /** 구간이 바뀐 뒤: 테스트 중이면 새 구간으로 이어 간다 */
+  function loopChanged() {
+    if (S.loop) toast(`반복 구간: ${loopText()} — L 로 끄기, 왼쪽 눈금을 끌어서 고치기`, 3000);
+    if (!S.test || S.test.done) return;
+    if (S.loop) return startTest(S.loop.a);
+    S.test.looping = false; S.test.judge.untilMs = Infinity; S.test.judge = S.test.judge.rebuild(S.chart, S.timing); showLoopInfo();
+  }
+  /** L: 켜져 있으면 끄고, 아니면 고른 노트가 있는 마디(없으면 빨간 선부터 2마디)를 되풀이한다 */
+  function toggleLoop() {
+    if (!S.song) return;
+    if (S.loop) { clearLoop(); return toast('반복을 껐습니다'); }
+    const list = selNotes().filter((n) => n.type !== 'field' || Array.isArray(n.keys));
+    if (list.length) return setLoop(Math.min(...list.map(noteStart)), Math.max(...list.map(noteEnd)) + 1);
+    const a = barEdge(S.test ? S.test.from : S.cur, false);
+    setLoop(a, barEdge(a + 1, true) + 1);
+  }
 
   /* ------------------------------------------------------------ 노트 조작 */
   /** 같은 레인에서 [a, b] 와 겹치거나 K.SAME_NOTE_MS 안쪽으로 붙은 tap/hold (스냅 밖 노트 옆에 격자로 찍는 경우 포함) */
@@ -349,6 +401,7 @@
     });
 
     drawWaveform(t0, t1);
+    drawBusy(t0, t1);
 
     // 그리드
     // 선 색으로 박을 구분한다: 마디(밝고 굵게) > 박 > 반 박(파랑) > 1/16(노랑) / 셋잇단(보라)
@@ -408,7 +461,8 @@
     for (const n of list) if (n.type === 'flick') drawFlick(n.x, yOf(n.time), n.dir, S.sel.has(n.id), 1, Core.flickWidth(n));
     drawFx(t0, t1);
 
-    if (S.hover && S.hover.gutter) { // 시간 눈금 위: 테스트 시작 위치 미리보기
+    drawLoop();
+    if (S.hover && S.hover.gutter && !S.drag) { // 시간 눈금 위: 테스트 시작 위치 미리보기
       const y = Math.round(yOf(S.hover.t)) + 0.5;
       ctx.strokeStyle = '#ffffffaa'; ctx.setLineDash([4, 4]);
       ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(L.laneX + L.laneW * 4 + 6, y); ctx.stroke(); ctx.setLineDash([]);
@@ -440,11 +494,73 @@
       ctx.fillRect(x, y, w, hh); ctx.strokeRect(x + 0.5, y + 0.5, w, hh);
     }
 
+    drawMap(t0, t1);
     // 스크롤바
-    const total = totalMs();
-    const frac = clamp(S.cur / total, 0, 1);
     ctx.fillStyle = '#20253a'; ctx.fillRect(W - 12, 0, 12, H);
-    ctx.fillStyle = '#5b8cff'; ctx.fillRect(W - 12, (1 - frac) * (H - 26), 12, 26);
+    ctx.fillStyle = '#5b8cff'; ctx.fillRect(W - 12, mapY(S.cur) - 13, 12, 26);
+  }
+
+  const mapY = (t) => 13 + (1 - clamp(t / totalMs(), 0, 1)) * (L.H - 26);
+  const BUSY_COL = '#ff8a4c', LOOP_COL = '#5be0c8';
+
+  /** 두 손 사이의 빈 칸: 왼손(바닥)과 오른손(공중)이 한꺼번에 몰리는 곳을 주황 막대로 */
+  function drawBusy(t0, t1) {
+    handLoad();
+    const x = L.airX + L.airW + 28;
+    for (const s of S.busy) {
+      if (s.end < t0 || s.start > t1) continue;
+      const y1 = yOf(s.end), y0 = yOf(s.start);
+      ctx.fillStyle = BUSY_COL + '2e'; ctx.fillRect(x - 20, y1, 40, y0 - y1);
+      ctx.fillStyle = BUSY_COL; ctx.fillRect(x - 2, y1, 4, y0 - y1);
+      ctx.textAlign = 'center'; ctx.font = '10px "Segoe UI", "Malgun Gothic", sans-serif';
+      ctx.fillText('양손', x, clamp(y1 - 8, 30, Math.max(30, y0 - 8)));
+      ctx.font = '11px "Segoe UI", sans-serif';
+    }
+  }
+  const busyAt = (px, t) => px > L.airX + L.airW + 6 && px < L.laneX - 6 ? S.busy.find((s) => t >= s.start && t <= s.end) : null;
+
+  /** 반복 구간: 왼쪽 눈금에 띠, 양 끝에 선 */
+  function drawLoop() {
+    if (!S.loop) return;
+    const ya = Math.round(yOf(S.loop.a)) + 0.5, yb = Math.round(yOf(S.loop.b)) + 0.5;
+    ctx.fillStyle = LOOP_COL + '24'; ctx.fillRect(0, yb, L.gutter - 4, ya - yb);
+    ctx.fillStyle = LOOP_COL; ctx.fillRect(L.gutter - 7, yb, 3, ya - yb);
+    ctx.strokeStyle = LOOP_COL; ctx.lineWidth = 2; ctx.beginPath();
+    for (const y of [ya, yb]) { ctx.moveTo(0, y); ctx.lineTo(L.laneX + L.laneW * 4 + 6, y); }
+    ctx.stroke(); ctx.lineWidth = 1;
+    if (ya - yb > 30) { ctx.textAlign = 'left'; ctx.font = '600 11px "Segoe UI", "Malgun Gothic", sans-serif'; ctx.fillText('반복', 4, ya - 9); ctx.font = '11px "Segoe UI", sans-serif'; }
+  }
+
+  /** 곡 전체의 손 부담(스크롤바 옆): 가운데에서 왼쪽 = 왼손, 오른쪽 = 오른손, 주황 = 둘이 한꺼번에 몰리는 곳.
+   *  채보나 크기가 바뀔 때만 다시 그려 두고 매번은 붙이기만 한다. */
+  const mapCv = document.createElement('canvas');
+  let mapKey = null;
+  function drawMap(t0, t1) {
+    if (!L.mapW) return;
+    const w = handLoad(), dpr = window.devicePixelRatio || 1, H = L.H, W = L.mapW, mid = W / 2;
+    if (!mapKey || mapKey.w !== w || mapKey.H !== H || mapKey.dpr !== dpr || mapKey.total !== totalMs()) {
+      mapKey = { w, H, dpr, total: totalMs() };
+      mapCv.width = Math.round(W * dpr); mapCv.height = Math.round(H * dpr);
+      const c = mapCv.getContext('2d');
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      c.fillStyle = '#0d0f16'; c.fillRect(0, 0, W, H);
+      const kl = (mid - 3) / Math.max(8, w.maxLeft), kr = (mid - 3) / Math.max(3, w.maxRight); // 쉬운 채보가 꽉 차 보이지 않게 바닥값을 둔다
+      const perRow = Math.max(1, mapKey.total / (H - 26) / w.step), busy = (t) => S.busy.some((s) => t >= s.start && t <= s.end);
+      for (let y = 13; y < H - 13; y++) {
+        const i0 = Math.floor(((1 - (y - 13) / (H - 26)) * mapKey.total) / w.step - perRow / 2);
+        let l = 0, r = 0, b = false;
+        for (let i = Math.max(0, i0); i < Math.min(w.left.length, i0 + perRow + 1); i++) { l = Math.max(l, w.left[i]); r = Math.max(r, w.right[i]); b = b || busy(i * w.step); }
+        c.fillStyle = b ? BUSY_COL : COL.tap; c.fillRect(mid - 1 - l * kl, y, l * kl, 1);
+        c.fillStyle = b ? BUSY_COL : COL.field; c.fillRect(mid + 1, y, r * kr, 1);
+      }
+      c.fillStyle = '#39415c'; c.fillRect(mid - 0.5, 13, 1, H - 26);
+      c.fillStyle = '#8b93a7'; c.font = '10px "Segoe UI", "Malgun Gothic", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText('왼', mid / 2, 8); c.fillText('오', mid * 1.5, 8);
+    }
+    ctx.drawImage(mapCv, L.mapX, 0, W, H);
+    if (S.loop) { ctx.strokeStyle = LOOP_COL; ctx.strokeRect(L.mapX + 0.5, mapY(S.loop.b) + 0.5, W - 1, mapY(S.loop.a) - mapY(S.loop.b)); }
+    ctx.fillStyle = '#ffffff14'; ctx.fillRect(L.mapX, mapY(t1), W, mapY(t0) - mapY(t1)); // 지금 보이는 범위
+    ctx.fillStyle = '#ff5d6c'; ctx.fillRect(L.mapX, Math.round(mapY(S.cur)), W, 1);
   }
 
   /** 연출 효과 트랙: 종류마다 한 칸. 머리 = 시작 시각, 위로 뻗은 띠 = 길이(duration) */
@@ -616,9 +732,17 @@
   function updateHover(px, py, e) {
     const t = snapT(tAt(py));
     S.hover = { t, lane: laneAt(px), air: inAir(px), x: snapX(airVal(px), e && e.altKey), gutter: px < L.gutter - 4, fx: fxAt(px) };
-    canvas.style.cursor = S.hover.gutter ? 'pointer' : S.hover.fx >= 0 ? 'crosshair' : S.tool === 'select' ? 'default' : 'crosshair';
+    if (px >= L.mapX && L.mapW) {
+      const mt = clamp((1 - (py - 13) / (L.H - 26)) * totalMs(), 0, totalMs());
+      S.hover.gutter = false; S.hover.fx = -1; S.hover.lane = -1; canvas.style.cursor = 'pointer';
+      setStatus(`${beatLabel(mt)} · ${loadText(loadAt(mt))}${S.busy.some((s) => mt >= s.start && mt <= s.end) ? ' · 양손이 몰리는 곳' : ''} — 클릭 = 여기로 이동`);
+      return invalidate();
+    }
+    canvas.style.cursor = S.hover.gutter ? (loopEdgeAt(py) ? 'ns-resize' : 'pointer') : S.hover.fx >= 0 ? 'crosshair' : S.tool === 'select' ? 'default' : 'crosshair';
     if (S.hover.fx >= 0) { setStatus(`${beatLabel(t)} · ${Math.round(t)}ms · 연출: ${FX[FX_TYPES[S.hover.fx]].name} — 클릭 = 추가, 위로 끌면 길이, 우클릭 = 삭제`); return invalidate(); }
-    if (S.hover.gutter) { setStatus(`클릭: ${(t / 1000).toFixed(2)}s 부터 테스트`); return invalidate(); }
+    if (S.hover.gutter) { setStatus(`클릭: ${(t / 1000).toFixed(2)}s 부터 테스트 · 위아래로 끌기: 반복 구간`); return invalidate(); }
+    const bz = busyAt(px, tAt(py));
+    if (bz) { setStatus(`양손이 몰리는 곳: ${loadText([bz.left, bz.right])} — 의도한 곳이면 그대로 두세요`); return invalidate(); }
     setStatus(`${beatLabel(t)} · ${Math.round(t)}ms${S.hover.lane >= 0 ? ' · 레인 ' + K.LANE_KEYS[S.hover.lane] : S.hover.air ? ' · x=' + S.hover.x.toFixed(2) : ''}`);
     if (S.tool === 'select' && S.hover.air) {
       const hh = hit(px, py);
@@ -627,12 +751,19 @@
     invalidate();
   }
 
+  const loopEdgeAt = (py) => (S.loop ? (Math.abs(py - yOf(S.loop.b)) <= 6 ? 'b' : Math.abs(py - yOf(S.loop.a)) <= 6 ? 'a' : null) : null);
+
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('mousedown', (e) => {
     const [px, py] = pos(e);
     canvas.focus();
-    if (px > L.W - 16) { scrubTo(py); S.drag = { type: 'scrub' }; return; }
-    if (px < L.gutter - 4 && e.button === 0) return startTest(snapT(tAt(py))); // 시간 눈금 클릭 = 그 위치부터 테스트
+    if (px >= Math.min(L.mapX, L.W - 16)) { scrubTo(py); S.drag = { type: 'scrub' }; return; }
+    if (px < L.gutter - 4 && e.button === 0) { // 시간 눈금: 클릭 = 그 위치부터 테스트, 끌기 = 반복 구간 (끝 선을 잡으면 그쪽만)
+      const edge = loopEdgeAt(py), t0 = tAt(py);
+      S.drag = { type: 'loop', y0: py, t0: edge === 'a' ? S.loop.b - 1 : edge === 'b' ? S.loop.a : t0, at: snapT(t0) };
+      return;
+    }
+    if (px < L.gutter - 4 && e.button === 2 && S.loop) return clearLoop();
     if (e.button === 2) return rightClick(px, py);
     if (e.button !== 0) return;
     if (fxAt(px) >= 0) return fxDown(px, py); // 연출 트랙은 어떤 도구를 들고 있어도 같은 방식으로 다룬다
@@ -723,6 +854,7 @@
     const d = S.drag;
     if (!d) { if (e.target === canvas) updateHover(px, py, e); return; }
     if (d.type === 'scrub') return scrubTo(py);
+    if (d.type === 'loop') { if (d.moved || Math.abs(py - d.y0) > 5) { d.moved = true; setLoop(d.t0, tAt(py), true); } return; }
     if (d.type === 'newHold' || d.type === 'newFx') { d.t1 = snapT(tAt(py)); return invalidate(); }
     if (d.type === 'box') { d.x1 = px; d.y1 = py; return invalidate(); }
     const touch = () => { if (!d.pushed) { pushUndo(d.snap0); d.pushed = true; } };
@@ -759,6 +891,7 @@
     const d = S.drag;
     if (!d) return;
     S.drag = null;
+    if (d.type === 'loop') return d.moved ? loopChanged() : startTest(d.at);
     if (d.type === 'move' && d.pushed && dedupe()) changed();
     if (d.type === 'newFx') {
       const a = Math.min(d.t0, d.t1), b = Math.max(d.t0, d.t1), spec = FX[d.kind];
@@ -845,7 +978,7 @@
     invalidate();
   }, { passive: false });
 
-  function scrubTo(py) { setCur((1 - clamp(py / (L.H - 26), 0, 1)) * totalMs()); }
+  function scrubTo(py) { setCur((1 - clamp((py - 13) / (L.H - 26), 0, 1)) * totalMs()); }
   function setCur(t) {
     if (S.test) { // 테스트 중: 재생은 그대로 두고 화면만 옮긴다. 잠시 자동 따라가기를 멈춤
       S.test.view = clamp(t, -3000, totalMs() + 5000);
@@ -872,7 +1005,7 @@
     const ctrl = e.ctrlKey || e.metaKey;
     if (S.test && !typing && !ctrl && testKey(e, true)) return;
     if (ctrl && e.key.toLowerCase() === 's') { e.preventDefault(); return save(); }
-    if (typing) return;
+    if (typing || document.querySelector('dialog[open]')) return;
     if (ctrl && e.key.toLowerCase() === 'z') { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
     if (ctrl && e.key.toLowerCase() === 'y') { e.preventDefault(); return redo(); }
     if (ctrl && e.key.toLowerCase() === 'c') return copySelected();
@@ -884,6 +1017,7 @@
     switch (e.key) {
       case 'b': case 'B': return tapTempo(e);
       case 'q': case 'Q': return quantizeSelected();
+      case 'l': case 'L': return toggleLoop();
       case 'r': case 'R': return setRec(!S.rec);
       case ' ': e.preventDefault(); return S.playing ? stop() : play();
       // (테스트 중 Space/R/T/Esc 는 testKey 가 먼저 처리)
@@ -988,10 +1122,11 @@
 
   function play() {
     if (S.playing) return;
+    if (S.loop && !S.test && (S.cur < S.loop.a - 1 || S.cur >= S.loop.b - 1)) S.cur = S.loop.a;
     ac().resume();
     S.playing = true;
     metroUntil = S.cur - 1; recHintShown = false;
-    playStartReal = performance.now(); playStartCur = S.cur; lastCur = S.cur; audioStarted = false; drift = 0;
+    playStartReal = performance.now(); playStartCur = S.cur; lastCur = S.cur - 0.5; audioStarted = false; drift = 0;
     audioEl.playbackRate = S.rate;
     $('#btnPlay').textContent = '■ 정지';
   }
@@ -1027,7 +1162,7 @@
     S.cur = Math.max(S.cur, clockAt(now)); // 곡 시간은 되돌아가지 않는다
 
     if (S.metro && !S.test) { // 메트로놈: 박마다 삑(마디 첫 박은 높은 소리). 박자선이 노래와 맞는지 귀로 확인하는 용도
-      const c = ac(), horizon = S.cur + 150 * S.rate;
+      const c = ac(), horizon = Math.min(S.cur + 150 * S.rate, S.loop ? S.loop.b - 1 : Infinity);
       if (metroUntil < S.cur - 60) metroUntil = S.cur;
       for (const g of S.timing.gridLines(metroUntil, horizon, 4)) {
         if (g.t <= metroUntil + 1e-6 || g.t < 0) continue;
@@ -1043,7 +1178,9 @@
       }
     }
     lastCur = S.cur;
-    if ((audioEl.ended || S.cur > totalMs() + 2000) && audioStarted) stop();
+    const over = (audioEl.ended || S.cur > totalMs() + 2000) && audioStarted;
+    if (S.loop && !S.test && (over || S.cur >= S.loop.b)) { S.cur = S.loop.a; return seekPlaying(); }
+    if (over && S.test && S.test.looping) S.test.wrap = true; else if (over) stop();
   }
 
   /* ------------------------------------------------------------ 박자 맞추기 */
@@ -1160,6 +1297,7 @@
 
   /* ------------------------------------------------------------ 플레이 테스트 */
   const TEST_LEAD_MS = 1500; // 시작 지점 전에 노트가 내려오는 시간
+  const LOOP_TAIL_MS = 200;  // 반복 구간 끝에서 마지막 노트를 칠 수 있게 기다리는 시간
   const testView = new PlayTest.PlayView($('#testView'));
   const testOpts = { hispeed: store.get('testSpeed', 1), sens: store.get('testSens', 1), grace: 150, auto: store.get('testAuto', false) };
   let testFrom = null;
@@ -1169,22 +1307,44 @@
     if (!S.song) return toast('먼저 곡을 여세요');
     if (S.draft) S.draft = null;
     stop();
-    testFrom = from == null ? (S.test ? S.test.from : S.cur) : from;
-    const start = testFrom - TEST_LEAD_MS;
-    const judge = new PlayTest.PlayJudge(S.chart, S.timing, start, {
-      graceMs: testOpts.grace, auto: testOpts.auto,
-      onJudge: (rec, g, d, isTick) => {
-        testView.onJudge(rec, g, d, isTick, performance.now(), S.test.judge);
-        if (!isTick && g !== PlayTest.GRADE.MISS && !judge.auto) click(rec.type === 'flick' ? 1500 : 1000);
-      },
-    });
-    S.test = { from: testFrom, view: start, judge, done: false };
+    testFrom = from == null ? (S.test ? S.test.from : S.loop ? S.loop.a : S.cur) : from;
+    const start = testFrom - TEST_LEAD_MS, looping = !!S.loop && testFrom >= S.loop.a - 1 && testFrom < S.loop.b; // 구간 밖을 눌러 시작하면 그냥 끝까지
+    const judge = newJudge(testFrom, looping);
+    S.test = { from: testFrom, view: start, judge, done: false, looping, pass: 1, last: null };
     $('#main').classList.add('testing');
     $('#testWrap').hidden = false;
     S.cur = start;
     play();
+    showLoopInfo();
     $('#testView').focus();
     invalidate();
+  }
+
+  /** 반복하는 구간은 그 안의 노트만, 아니면 1.5초 전부터 끝까지 판정한다 */
+  function newJudge(from, looping) {
+    return new PlayTest.PlayJudge(S.chart, S.timing, looping ? from : from - TEST_LEAD_MS, {
+      graceMs: testOpts.grace, auto: testOpts.auto, untilMs: looping ? S.loop.b : Infinity,
+      onJudge: (rec, g, d, isTick) => {
+        testView.onJudge(rec, g, d, isTick, performance.now(), S.test.judge);
+        if (!isTick && g !== PlayTest.GRADE.MISS && !S.test.judge.auto) click(rec.type === 'flick' ? 1500 : 1000);
+      },
+    });
+  }
+
+  /** 반복: 구간 끝까지 왔으면 결과를 적어 두고 처음으로. 커서는 그 자리에서 이어진다 */
+  function nextPass() {
+    const T = S.test, j = T.judge;
+    T.last = j.judgedCount ? { counts: [...j.counts], acc: (j.weight / j.judgedCount) * 100 } : null;
+    T.pass += 1; T.wrap = false; T.from = S.loop.a; T.view = T.from - TEST_LEAD_MS;
+    T.judge = newJudge(T.from, true);
+    for (const k of ['cursor', 'prevCursor', 'reach']) T.judge[k] = j[k];
+    stop(); S.cur = T.view; play();
+    showLoopInfo();
+  }
+  function showLoopInfo() {
+    const T = S.test, on = !!(T && T.looping), el = $('#testLoop');
+    el.hidden = !on; $('#testHint').hidden = on;
+    if (on) el.textContent = `🔁 ${loopText()} · ${T.pass}번째${T.last ? ` · 지난번 P ${T.last.counts[0]} G ${T.last.counts[1]} M ${T.last.counts[2]} (${T.last.acc.toFixed(1)}%)` : ''}`;
   }
 
   function closeTest() {
@@ -1211,7 +1371,9 @@
     const T = S.test;
     if (!T.done) {
       T.judge.advance(S.cur);
-      if (S.cur > T.judge.lastEnd + 1200 || !S.playing) finishTest();
+      if (!S.playing) finishTest();
+      else if (T.looping && S.loop) { if (T.wrap || S.cur >= S.loop.b + LOOP_TAIL_MS) nextPass(); }
+      else if (S.cur > T.judge.lastEnd + 1200) finishTest();
     }
     // 흰 선이 화면 위쪽 30% 까지 올라가면 그 자리에 두고 채보를 내린다
     const topY = L.H * 0.3;
@@ -1302,7 +1464,7 @@
           h('li', {}, h('b', {}, '찍기'), ' — 흰 가로선이 지금 찍힐 위치입니다(마디·박이 옆에 뜸). 탭 도구로 클릭, 위아래로 끌면 홀드. 또는 ↑↓ 로 빨간 선을 옮기고 A S D F.'),
           h('li', {}, h('b', {}, '귀로 찍기'), ' — 녹음(R)을 켜고 재생하면서 A S D F 를 치면 그 박에 찍힙니다. 어려우면 속도를 0.5 로.'),
           h('li', {}, h('b', {}, '확인'), ' — 🎮 테스트(T)로 직접 쳐 봅니다.'),
-          h('li', {}, h('b', {}, '연출'), ' — 오른쪽 끝 트랙(발광·글리치·회전·줌)을 클릭하면 그 박에 연출이 걸립니다. 위로 끌면 길이, 우클릭 삭제.')),
+          h('li', {}, h('b', {}, '연출'), ' — 오른쪽 트랙(발광·글리치·회전)을 클릭하면 그 박에 연출이 걸립니다. 위로 끌면 길이, 우클릭 삭제.')),
         h('h4', {}, '스냅 = 노트가 달라붙는 칸'),
         h('div', { class: 'hint' },
           '스냅 1/4 = 한 박에 한 칸, 1/8 = 반 박, 1/16 = 그 절반. 숫자가 클수록 칸이 촘촘합니다. [ ] 로 바꿉니다.',
@@ -1315,9 +1477,13 @@
           h('br'), '필드: 클릭으로 키프레임 추가 → Enter 확정, 우클릭/Backspace 취소, Alt+휠 폭',
           h('br'), '휠: 스크롤 · Shift+휠/↑↓: 한 칸씩 · Ctrl+휠: 줌 · PageUp/Down: 한 마디',
           h('br'), 'Space 재생 · R 녹음 · B 탭 템포 · [ ] 스냅 · Q 격자에 맞추기',
+          h('br'), 'L 구간 반복 (고른 노트의 마디, 없으면 2마디) · 왼쪽 눈금 끌기: 구간 정하기',
           h('br'), 'M 좌우반전 · Shift+↑↓ 선택 노트 시간이동 · 우클릭 삭제',
           h('br'), 'Ctrl+C/V 복사·붙여넣기 · Ctrl+Z/Y · Ctrl+S 저장',
-          h('br'), '공중 x 는 5% 단위로 스냅, Alt 를 누르면 1% 단위'));
+          h('br'), '공중 x 는 5% 단위로 스냅, Alt 를 누르면 1% 단위'),
+        h('h4', {}, '오른쪽 끝 그래프 = 곡 전체의 손 부담'),
+        h('div', { class: 'hint' }, h('span', { class: 'sw', style: `background:${COL.tap}` }), ' 왼손(초당 바닥 노트) ', h('span', { class: 'sw', style: `background:${COL.field}` }), ' 오른손(플릭, 필드 이동) ',
+          h('span', { class: 'sw', style: `background:${BUSY_COL}` }), ' 둘이 한꺼번에 몰리는 곳. 갑자기 튀거나 비는 곳을 찾을 때 보고, 클릭하면 그 위치로 갑니다.'));
       return;
     }
     if (list.length > 1) {
@@ -1476,6 +1642,9 @@
         h('td', {}, numField(p.bpm, (v) => v > 0 ? mutate(() => { p.bpm = v; }) : toast('BPM 은 0보다 커야 합니다'), { step: 0.01, min: 0.01 })),
         h('td', {}, h('button', { disabled: S.chart.timing.length <= 1 || i === 0, onclick: () => mutate(() => S.chart.timing.splice(i, 1)) }, '✕'))));
     });
+    const keeps = [h('h4', {}, '자동 보관'),
+      h('div', { class: 'hint' }, '저장하지 않은 작업을 5초마다 따로 보관합니다. 프로그램이 꺼져도 다시 열 때 되살릴 수 있고, 저장한 뒤에도 예전 상태로 돌아갈 수 있습니다.'),
+      h('div', { class: 'row' }, h('button', { onclick: openKeeps, disabled: !S.song }, '보관 목록 보기…'))];
     el.append(h('h4', {}, 'BPM 변화'), tbl,
       h('div', { class: 'row' }, h('button', {
         onclick: () => {
@@ -1484,7 +1653,7 @@
           mutate(() => { S.chart.timing.push({ time: t, bpm: S.timing.bpmAt(t) }); S.chart.timing.sort((a, b) => a.time - b.time); });
         },
       }, '＋ 현재 위치에 BPM 추가')),
-      h('div', { class: 'hint' }, '노트 시각은 항상 ms 절대값이라 BPM 을 바꿔도 노트는 움직이지 않습니다. BPM 은 그리드와 hold/field tick 간격에만 쓰입니다.'));
+      h('div', { class: 'hint' }, '노트 시각은 항상 ms 절대값이라 BPM 을 바꿔도 노트는 움직이지 않습니다. BPM 은 그리드와 hold/field tick 간격에만 쓰입니다.'), ...keeps);
   }
 
   function renderCheck() {
@@ -1498,6 +1667,7 @@
       ['총 판정 수', s.judgments], ['  hold tick', s.holdTicks], ['  field tick', s.fieldTicks],
       ['마지막 노트', fmtTime(s.endTime)], ['게임 종료(+1.5s)', fmtTime(s.gameEnd)],
       ['노트/초', s.endTime ? (s.notes / (s.endTime / 1000)).toFixed(2) : '-'],
+      ['가장 빽빽한 1초 (바닥)', `${handLoad().maxLeft.toFixed(0)}개`],
     ];
     el.append(h('h4', {}, '통계'), h('div', { class: 'stat' }, rows.flatMap(([a, b]) => [h('span', { class: 'dim' }, a), h('b', {}, String(b))])));
     el.append(h('h4', {}, `검증 (${S.issues.length})`));
@@ -1509,6 +1679,9 @@
         onclick: () => { if (i.t != null) setCur(i.t); S.sel = new Set(i.ids); renderPanels(); invalidate(); },
       }, (i.level === 'error' ? '✖ ' : i.level === 'warn' ? '⚠ ' : 'ℹ ') + i.msg));
     });
+    el.append(h('h4', {}, `양손이 몰리는 곳 (${S.busy.length})`),
+      h('div', { class: 'hint' }, `1초 안에 바닥 노트 ${K.BUSY_LEFT[S.diff]}개 이상과 플릭/필드 이동이 겹치는 곳입니다 (${S.diff} 기준). 노리고 만든 곳이면 그대로 두세요.`));
+    for (const b of S.busy) el.append(h('div', { class: 'issue busy', title: '클릭하면 해당 위치로 이동', onclick: () => { setCur(b.start); invalidate(); } }, `${beatLabel(b.start)} (${(b.start / 1000).toFixed(1)}~${(b.end / 1000).toFixed(1)}s) · ${loadText([b.left, b.right])}`));
   }
 
   document.querySelectorAll('#tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
@@ -1562,22 +1735,87 @@
   async function openSong(folder, diff) {
     if (!folder) return;
     diff = diff || pickDiff(S.songs.find((s) => s.folder === folder), S.diff);
-    if (S.dirty && !confirm('저장하지 않은 변경 사항이 있습니다. 버리고 열까요?')) { $('#songSelect').value = S.song || ''; return; }
+    if (S.dirty) {
+      if (!confirm('저장하지 않은 변경 사항이 있습니다. 버리고 열까요? (곡 · BPM 탭의 보관 목록에는 남습니다)')) { $('#songSelect').value = S.song || ''; return; }
+      await keepNow();
+      if (S.song) await post(keepUrl('keep-settle'), '{}').catch(() => {});
+    }
     closeTest();
     stop();
     const r = await api(chartUrl(folder, diff)).catch(() => null);
     if (!r) { $('#songSelect').value = S.song || ''; return; }
     if (!r.ok) { toast(r.error || '열기 실패', 4000); $('#songSelect').value = S.song || ''; return; }
+    if (S.song !== folder && S.loop) clearLoop();
     S.song = folder; S.diff = diff; S.audioFiles = r.audio_files || [];
     S.chart = r.chart ? Core.fromJSON(r.chart) : Core.defaultChart();
     if (!r.chart) await seedFromSibling(folder, diff);
     S.undo = []; S.redo = []; S.sel.clear(); S.fxSel = null; S.draft = null; S.cur = 0;
     const fixed = dedupe(' — 저장하면 파일에 반영됩니다');
-    changed(); S.dirty = !!r.legacy || fixed > 0; renderPanels();
+    changed(); S.dirty = !!r.legacy || fixed > 0; S.keptSeq = S.seq; renderPanels();
+    $('#keepInfo').textContent = '';
     store.set('lastSong', folder); store.set('lastDiff', diff);
     loadAudio(folder, S.chart.meta.audio); // 디코딩은 백그라운드로 (파형이 준비되면 다시 그려짐)
     if (r.legacy) toast('예전 chart.json 을 NM 으로 불러왔습니다. 저장하면 nm.json 으로 저장됩니다', 5000);
     setStatus(`열림: ${folder} [${diff}] — 노트 ${S.chart.notes.length}개${r.chart ? '' : ' (새 난이도)'}`);
+    await offerKept();
+  }
+
+  /* ------------------------------------------------------------ 자동 보관 (저장과 별개. 게임 폴더 밖에 따로 둔다) */
+  const keepUrl = (path, extra) => `/api/${path}?song=${encodeURIComponent(S.song)}&diff=${S.diff}${extra || ''}`;
+  let keepBad = false;
+  /** 저장하지 않은 변경이 있으면 보관한다. 5초마다, 그리고 창을 닫거나 다른 곡을 열기 직전에 부른다 */
+  async function keepNow() {
+    if (!S.song || !S.dirty || S.saving || S.seq === S.keptSeq) return;
+    const seq = S.seq, el = $('#keepInfo');
+    try {
+      const r = await (await fetch(withToken(keepUrl('keep')), { method: 'POST', body: JSON.stringify(Core.toJSON(S.chart)) })).json();
+      if (!r.ok) throw new Error(r.error);
+      S.keptSeq = seq; keepBad = false;
+      el.textContent = `자동 보관 ${new Date().toTimeString().slice(0, 5)}`;
+    } catch (err) {
+      el.textContent = '자동 보관 안 됨';
+      if (!keepBad) toast('자동 보관을 못 했습니다. 패턴 툴 프로그램이 꺼졌을 수 있으니 Ctrl+S 로 저장하세요', 8000);
+      keepBad = true;
+    }
+    el.classList.toggle('bad', keepBad);
+  }
+  const keepTime = (ms) => { const d = new Date(ms), p = (v) => String(v).padStart(2, '0'); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${p(d.getHours())}:${p(d.getMinutes())}`; };
+
+  /** 보관해 둔 채보로 바꾼다 (Ctrl+Z 로 되돌리기 가능. 저장해야 파일에 반영된다) */
+  async function restoreKept(name) {
+    const r = await api(keepUrl('keep', `&name=${encodeURIComponent(name)}`));
+    if (!r.ok) return toast(r.error || '보관한 채보를 읽지 못했습니다', 4000);
+    const audio = S.chart.meta.audio;
+    mutate(() => { S.chart = Core.fromJSON(r.chart); S.sel.clear(); S.fxSel = null; S.draft = null; });
+    if (S.chart.meta.audio !== audio) loadAudio(S.song, S.chart.meta.audio);
+    toast(`되살렸습니다 — 노트 ${S.chart.notes.length}개. 저장(Ctrl+S)해야 파일에 반영됩니다`, 4500);
+  }
+  /** 곡을 연 직후: 저장하지 않고 닫힌 작업이 있으면 되살릴지 묻는다 */
+  async function offerKept() {
+    const song = S.song, diff = S.diff, r = await api(keepUrl('keeps')).catch(() => null);
+    if (!r || !r.ok || !r.pending || S.song !== song || S.diff !== diff) return;
+    const it = r.items[0];
+    $('#keepTitle').textContent = '저장하지 않은 작업이 있습니다';
+    $('#keepMsg').textContent = `${keepTime(it.time)}까지 고친 ${song} [${diff}] 이 보관돼 있습니다 (노트 ${it.notes}개, 저장된 파일은 ${S.chart.notes.length}개). 되살릴까요?`;
+    $('#keepList').replaceChildren();
+    $('#keepGo').hidden = false;
+    $('#keepGo').onclick = () => { $('#dlgKeep').close(); restoreKept(it.name); };
+    $('#keepClose').textContent = '저장된 것으로 계속';
+    $('#keepClose').onclick = () => { $('#dlgKeep').close(); post(keepUrl('keep-settle'), '{}').catch(() => {}); };
+    $('#dlgKeep').showModal();
+  }
+  async function openKeeps() {
+    await keepNow();
+    const r = await api(keepUrl('keeps'));
+    if (!r.ok) return toast(r.error || '보관 목록을 읽지 못했습니다', 4000);
+    $('#keepTitle').textContent = `자동 보관 — ${S.song} [${S.diff}]`;
+    $('#keepMsg').textContent = r.items.length ? '3분마다 하나씩, 오래된 것은 10분 간격으로 남깁니다. 되살려도 Ctrl+Z 로 돌아올 수 있습니다.' : '아직 보관한 것이 없습니다. 고치기 시작하면 5초 안에 생깁니다.';
+    $('#keepList').replaceChildren(...r.items.flatMap((it) => [h('span', {}, keepTime(it.time)), h('span', { class: 'dim' }, `노트 ${it.notes}개`),
+      h('button', { type: 'button', onclick: () => { $('#dlgKeep').close(); restoreKept(it.name); } }, '되살리기')]));
+    $('#keepGo').hidden = true;
+    $('#keepClose').textContent = '닫기';
+    $('#keepClose').onclick = () => $('#dlgKeep').close();
+    $('#dlgKeep').showModal();
   }
 
   /** 새 난이도: 같은 곡의 다른 난이도에서 곡 정보·offset·BPM 을 가져온다 (노트는 비움). 없으면 폴더 기본값. */
@@ -1611,15 +1849,18 @@
     const errs = S.issues.filter((i) => i.level === 'error');
     if (errs.length) { showTab('check'); return toast(`오류 ${errs.length}개를 먼저 고쳐야 저장됩니다`, 3500); }
     S.chart.meta.difficulty = S.diff;
-    const obj = Core.toJSON(S.chart);
+    const obj = Core.toJSON(S.chart), seq = S.seq;
+    S.saving = true;
     const r = await post(chartUrl(S.song, S.diff), JSON.stringify(obj)).catch(() => null);
+    S.saving = false;
     if (!r) { // 연결이 끊겨도 작업은 잃지 않게 파일로 내려받는다
       const name = `${S.diff.toLowerCase()}.json`, a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(obj, null, 1)], { type: 'application/json' })), download: name });
       a.click();
       return toast(`프로그램과 연결이 끊겨 저장하지 못했습니다. 대신 ${name} 을 내려받았으니 charts/${S.song} 폴더에 넣으세요`, 10000);
     }
     if (!r.ok) { toast(r.error || '저장 실패', 5000); return; }
-    S.dirty = false;
+    S.dirty = S.seq !== seq; // 저장하는 사이에 또 고쳤으면 아직 저장 안 된 것이 있다
+    if (!S.dirty) $('#keepInfo').textContent = '';
     const warns = S.issues.filter((i) => i.level === 'warn').length;
     const synced = (r.synced || []).length ? ` · 곡 정보를 ${r.synced.join('/')} 에도 반영` : '';
     toast(`${S.diff} 저장 완료 — 노트 ${r.saved}개 (로더 검증 통과)${warns ? ` · 경고 ${warns}개` : ''}${synced}`, 3000);
@@ -1828,6 +2069,7 @@
     if (!SNAPS.includes(S.snap)) S.snap = 16;
     $('#chkMetro').checked = S.metro;
     $('#chkMetro').onchange = (e) => { setMetro(e.target.checked); e.target.blur(); };
+    $('#btnLoop').onclick = (e) => { e.currentTarget.blur(); toggleLoop(); };
     $('#btnRec').onclick = (e) => { e.currentTarget.blur(); setRec(!S.rec); };
     $('#snapSelect').value = S.snap;
     $('#snapSelect').onchange = (e) => { S.snap = +e.target.value; store.set('snap', S.snap); invalidate(); e.target.blur(); };
@@ -1846,7 +2088,8 @@
     document.querySelectorAll('#tools button').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.tool)));
     setFlickDir(S.flickDir);
     setTool('select');
-    window.addEventListener('beforeunload', (e) => { if (S.dirty) { e.preventDefault(); e.returnValue = ''; } });
+    window.addEventListener('beforeunload', (e) => { if (S.dirty) { keepNow(); e.preventDefault(); e.returnValue = ''; } });
+    setInterval(() => { if (!S.drag) keepNow(); }, 5000);
     new ResizeObserver(invalidate).observe(canvas);
   }
 
@@ -1907,6 +2150,7 @@
   window.PT = {
     S, L, Core, startTest, closeTest, openAuto, runAuto, openOsu, runOsu, addAudio, hit, mutate, changed, canvas, yOf, xAir, laneCx, setTool, save, undo, redo, commitDraft, mirrorSelected, deleteSelected,
     fxHit, fxSubW, quantizeSelected, audioEl, mergeNoisy, glitchOver, setBpmHere, nudgeOffset, setDownbeatHere, detectTempo, setRec, setMetro, beatLabel, snapT,
+    toggleLoop, setLoop, clearLoop, play, stop, setCur, openSong, keepNow, openKeeps, handLoad, mapY,
     validate: () => Core.validate(S.chart, { durationMs: S.audioDur }),
   };
   const selftest = new URLSearchParams(location.search).get('selftest'); // --dev 서버에서만 파일이 제공됨

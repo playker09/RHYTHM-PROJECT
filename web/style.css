@@ -24,6 +24,13 @@ label.chk { color: var(--text); }
 .diffs button { min-width: 50px; }
 .diffs button.missing { opacity: 0.5; border-style: dashed; }
 #clock { font: 600 13px Consolas, "Malgun Gothic", monospace; text-align: right; white-space: nowrap; }
+#testLoop { color: #5be0c8; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#btnLoop.on { background: #17463f; border-color: #5be0c8; }
+.issue.busy { border-color: #ff8a4c; }
+#dlgKeep { max-width: 520px; }
+#keepList { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 14px; align-items: center; max-height: 46vh; overflow: auto; }
+#keepList:empty { display: none; }
+#keepInfo.bad { color: var(--err); }
 #btnRec.rec { background: #7a1f2b; border-color: var(--err); color: #fff; }
 .steps { margin: 0; padding-left: 18px; color: var(--text); font-size: 12px; }
 .steps li { margin: 0 0 6px; }

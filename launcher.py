@@ -8,6 +8,7 @@ exe 를 실행하면:
 개발용: python launcher.py [--no-browser] [--root <게임 폴더>] [--port N]
 """
 import argparse
+import hashlib
 import json
 import mimetypes
 import os
@@ -33,6 +34,11 @@ FOLDER_RE = re.compile(r"^[A-Za-z0-9가-힣._\- ]{1,64}$")
 DIFFS = ["EZ", "NM", "HD"]
 DIFF_FILES = {"EZ": "ez.json", "NM": "nm.json", "HD": "hd.json"}
 LEGACY_FILE = "chart.json"  # 난이도 도입 전 단일 채보. NM 이 없을 때만 NM 으로 불러온다
+KEEP_NAME = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{4}\.json$")  # 자동 보관 파일: 처음 만든 시각 + 이번 실행 표시
+KEEP_SPAN = 180     # 이 시간(초) 안의 보관은 한 파일에 덮어쓴다
+KEEP_RECENT = 10    # 최근 것은 모두 남기고,
+KEEP_GAP = 600      # 그보다 오래된 것은 이 간격(초)으로 하나씩만
+KEEP_MAX = 40
 SHARED_META = ("title", "artist", "audio")  # 저장하면 같은 곡의 다른 난이도 파일에도 맞춘다
 
 # 오디오 포맷 (Windows 레지스트리가 비어 있는 PC 대비)
@@ -158,6 +164,45 @@ def read_game_settings(root: Path | None) -> dict | None:
     return out
 
 
+# ---------------------------------------------------------------- 자동 보관
+KEEP_LOCK = threading.Lock()
+
+
+def keep_files(k: Path) -> list:
+    """보관 파일들, 최근 것부터."""
+    return sorted((f for f in k.iterdir() if KEEP_NAME.match(f.name)), reverse=True) if k.is_dir() else []
+
+
+def keep_born(f: Path) -> float:
+    return time.mktime(time.strptime(f.name[:15], "%Y%m%d-%H%M%S"))
+
+
+def pick_keep(k: Path, now: float) -> Path:
+    """이번에 쓸 파일. 이번 실행에서 KEEP_SPAN 초 안에 만든 것이 있으면 거기에 덮어쓰고, 아니면 새로 만든다."""
+    tag = hashlib.sha1(State.token.encode()).hexdigest()[:4]
+    for f in keep_files(k)[:1]:
+        if f.stem.endswith(tag) and 0 <= now - keep_born(f) < KEEP_SPAN:
+            return f
+    return k / f"{time.strftime('%Y%m%d-%H%M%S', time.localtime(now))}-{tag}.json"
+
+
+def stale_keeps(files: list) -> list:
+    """지울 것들: 최근 KEEP_RECENT 개 뒤로는 KEEP_GAP 초마다 하나만 남기고, 모두 KEEP_MAX 개까지."""
+    kept, drop = files[:KEEP_RECENT], []
+    for f in files[KEEP_RECENT:]:
+        if len(kept) < KEEP_MAX and keep_born(kept[-1]) - keep_born(f) >= KEEP_GAP:
+            kept.append(f)
+        else:
+            drop.append(f)
+    return drop
+
+
+def settle_keeps(k: Path | None) -> None:
+    """지금까지 보관한 것은 저장했거나 버린 것이라고 적어 둔다 (다음에 열 때 되살릴지 묻지 않는다)."""
+    if k is not None and k.is_dir():
+        (k / "settled").write_text(repr(time.time()))
+
+
 # ---------------------------------------------------------------- HTTP 서버
 class State:
     root: Path | None = None
@@ -266,6 +311,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"ok": True, "songs": self._list_songs()})
         if path == "/api/chart":
             return self._get_chart(q.get("song", [""])[0], q.get("diff", ["NM"])[0])
+        if path == "/api/keeps":
+            return self._list_keeps(q.get("song", [""])[0], q.get("diff", ["NM"])[0])
+        if path == "/api/keep":
+            return self._get_keep(q.get("song", [""])[0], q.get("diff", ["NM"])[0], q.get("name", [""])[0])
         if path.startswith("/audio/"):
             return self._get_audio(path[len("/audio/"):])
         self._err(404, "not found")
@@ -292,6 +341,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"ok": True})
         if path == "/api/chart":
             return self._save_chart(q.get("song", [""])[0], q.get("diff", ["NM"])[0], body)
+        if path == "/api/keep":
+            return self._keep_chart(q.get("song", [""])[0], q.get("diff", ["NM"])[0], body)
+        if path == "/api/keep-settle":  # 보관해 둔 것을 되살리지 않기로 했다 (목록에는 남는다)
+            k = self._keep_dir(q.get("song", [""])[0], q.get("diff", ["NM"])[0])
+            if k is None:
+                return self._err(400, "잘못된 곡 폴더 이름")
+            settle_keeps(k)
+            return self._send(200, {"ok": True})
         if path == "/api/audio":
             return self._save_audio(q.get("song", [""])[0], q.get("name", [""])[0], body)
         if path == "/api/browse-root":
@@ -388,6 +445,7 @@ class Handler(BaseHTTPRequestHandler):
         data["meta"]["difficulty"] = diff  # 난이도 이름은 파일(슬롯)이 기준
         d.mkdir(parents=True, exist_ok=True)
         self._write_json(d / DIFF_FILES[diff], data)
+        settle_keeps(self._keep_dir(folder, diff))
         synced = self._sync_shared_meta(d, diff, data["meta"])
         return self._send(200, {"ok": True, "saved": sent, "kept": kept, "synced": synced})
 
@@ -419,6 +477,58 @@ class Handler(BaseHTTPRequestHandler):
             self._write_json(f, data)
             synced.append(other)
         return synced
+
+    # ---- 자동 보관: 저장하지 않은 작업을 게임 폴더 밖(%LOCALAPPDATA%)에 따로 둔다
+    def _keep_dir(self, folder, diff) -> Path | None:
+        if self._song_dir(folder) is None or diff not in DIFFS:
+            return None
+        return data_dir() / "autosave" / hashlib.sha1(str(State.root).lower().encode("utf-8")).hexdigest()[:10] / folder / diff
+
+    def _keep_chart(self, folder, diff, body):
+        k = self._keep_dir(folder, diff)
+        if k is None:
+            return self._err(400, "잘못된 곡 폴더 이름")
+        try:
+            data = json.loads(body.decode("utf-8"))
+        except ValueError:
+            return self._err(400, "JSON 이 아닙니다")
+        if not isinstance(data, dict) or not isinstance(data.get("notes"), list):
+            return self._err(400, "채보가 아닙니다")
+        with KEEP_LOCK:
+            k.mkdir(parents=True, exist_ok=True)
+            f = pick_keep(k, time.time())
+            tmp = f.with_name(f.name + ".tmp")
+            tmp.write_bytes(body)
+            os.replace(tmp, f)
+            for old in stale_keeps(keep_files(k)):
+                old.unlink(missing_ok=True)
+        return self._send(200, {"ok": True, "name": f.name})
+
+    def _list_keeps(self, folder, diff):
+        k = self._keep_dir(folder, diff)
+        if k is None:
+            return self._err(400, "잘못된 곡 폴더 이름")
+        items = []
+        for f in keep_files(k):
+            try:
+                items.append({"name": f.name, "time": round(f.stat().st_mtime * 1000), "notes": len(self._read_json(f).get("notes", []))})
+            except (OSError, ValueError):
+                continue
+        items.sort(key=lambda i: -i["time"])
+        try:
+            settled = float((k / "settled").read_text())
+        except (OSError, ValueError):
+            settled = 0.0
+        return self._send(200, {"ok": True, "items": items, "pending": bool(items) and items[0]["time"] / 1000 > settled + 0.01})
+
+    def _get_keep(self, folder, diff, name):
+        k = self._keep_dir(folder, diff)
+        if k is None or not KEEP_NAME.match(name):
+            return self._err(400, "잘못된 이름")
+        try:
+            return self._send(200, {"ok": True, "chart": self._read_json(k / name)})
+        except (OSError, ValueError) as e:
+            return self._err(404, f"보관한 채보를 읽을 수 없습니다: {e}")
 
     def _save_audio(self, folder, name, body):
         d = self._song_dir(folder)

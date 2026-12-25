@@ -199,6 +199,53 @@
       P.undo(); P.undo(); P.undo();
       ok('지직: 되돌리기', S.chart.notes.length === +keep && S.chart.effects.length === fx0, S.chart.notes.length); }
 
+    // --- 구간 반복
+    P.setTool('select'); S.sel.clear(); S.cur = 44000; await sleep(60);
+    const gx = 60;
+    ev('mousedown', gx, P.yOf(44100)); ev('mousemove', gx, P.yOf(46900)); ev('mouseup', gx, P.yOf(46900));
+    ok('반복: 왼쪽 눈금을 끌면 마디 단위 구간', S.loop && S.loop.a === 44000 && S.loop.b === 48000 && !S.test, JSON.stringify(S.loop));
+    ev('mousedown', gx, P.yOf(48000)); ev('mousemove', gx, P.yOf(45900)); ev('mouseup', gx, P.yOf(45900));
+    ok('반복: 끝 선을 끌어 고치기', S.loop && S.loop.a === 44000 && S.loop.b === 46000 && !S.test, JSON.stringify(S.loop));
+    key('l'); ok('반복: L 로 끄기', !S.loop);
+    { const id = S.chart.notes.find((n) => n.type === 'field').id, f0 = S.chart.notes.find((n) => n.id === id);
+      S.sel = new Set([id]); key('l');
+      ok('반복: 고른 노트가 든 마디', S.loop && S.loop.a <= f0.keys[0].time && S.loop.b > f0.keys[f0.keys.length - 1].time && S.loop.a % 2000 === 0 && S.loop.b % 2000 === 0, JSON.stringify([S.loop, f0.keys]));
+      P.clearLoop(); S.sel.clear(); }
+    P.setLoop(44000, 45999, true); S.cur = 20000; P.play();
+    ok('반복: 구간 밖에서 재생하면 구간 처음부터', S.cur === 44000, S.cur);
+    P.stop(); P.clearLoop();
+    ev('mousedown', gx, P.yOf(44000)); ev('mouseup', gx, P.yOf(44000));
+    ok('눈금을 그냥 누르면 전처럼 테스트', S.test && S.test.from === 44000 && !S.test.looping, S.test && S.test.from);
+    P.closeTest(); await sleep(60);
+
+    // --- 손 부담 그래프
+    { const w = P.handLoad(); ok('부담 그래프: 채보가 그대로면 다시 재지 않는다', w === P.handLoad());
+      P.mutate(() => { for (let i = 0; i < 6; i++) S.chart.notes.push({ id: P.Core.newId(), type: 'tap', time: 80000 + i * 150, lane: i % 4 }); });
+      ok('부담 그래프: 고치면 다시 잰다', P.handLoad() !== w && P.handLoad().left[80000 / w.step + 2] >= 5, P.handLoad().left[80000 / w.step + 2]);
+      P.undo(); S.cur = 0; await sleep(60);
+      ev('mousedown', P.L.mapX + 10, P.mapY(30000)); ev('mouseup', P.L.mapX + 10, P.mapY(30000));
+      ok('부담 그래프: 누르면 그 위치로', P.L.mapW > 0 && Math.abs(S.cur - 30000) < 200, S.cur); }
+
+    // --- 자동 보관: 저장하지 않고 닫은 작업을 다시 열 때 되살린다
+    { const real = window.confirm; window.confirm = () => true;
+      await P.save(); await sleep(60);
+      const saved = S.chart.notes.length;
+      ok('보관: 저장한 뒤에는 바뀐 것이 없다', S.dirty === false, S.dirty);
+      P.mutate(() => { S.chart.notes.push({ id: P.Core.newId(), type: 'tap', time: 90000, lane: 1 }); });
+      await P.keepNow();
+      ok('보관: 바뀐 것을 보관', S.seq === S.keptSeq && document.querySelector('#keepInfo').textContent.startsWith('자동 보관 '), document.querySelector('#keepInfo').textContent);
+      S.dirty = false; await P.openSong('sample', 'NM'); await sleep(60); // 저장하지 않고 꺼진 뒤 다시 연 것처럼
+      const dlg = document.querySelector('#dlgKeep');
+      ok('보관: 다시 열면 되살릴지 묻는다', dlg.open && S.chart.notes.length === saved && document.querySelector('#keepMsg').textContent.includes(`노트 ${saved + 1}개`), document.querySelector('#keepMsg').textContent);
+      document.querySelector('#keepGo').click(); for (let i = 0; i < 40 && S.chart.notes.length === saved; i++) await sleep(50);
+      ok('보관: 되살리기', !dlg.open && S.chart.notes.length === saved + 1 && S.dirty, S.chart.notes.length - saved);
+      P.undo(); ok('보관: 되살린 것도 Ctrl+Z', S.chart.notes.length === saved);
+      P.redo(); await P.openSong('sample', 'NM'); await sleep(60);
+      ok('보관: 버리고 다시 열면 묻지 않는다', !dlg.open && S.chart.notes.length === saved);
+      await P.openKeeps();
+      ok('보관: 버린 것도 목록에는 있다', dlg.open && document.querySelectorAll('#keepList button').length >= 1, document.querySelector('#keepMsg').textContent);
+      document.querySelector('#keepClose').click(); window.confirm = real; }
+
     // 오류가 있으면 저장 거부
     P.mutate(() => { S.chart.notes.push({ id: 9999, type: 'tap', time: 1, lane: 7 }); });
     const before = JSON.stringify((await (await fetch('/api/chart?song=sample&t=' + encodeURIComponent(window.__TOKEN))).json()).chart);

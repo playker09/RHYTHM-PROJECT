@@ -3,6 +3,7 @@
 """
 import html
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -29,7 +30,7 @@ for _f in (root / "charts" / "sample").glob("*.json"):
         _f.write_text(json.dumps(_d, ensure_ascii=False), encoding="utf-8")
 
 srv = subprocess.Popen([sys.executable, str(TOOL / "launcher.py"), "--dev", "--no-browser", "--port", "0", "--root", str(root)],
-                       stdout=subprocess.PIPE, text=True)
+                       stdout=subprocess.PIPE, text=True, env={**os.environ, "LOCALAPPDATA": str(tmp / "local")})  # 자동 보관이 사용자 폴더에 섞이지 않게
 fails = 0
 try:
     url = srv.stdout.readline().strip()
