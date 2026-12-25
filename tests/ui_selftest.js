@@ -286,6 +286,17 @@
       const d0 = S.dirty; S.dirty = true; await P.save(); window.fetch = real; HTMLAnchorElement.prototype.click = click;
       ok('예전 창에서 저장하면 파일로 남긴다', got === `${S.diff.toLowerCase()}.json` && S.dirty && !document.querySelector('#toast').textContent.includes('forbidden'), got); S.dirty = d0; }
 
+    { // 다른 프로그램이 같은 채보 파일을 고쳤을 때. 끝나면 파일과 화면을 원래대로
+      const real = window.confirm, url = '/api/chart?song=sample&diff=' + S.diff + '&t=' + encodeURIComponent(window.__TOKEN);
+      const read = async () => (await (await fetch(url)).json()).chart, orig = await read(), keep = JSON.stringify(S.chart);
+      await fetch(url, { method: 'POST', body: JSON.stringify({ ...orig, notes: orig.notes.slice(1) }) }); let asked = 0;
+      P.mutate(() => { S.chart.notes.push({ id: 9301, type: 'tap', time: 90000, lane: 0 }); });
+      window.confirm = () => { asked++; return false; }; await P.save(); const kept = (await read()).notes.length;
+      ok('밖에서 바뀐 파일: 물어보고, 취소하면 그대로 둔다', asked === 1 && kept === orig.notes.length - 1 && S.dirty, `${asked} ${kept}`);
+      window.confirm = () => { asked++; return true; }; await P.save(); const over = (await read()).notes.some((n) => n.time === 90000); P.mutate(() => {}); await P.save();
+      ok('확인하면 덮어쓰고, 그 뒤로는 다시 묻지 않는다', asked === 2 && over && !S.dirty, `${asked} ${over}`);
+      window.confirm = real; P.mutate(() => { S.chart = JSON.parse(keep); }); await fetch(url, { method: 'POST', body: JSON.stringify(orig) }); S.rev = ''; }
+
     // 오류가 있으면 저장 거부
     P.mutate(() => { S.chart.notes.push({ id: 9999, type: 'tap', time: 1, lane: 7 }); });
     const before = JSON.stringify((await (await fetch('/api/chart?song=sample&t=' + encodeURIComponent(window.__TOKEN))).json()).chart);

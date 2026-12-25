@@ -1796,7 +1796,7 @@
     if (!r) { $('#songSelect').value = S.song || ''; return; }
     if (!r.ok) { toast(r.error || '열기 실패', 4000); $('#songSelect').value = S.song || ''; return; }
     if (S.song !== folder && S.loop) clearLoop();
-    S.song = folder; S.diff = diff; S.audioFiles = r.audio_files || [];
+    S.song = folder; S.diff = diff; S.audioFiles = r.audio_files || []; S.rev = r.rev || '';
     S.chart = r.chart ? Core.fromJSON(r.chart) : Core.defaultChart();
     if (!r.chart) await seedFromSibling(folder, diff);
     S.undo = []; S.redo = []; S.sel.clear(); S.fxSel = null; S.draft = null; S.cur = 0;
@@ -1903,7 +1903,15 @@
     S.chart.meta.difficulty = S.diff;
     const obj = Core.toJSON(S.chart), seq = S.seq;
     S.saving = true;
-    const r = await post(chartUrl(S.song, S.diff), JSON.stringify(obj)).catch(() => null);
+    const send = (rev) => post(chartUrl(S.song, S.diff) + rev, JSON.stringify(obj)).catch(() => null);
+    let r = await send(S.rev ? `&rev=${S.rev}` : '');
+    if (r && r.changed) { // 다른 프로그램이나 사람이 같은 파일을 고쳤다
+      if (!confirm(`${S.diff.toLowerCase()}.json 파일이 이 툴 밖에서 바뀌었습니다.\n확인 = 지금 화면의 채보로 덮어쓰기 (밖에서 바뀐 파일은 ${S.diff.toLowerCase()}.json.bak 으로 남습니다)\n취소 = 저장하지 않기`)) {
+        S.saving = false;
+        return toast('저장하지 않았습니다. 바뀐 파일을 보려면 곡을 다시 여세요', 6000);
+      }
+      r = await send('');
+    }
     S.saving = false;
     if (!r) { // 연결이 끊겨도 작업은 잃지 않게 파일로 내려받는다
       const name = `${S.diff.toLowerCase()}.json`, a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(obj, null, 1)], { type: 'application/json' })), download: name });
@@ -1911,6 +1919,7 @@
       return toast(`패턴 툴 프로그램과 연결이 끊겨 저장하지 못했습니다. 대신 ${name} 을 내려받았으니 charts/${S.song} 폴더에 넣으세요`, 10000);
     }
     if (!r.ok) { toast(r.error || '저장 실패', 5000); return; }
+    S.rev = r.rev || '';
     S.dirty = S.seq !== seq; // 저장하는 사이에 또 고쳤으면 아직 저장 안 된 것이 있다
     if (!S.dirty) $('#keepInfo').textContent = '';
     const warns = S.issues.filter((i) => i.level === 'warn').length;
@@ -2110,7 +2119,7 @@
     const c = Core.defaultChart();
     Object.assign(c.meta, { title: $('#newTitle').value || folder, artist: $('#newArtist').value, audio: audioName });
     c.timing = [{ time: 0, bpm: parseFloat($('#newBpm').value) || 120 }];
-    const r = await post(chartUrl(folder, 'NM'), JSON.stringify(Core.toJSON(c)));
+    const r = await post(chartUrl(folder, 'NM') + '&rev=none', JSON.stringify(Core.toJSON(c))); // 그 사이 생긴 채보가 있으면 덮어쓰지 않는다
     if (!r.ok) return toast(r.error || '생성 실패', 4000);
     $('#dlgNew').close();
     S.dirty = false;

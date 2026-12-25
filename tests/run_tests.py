@@ -182,6 +182,16 @@ def run_server():
     check("[srv] 거부 시 기존 파일 유지", json.loads((root / "charts" / "demo" / "nm.json").read_text(encoding="utf-8")) == saved)
     c, b, h = req("/api/chart?song=demo&diff=NM", json.dumps(good).encode("utf-8"))
     check("[srv] 덮어쓸 때 .bak 생성", (root / "charts" / "demo" / "nm.json.bak").is_file())
+    nm = root / "charts" / "demo" / "nm.json"
+    rev = json.loads(req("/api/chart?song=demo&diff=NM")[1])["rev"]
+    c, b, _ = req(f"/api/chart?song=demo&diff=NM&rev={rev}", json.dumps(good).encode("utf-8"))
+    rev2 = json.loads(b)["rev"]
+    c2, b2, _ = req(f"/api/chart?song=demo&diff=NM&rev={rev2}", json.dumps(good).encode("utf-8"))
+    check("[srv] 툴 안에서 이어서 저장", c == 200 and c2 == 200, b2)
+    nm.write_text(nm.read_text(encoding="utf-8") + "\n", encoding="utf-8")  # 다른 프로그램이 고침
+    outside = nm.read_bytes()
+    c, b, _ = req(f"/api/chart?song=demo&diff=NM&rev={rev2}", json.dumps(good).encode("utf-8"))
+    check("[srv] 밖에서 바뀐 채보는 말없이 덮어쓰지 않는다", c == 409 and json.loads(b)["changed"] and nm.read_bytes() == outside, b)
     c, b, h = req("/audio/demo/song.wav", headers={"Range": "bytes=10-19"})
     check("[srv] 오디오 Range 206", c == 206 and b == audio[10:20] and h["Content-Range"].startswith("bytes 10-19/"))
     c, b, h = req("/audio/demo/song.wav")

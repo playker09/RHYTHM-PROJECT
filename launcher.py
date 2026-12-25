@@ -360,7 +360,7 @@ class Handler(BaseHTTPRequestHandler):
             State.bye_at = State.pings
             return self._send(200, {"ok": True})
         if path == "/api/chart":
-            return self._save_chart(q.get("song", [""])[0], q.get("diff", ["NM"])[0], body)
+            return self._save_chart(q.get("song", [""])[0], q.get("diff", ["NM"])[0], body, q.get("rev", [""])[0])
         if path == "/api/keep":
             return self._keep_chart(q.get("song", [""])[0], q.get("diff", ["NM"])[0], body)
         if path == "/api/keep-settle":  # 보관해 둔 것을 되살리지 않기로 했다 (목록에는 남는다)
@@ -386,6 +386,11 @@ class Handler(BaseHTTPRequestHandler):
         self._err(404, "not found")
 
     # ---- API 구현
+    @staticmethod
+    def _rev(f: Path) -> str:
+        """파일 내용의 표시. 툴이 연 뒤에 밖에서 바뀌었는지 저장할 때 견준다."""
+        return hashlib.sha1(f.read_bytes()).hexdigest()[:16] if f.is_file() else "none"
+
     @staticmethod
     def _read_json(f: Path):
         data = json.loads(f.read_text(encoding="utf-8-sig"))  # 메모장으로 저장한 파일(BOM)도 읽는다
@@ -431,19 +436,21 @@ class Handler(BaseHTTPRequestHandler):
         if diff not in DIFFS:
             return self._err(400, "난이도는 EZ / NM / HD 중 하나입니다")
         f = d / DIFF_FILES[diff]
+        rev = self._rev(f)
         audio = sorted(p.name for p in d.iterdir() if p.suffix.lower() in AUDIO_EXT) if d.is_dir() else []
         legacy = False
         if not f.is_file() and diff == "NM" and (d / LEGACY_FILE).is_file():
             f, legacy = d / LEGACY_FILE, True
         if not f.is_file():
-            return self._send(200, {"ok": True, "chart": None, "audio_files": audio})
+            return self._send(200, {"ok": True, "chart": None, "audio_files": audio, "rev": rev})
         try:
             data = self._read_json(f)
         except (OSError, ValueError) as e:
             return self._err(500, f"{f.name} 을 읽을 수 없습니다: {e}")
-        return self._send(200, {"ok": True, "chart": data, "audio_files": audio, "legacy": legacy})
+        return self._send(200, {"ok": True, "chart": data, "audio_files": audio, "legacy": legacy, "rev": rev})
 
-    def _save_chart(self, folder, diff, body):
+    def _save_chart(self, folder, diff, body, rev=""):
+        """rev = 열었을 때(또는 지난번 저장 때) 받은 표시. 지금 파일과 다르면 저장하지 않고 알린다. 비어 있으면 묻지 않고 덮어쓴다."""
         d = self._song_dir(folder)
         if d is None:
             return self._err(400, "잘못된 곡 폴더 이름")
@@ -460,6 +467,8 @@ class Handler(BaseHTTPRequestHandler):
         survived = sum(kept.values())
         if survived != sent:
             return self._err(422, f"로더가 노트 {sent - survived}개를 버립니다 (저장 {sent} → 로드 {survived}). 저장하지 않았습니다.")
+        if rev and rev != self._rev(d / DIFF_FILES[diff]):
+            return self._send(409, {"ok": False, "changed": True, "error": f"{DIFF_FILES[diff]} 이 툴 밖에서 바뀌었습니다"})
         if not isinstance(data.get("meta"), dict):
             data["meta"] = {}
         data["meta"]["difficulty"] = diff  # 난이도 이름은 파일(슬롯)이 기준
@@ -467,7 +476,7 @@ class Handler(BaseHTTPRequestHandler):
         self._write_json(d / DIFF_FILES[diff], data)
         settle_keeps(self._keep_dir(folder, diff))
         synced = self._sync_shared_meta(d, diff, data["meta"])
-        return self._send(200, {"ok": True, "saved": sent, "kept": kept, "synced": synced})
+        return self._send(200, {"ok": True, "saved": sent, "kept": kept, "synced": synced, "rev": self._rev(d / DIFF_FILES[diff])})
 
     @staticmethod
     def _write_json(f: Path, data: dict) -> None:
