@@ -54,7 +54,8 @@ func _pool(n: NoteData) -> NotePool:
 
 func _is_finished(n: NoteData, now: float) -> bool:
 	if n.type == NoteData.Type.HOLD:
-		return now - n.end_time > 150.0
+		# 잡은 긴 노트는 끝나는 순간(마지막 판정이 나올 때) 걷는다. 판정선에 남아 있으면 바로 뒤에 오는 같은 레인 노트를 가린다
+		return now - n.end_time > (GameConst.LANE_LATE_MS if n.head_hit else 150.0)
 	return now - n.time > 300.0
 
 func _update_view(n: NoteData, now: float, speed: float) -> void:
