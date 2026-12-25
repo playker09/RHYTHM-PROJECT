@@ -6,6 +6,7 @@ var _world: MenuWorld
 var _list: MenuList
 var _settings: SettingsPanel
 var _ask: ConfirmDialog
+var _sync: SyncPanel
 var _disc: EclipseDisc
 var _info: VBoxContainer             # 원반 아래 설명
 var _info_shade: SoftShade
@@ -28,12 +29,16 @@ func _ready() -> void:
 	add_child(_settings)
 	_settings.closed.connect(func(): _show(_list.current_id()))
 
-	# 첫 실행(또는 시연용 초기화 뒤): 튜토리얼을 할지 한 번 묻는다
+	# 첫 실행(또는 시연용 초기화 뒤): 튜토리얼을 할지 한 번 묻고, 튜토리얼이 끝나면(또는 안 한다고 하면) 싱크를 맞춘다
 	_ask = ConfirmDialog.new()
 	add_child(_ask)
 	_ask.answered.connect(_on_tutorial_answer)
 	if not Settings.tutorial_asked:
 		_ask.open("튜토리얼을 진행하시겠어요?", "약 40초 동안 기본 조작을 연습합니다. 메인 메뉴에서 언제든 다시 할 수 있습니다.")
+	_sync = SyncPanel.new()
+	add_child(_sync)
+	if Settings.tutorial_asked and not Settings.sync_asked:
+		_sync.open(true, true)
 
 ## 종료 항목은 두지 않는다 (시연 중 손님이 게임을 끄지 않게. 끌 때는 Alt+F4)
 func _build_menu() -> void:
@@ -61,12 +66,15 @@ func _build_disc() -> void:
 	Ui.reveal(_info, 0.45, 0.5)
 
 func _process(_delta: float) -> void:
-	var asking: bool = _ask.is_open()
+	var asking: bool = _ask.is_open() or _sync.visible
 	if asking == _list.visible:
-		# 질문이 떠 있는 동안: 메뉴 글자는 비우고 원반에 튜토리얼 그림만 남긴다
+		# 질문이나 싱크 맞추기가 떠 있는 동안: 메뉴 글자는 비우고 원반에 튜토리얼 그림만 남긴다
 		for c: CanvasItem in [_list, _info, _info_shade, _foot]:
 			c.visible = not asking
 		_show("tutorial" if asking else _list.current_id())
+		if not asking:
+			Ui.reveal(_list, 0.0, 0.25)
+			Ui.reveal(_foot, 0.0, 0.25)
 	_disc.follow(_world.stage.eclipse_rect())
 	var top: float = _disc.center.y + _disc.radius + 22.0
 	_info.position = Vector2(_disc.center.x - 240.0, top)
@@ -143,7 +151,7 @@ func _build_footer() -> void:
 	Ui.reveal(foot, 0.4)
 
 func _input(event: InputEvent) -> void:
-	if _settings.is_open() or _ask.is_open() or App.is_busy():
+	if _settings.is_open() or _ask.is_open() or _sync.is_open() or App.is_busy():
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var k := event as InputEventKey
@@ -175,3 +183,5 @@ func _on_tutorial_answer(yes: bool) -> void:
 		App.start_tutorial()      # 질문은 화면이 넘어갈 때까지 둔다 (닫으면 메뉴가 잠깐 비친다)
 	else:
 		_ask.close()
+		if not Settings.sync_asked:
+			_sync.open(true)

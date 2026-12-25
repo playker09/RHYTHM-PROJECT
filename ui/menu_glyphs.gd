@@ -13,6 +13,7 @@ var value: float = 1.0:              # 지금 설정 값 (SPEED 배속, OFFSET m
 		queue_redraw()
 var keys: Array[int] = []            # KEYS: 보여 줄 레인 키
 var active: int = -1                 # KEYS: 새 키를 기다리는 레인 (-1 = 없음)
+var presses := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])      # KEYS: 레인별 눌린 정도
 var _t: float = 0.0
 
 func _init(k: Kind) -> void:
@@ -43,8 +44,7 @@ func _draw() -> void:
 		Kind.PAD:
 			_draw_pad()
 		Kind.KEYS:
-			var idle := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
-			_draw_keys(size * 0.5 + Vector2(0.0, -size.y * 0.13), size.y * 0.5 * 1.22, idle)
+			_draw_keys(size * 0.5 + Vector2(0.0, -size.y * 0.13), size.y * 0.5 * 1.22, presses)
 
 func _diamond(p: Vector2, r: float, col: Color) -> void:
 	Ui.smooth_poly(self, PackedVector2Array([p + Vector2(0, -r), p + Vector2(r, 0), p + Vector2(0, r), p + Vector2(-r, 0)]), PackedColorArray([col]))
@@ -67,7 +67,7 @@ func _draw_offset() -> void:
 		draw_line(Vector2(x, c.y - 4.0), Vector2(x, c.y + 4.0), Color(1, 1, 1, 0.25), 1.0, true)
 	draw_line(Vector2(c.x, c.y - r * 0.34), Vector2(c.x, c.y + r * 0.34), Color(1, 1, 1, 0.8), 1.4, true)
 	_text(Vector2(c.x, c.y - r * 0.42), "소리")
-	var p := Vector2(c.x - value / 200.0 * r * 0.6, c.y)
+	var p := Vector2(c.x - value / GameConst.OFFSET_MAX_MS * r * 0.6, c.y)
 	if absf(p.x - c.x) > 0.5:
 		draw_line(c, p, Color(NoteView.TAP_COLOR, 0.7), 2.0, true)
 	_diamond(p, 8.0, NoteView.TAP_COLOR.lightened(0.4))

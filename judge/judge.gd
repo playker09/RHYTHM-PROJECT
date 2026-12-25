@@ -96,8 +96,11 @@ func _input(event: InputEvent) -> void:
 
 ## 키를 실제로 누른(뗀) 시각. 키 신호는 프레임마다 모아서 들어오므로, 지난 프레임과 지금의 가운데로 본다.
 func _key_time_ms() -> float:
-	var waited: float = float(Time.get_ticks_usec() - _polled_us) / 1000.0
-	return lane_time_fn.call() - minf(waited * 0.5, KEY_WAIT_MAX_MS)
+	return lane_time_fn.call() - key_wait_ms(_polled_us)
+
+## 키 신호가 프레임을 기다린 시간의 어림값 (ms). frame_us = 지난 프레임의 시각. 싱크 맞추기도 같은 값을 쓴다.
+static func key_wait_ms(frame_us: int) -> float:
+	return minf(float(Time.get_ticks_usec() - frame_us) / 1000.0 * 0.5, KEY_WAIT_MAX_MS)
 
 ## 시간 경과 처리: 놓친 노트 MISS, 지나간 tick 판정. lane_ms = 탭/긴 노트/Flick 의 시각
 func advance(now_ms: float, lane_ms: float = now_ms) -> void:

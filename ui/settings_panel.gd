@@ -1,7 +1,7 @@
 class_name SettingsPanel
 extends CanvasLayer
 ## 설정 화면. 어느 화면에서나 그 위에 뜬다. 왼쪽 = 항목, 오른쪽 = 고른 항목의 값과 설명, 일식 원반 안에 그 값이 하는 일을 보여 준다. 값은 즉시 저장된다.
-## ↑↓ 항목, ←→ 값, Esc 닫기, 마우스 드래그 가능. 키 설정은 Enter 로 시작해 왼쪽 레인부터 새 키를 누른다(네 개를 다 정해야 저장).
+## ↑↓ 항목, ←→ 값, Esc 닫기, 마우스 드래그 가능. 싱크 오프셋은 Enter 로 싱크 맞추기(SyncPanel)를 연다. 키 설정은 Enter 로 시작해 왼쪽 레인부터 새 키를 누른다(네 개를 다 정해야 저장).
 
 signal changed
 signal closed
@@ -10,8 +10,8 @@ const ROWS := [
 	{"key": "section", "name": "플레이"},
 	{"key": "speed", "name": "배속", "lo": GameConst.HISPEED_MIN, "hi": GameConst.HISPEED_MAX, "step": GameConst.HISPEED_STEP, "fmt": "%.1f",
 		"help": "노트가 내려오는 속도입니다. 플레이 중에도 1, 2 키로 바꿀 수 있습니다."},
-	{"key": "offset", "name": "싱크 오프셋", "lo": -200.0, "hi": 200.0, "step": 1.0, "fmt": "%+.0f ms",
-		"help": "노트가 소리보다 늦게 느껴지면 + 쪽으로 올리세요."},
+	{"key": "offset", "name": "싱크 오프셋", "lo": -GameConst.OFFSET_MAX_MS, "hi": GameConst.OFFSET_MAX_MS, "step": 1.0, "fmt": "%+.0f ms", "opens": true,
+		"help": "노트가 소리보다 늦게 느껴지면 + 쪽으로 올리세요.\nEnter: 소리에 맞춰 키를 눌러서 정하기"},
 	{"key": "sens", "name": "마우스 감도", "lo": 0.2, "hi": 3.0, "step": 0.05, "fmt": "%.2f",
 		"help": "공중 커서가 마우스 이동에 반응하는 정도입니다."},
 	{"key": "keys", "name": "키 설정", "action": true,
@@ -52,6 +52,8 @@ var _glyph: MenuGlyphs               # 원반 안: 나머지 항목
 var _reach: float = 0.35             # 빛살 길이 (음량 항목에서는 값)
 var _preview_note: Label
 var _reset_keys: Button              # 키 설정 항목에서만: 기본 키로
+var _open_sync: Button               # 싱크 오프셋 항목에서만: 싱크 맞추기
+var _sync_panel: SyncPanel
 var _capture: int = -1               # 새 키를 기다리는 레인 (-1 = 바꾸는 중이 아님)
 var _draft: Array[int] = []          # 바꾸는 중인 키
 var _warn: String = ""               # 방금 누른 키를 쓸 수 없는 이유
@@ -90,7 +92,7 @@ func _ready() -> void:
 		row.setup(spec)
 		row.hovered.connect(_select_row.bind(_rows.size()))
 		row.value_set.connect(_on_row_value.bind(String(spec["key"])))
-		row.activated.connect(_start_capture)
+		row.activated.connect(_on_row_activated.bind(String(spec["key"])))
 		_rows.append(row)
 		v.add_child(row)
 
@@ -116,6 +118,16 @@ func _ready() -> void:
 	_reset_keys.position = Vector2(4.0, 6.0)
 	_reset_keys.pressed.connect(_restore_keys)
 	_area.add_child(_reset_keys)
+	_open_sync = Ui.button("싱크 맞추기")
+	_open_sync.custom_minimum_size = _reset_keys.custom_minimum_size
+	_open_sync.position = _reset_keys.position
+	_open_sync.pressed.connect(_on_row_activated.bind("offset"))
+	_area.add_child(_open_sync)
+	_sync_panel = SyncPanel.new()
+	add_child(_sync_panel)
+	_sync_panel.closed.connect(func():
+		_sync()
+		changed.emit())
 	_glow = ColorRect.new()
 	_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var mat := ShaderMaterial.new()
@@ -186,7 +198,7 @@ func is_open() -> bool:
 	return _is_open
 
 func _input(event: InputEvent) -> void:
-	if not _is_open:
+	if not _is_open or _sync_panel.is_open():
 		return
 	if _capture >= 0 and event is InputEventMouseButton and event.pressed:
 		get_viewport().set_input_as_handled()      # 바꾸는 중에 누르면 취소
@@ -222,6 +234,13 @@ func _input(event: InputEvent) -> void:
 			KEY_BACKSPACE:
 				if not k.echo and _rows[_index].key == "keys":
 					_restore_keys()
+
+func _on_row_activated(key: String) -> void:
+	match key:
+		"keys":
+			_start_capture()
+		"offset":
+			_sync_panel.open()
 
 # --- 키 설정 ---
 func _start_capture() -> void:
@@ -330,6 +349,7 @@ func _refresh_detail() -> void:
 	_help.text = r.help
 	if _capture >= 0:
 		_help.text = (_warn if _warn != "" else "왼쪽에서 %d번째 레인의 새 키를 누르세요." % (_capture + 1)) + "\nEnter 그대로 두기, Esc 취소"
+	_open_sync.visible = r.key == "offset"
 	_reset_keys.visible = is_keys and _capture < 0 and Settings.lane_keys != LaneKeys.DEFAULT
 	var speed: float = GameConst.SCROLL_UNITS_PER_SEC * Settings.hispeed
 	_preview_note.text = "노트가 나타나서 판정선에 닿기까지 %.2f초" % (GameConst.VIEW_DEPTH / speed) if r.key == "speed" else ""
@@ -432,8 +452,9 @@ class _Row extends Control:
 	func is_action() -> bool:
 		return bool(_spec.get("action", false))
 
+	## Enter 로 다른 화면을 여는 줄 (키 설정, 싱크 오프셋)
 	func press() -> void:
-		if is_action():
+		if is_action() or bool(_spec.get("opens", false)):
 			activated.emit()
 		else:
 			nudge(1)

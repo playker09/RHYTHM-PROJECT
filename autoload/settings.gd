@@ -13,6 +13,7 @@ var fullscreen: bool = false
 var controller: bool = false       # 컨트롤러로 플레이 (지금은 튜토리얼 안내 문구만 바뀐다)
 var lane_keys: Array[int] = LaneKeys.DEFAULT.duplicate()   # 레인 네 개의 키 (바꿀 때는 set_lane_keys)
 var tutorial_asked: bool = false   # 첫 실행 때 "튜토리얼을 하시겠어요?"를 이미 물었는지
+var sync_asked: bool = false       # 첫 실행 때 튜토리얼 다음의 싱크 맞추기를 이미 띄웠는지
 
 func _ready() -> void:
 	load_settings()
@@ -34,6 +35,7 @@ func load_settings() -> void:
 	controller = cfg.get_value("input", "controller", controller)
 	lane_keys = LaneKeys.sanitize(cfg.get_value("input", "lane_keys", []))
 	tutorial_asked = cfg.get_value("play", "tutorial_asked", tutorial_asked)
+	sync_asked = cfg.get_value("play", "sync_asked", tutorial_asked)      # 이 값이 없던 때부터 하던 사람에게는 띄우지 않는다
 
 func save_settings() -> void:
 	var cfg := ConfigFile.new()
@@ -47,9 +49,10 @@ func save_settings() -> void:
 	cfg.set_value("input", "controller", controller)
 	cfg.set_value("input", "lane_keys", Array(lane_keys, TYPE_NIL, "", null))
 	cfg.set_value("play", "tutorial_asked", tutorial_asked)
+	cfg.set_value("play", "sync_asked", sync_asked)
 	cfg.save(PATH)
 
-## 시연용 초기화: 음량/전체 화면은 그대로 두고 플레이 설정만 기본값으로. 튜토리얼 질문도 다시 뜬다.
+## 시연용 초기화: 음량/전체 화면은 그대로 두고 플레이 설정만 기본값으로. 튜토리얼 질문과 싱크 맞추기도 다시 뜬다.
 func reset_demo() -> void:
 	offset_ms = 0.0
 	sensitivity = 1.0
@@ -57,6 +60,7 @@ func reset_demo() -> void:
 	field_grace_ms = 150.0
 	controller = false
 	tutorial_asked = false
+	sync_asked = false
 	set_lane_keys(LaneKeys.DEFAULT)      # 저장까지 한다
 
 ## 배속을 한 칸 단위로 맞춰 바꾸고 저장한다. 실제로 바뀌었으면 true

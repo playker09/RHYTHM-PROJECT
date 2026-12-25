@@ -28,8 +28,46 @@ func _init() -> void:
 	test_flick_width_and_air_alert()
 	test_chart_summary()
 	test_lane_keys()
+	test_sync_meter()
 	print("%d checks, %d failed" % [_checks, _fails])
 	quit(1 if _fails > 0 else 0)
+
+# --- 싱크 맞추기 ---
+## late 만큼 늦고 spread 만큼 흔들리는 사람이 박마다 한 번씩 누른다
+func _sync_taps(late: float, spread: float, n: int = SyncMeter.COUNT) -> Array[float]:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var out: Array[float] = []
+	for i in n:
+		out.append((4 + i) * 500.0 + late + rng.randfn(0.0, spread))
+	return out
+
+func test_sync_meter() -> void:
+	var m: Dictionary = SyncMeter.measure(_sync_taps(31.0, 0.0), 500.0)
+	_check(m["ok"] and is_equal_approx(m["late_ms"], 31.0) and SyncMeter.offset_for(m["late_ms"]) == -31.0, "late taps -> negative offset")
+	m = SyncMeter.measure(_sync_taps(-40.0, 0.0), 500.0)
+	_check(m["ok"] and SyncMeter.offset_for(m["late_ms"]) == 40.0, "early taps -> positive offset")
+	m = SyncMeter.measure(_sync_taps(30.0, 25.0), 500.0)
+	_check(m["ok"] and absf(m["late_ms"] - 30.0) < 15.0, "ordinary human spread still measures")
+	_check(not SyncMeter.measure(_sync_taps(30.0, 90.0), 500.0)["ok"], "scattered taps are refused")
+	_check(not SyncMeter.measure([] as Array[float], 500.0)["ok"], "no taps are refused")
+	# 한두 번 잘못 누른 것은 빼고 센다
+	var taps: Array[float] = _sync_taps(20.0, 0.0)
+	taps[3] += 190.0
+	taps[9] -= 160.0
+	m = SyncMeter.measure(taps, 500.0)
+	_check(m["ok"] and is_equal_approx(m["late_ms"], 20.0) and not m["kept"][3] and not m["kept"][9] and m["kept"][0], "stray taps are left out")
+	# 무선 이어폰처럼 많이 늦어도 앞 박을 일찍 누른 것으로 보지 않는다. 박과 박 사이에 걸쳐도 갈라지지 않는다
+	m = SyncMeter.measure(_sync_taps(250.0, 20.0), 500.0)
+	_check(m["ok"] and absf(m["late_ms"] - 250.0) < 12.0 and SyncMeter.offset_for(m["late_ms"]) == -GameConst.OFFSET_MAX_MS, "very late taps clamp to the limit")
+	m = SyncMeter.measure(_sync_taps(378.0, 20.0), 500.0)
+	_check(m["ok"] and m["spread_ms"] < 40.0, "taps around the wrap point stay together")
+	# 반 박마다 두 배로 누르면 정하지 않는다
+	taps = []
+	for i in SyncMeter.COUNT:
+		taps.append(2000.0 + i * 250.0)
+	_check(not SyncMeter.measure(taps, 500.0)["ok"], "tapping twice a beat is refused")
+	_check(is_equal_approx(SyncMeter.near(2490.0, 500.0), -10.0) and is_equal_approx(SyncMeter.near(2030.0, 500.0), 30.0), "nearest beat")
 
 # --- 레인 키 ---
 func test_lane_keys() -> void:

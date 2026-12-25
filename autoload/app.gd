@@ -11,6 +11,7 @@ const DEFAULT_CHART := "res://charts/sample/nm.json"
 const WIPE_SEC := 0.42
 const WIPE_SHADER := preload("res://ui/shaders/wipe.gdshader")
 const PREVIEW_DB := -7.0
+const MUSIC_BUS := &"Music"                # 배경 음악과 미리듣기
 const BGM_DIR := "res://assets/bgm/"       # menu / select / result .mp3(.ogg/.wav). 없으면 안 튼다
 const BGM_EXTS := ["mp3", "ogg", "wav"]
 const BGM_DB := -8.0
@@ -40,6 +41,7 @@ var _busy: bool = false
 var _resetting: bool = false
 var _sfx_players: Array[AudioStreamPlayer] = []
 var _sfx_next: int = 0
+var _music_tween: Tween
 var _preview: AudioStreamPlayer
 var _preview_tween: Tween
 var _preview_path: String = ""
@@ -69,13 +71,17 @@ func _ready() -> void:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_sfx_players.append(p)
+	AudioServer.add_bus()
+	AudioServer.set_bus_name(AudioServer.bus_count - 1, MUSIC_BUS)
 	_preview = AudioStreamPlayer.new()
+	_preview.bus = MUSIC_BUS
 	add_child(_preview)
 	_preview.finished.connect(func():
 		if _preview_path != "":
 			_preview.play(_preview_from))
 	for i in 2:
 		var b := AudioStreamPlayer.new()
+		b.bus = MUSIC_BUS
 		add_child(b)
 		_bgm_players.append(b)
 
@@ -167,6 +173,14 @@ func sfx(id: String, gain: float = 0.5) -> void:
 	p.stream = SFX[id]
 	p.volume_db = linear_to_db(gain)
 	p.play()
+
+## 배경 음악과 미리듣기가 들리지 않게 한다 (싱크 맞추기). 재생은 그대로 흐르므로 풀면 이어서 들린다.
+func hush_music(on: bool) -> void:
+	if _music_tween != null:
+		_music_tween.kill()
+	var bus: int = AudioServer.get_bus_index(MUSIC_BUS)
+	_music_tween = create_tween()
+	_music_tween.tween_method(func(v: float): AudioServer.set_bus_volume_linear(bus, v), AudioServer.get_bus_volume_linear(bus), 0.0 if on else 1.0, 0.25)
 
 # --- 미리듣기 ---
 ## 재생을 시작했으면(또는 이미 재생 중이면) true. 오디오가 없으면 false.

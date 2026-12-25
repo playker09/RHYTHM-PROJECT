@@ -5,13 +5,14 @@ extends Control
 
 const CAM_Y := 3.7
 const CAM_Z := 7.4
-const BEAT := 0.5
+const BEAT := 0.5                 # 초
 const LANES := [0, 2, 1, 3, 1, 0, 3, 2]
 var speed: float = 20.0          # m/s
 var horizon: float = 0.0          # 길이 시작되는 높이 (0 = 맨 위, 높이의 비율)
 var fit: float = 1.73             # 길의 크기 (높이의 배수)
 var weight: float = 1.0           # 노트의 두께 배수 (작게 그릴 때 키운다)
 var near_z: float = 0.6           # 길이 판정선을 지나 앞쪽으로 이어지는 거리 (m)
+var clock := Callable()            # 있으면 이 시각(ms)에 맞춰 내려온다 (싱크 맞추기). 없으면 혼자 흐른다
 var _t: float = 0.0
 
 func _ready() -> void:
@@ -19,7 +20,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	if is_visible_in_tree():
-		_t = fposmod(_t + delta, BEAT * LANES.size() * 100.0)
+		_t = float(clock.call()) / 1000.0 if clock.is_valid() else fposmod(_t + delta, BEAT * LANES.size() * 100.0)
 		queue_redraw()
 
 func _at(x: float, z: float, y: float = 0.0) -> Vector2:
