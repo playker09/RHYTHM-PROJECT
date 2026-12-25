@@ -27,6 +27,9 @@ const HOLD_RELEASE_GRACE_MS := 150.0  # 키를 뗀 뒤 이 시간 안의 Hold ti
 
 const LANE_COUNT := 4
 const TICK_BEAT_FRACTION := 0.125   # Field/Hold tick 간격 (1/8박)
+# 이보다 크면 잘못 적은 것으로 보고 버린다 (tick 이 셀 수 없이 많아져 게임이 멈춘다. 툴 core.js 의 K 와 같다)
+const BPM_MAX := 1000.0
+const TIME_MAX_MS := 3600000.0
 
 # 3D 하이웨이 (단위: m)
 const LANE_WIDTH := 1.1

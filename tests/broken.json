@@ -1,0 +1,1 @@
+{"meta": null, "timing": [{"time": 0, "bpm": 150}, {"time": 100, "bpm": 99999999}, 3], "notes": [null, {"type": "tap", "time": 1000, "lane": 2}, {"type": "hold", "time": 1, "end": 9e99, "lane": 1}], "effects": 5}

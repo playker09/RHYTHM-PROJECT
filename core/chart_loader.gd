@@ -177,7 +177,7 @@ static func load_waveform(base_dir: String, chart_ms: float, bins: int = 256) ->
 	if typeof(raw) != TYPE_ARRAY:
 		push_warning("파형 파일 형식이 올바르지 않습니다: " + path)
 		return PackedFloat32Array()
-	return envelope(resample_peaks(PackedFloat32Array(raw), float(root.get("duration_ms", 0.0)), chart_ms, bins))
+	return envelope(resample_peaks(PackedFloat32Array(raw), _num(root.get("duration_ms"), 0.0), chart_ms, bins))
 
 ## 봉우리 뒤를 천천히 떨어뜨려 이어진 실루엣으로 만든다. 소리가 드문 곡도 끊겨 보이지 않는다.
 static func envelope(values: PackedFloat32Array, release: float = 0.88) -> PackedFloat32Array:
@@ -218,26 +218,27 @@ static func load_chart(path: String) -> ChartData:
 	var chart := ChartData.new()
 	chart.base_dir = path.get_base_dir()
 
-	var meta: Dictionary = root.get("meta", {})
+	var meta_raw: Variant = root.get("meta")
+	var meta: Dictionary = meta_raw if typeof(meta_raw) == TYPE_DICTIONARY else {}
 	chart.title = str(meta.get("title", ""))
 	chart.artist = str(meta.get("artist", ""))
 	chart.audio = str(meta.get("audio", ""))
-	chart.level = int(meta.get("level", 0))
+	chart.level = int(_num(meta.get("level"), 0.0))
 	var slot: int = diff_of_path(path)
 	chart.difficulty = DIFFS[slot] if slot >= 0 else str(meta.get("difficulty", ""))
-	chart.offset_ms = float(meta.get("offset", 0))
+	chart.offset_ms = _num(meta.get("offset"), 0.0)
 
 	var points: Array = []
-	var timing_raw: Array = root.get("timing", [])
-	for raw in timing_raw:
-		if typeof(raw) == TYPE_DICTIONARY and raw.has("time") and raw.has("bpm") and float(raw["bpm"]) > 0.0:
-			points.append(raw)
+	for raw: Variant in _list(root, "timing"):
+		var at: float = _time(raw.get("time")) if typeof(raw) == TYPE_DICTIONARY else NAN
+		var bpm: float = _num(raw.get("bpm")) if typeof(raw) == TYPE_DICTIONARY else NAN
+		if not is_nan(at) and bpm > 0.0 and bpm <= GameConst.BPM_MAX:
+			points.append({"time": at, "bpm": bpm})
 		else:
 			push_warning("잘못된 timing 항목 무시: " + str(raw))
 	chart.timing = TimingMap.new(points)
 
-	var notes_raw: Array = root.get("notes", [])
-	for raw in notes_raw:
+	for raw: Variant in _list(root, "notes"):
 		if typeof(raw) != TYPE_DICTIONARY:
 			push_warning("잘못된 note 항목 무시: " + str(raw))
 			continue
@@ -245,10 +246,22 @@ static func load_chart(path: String) -> ChartData:
 		if n != null:
 			chart.notes.append(n)
 	chart.notes.sort_custom(func(a: NoteData, b: NoteData) -> bool: return a.time < b.time)
-	var fx_raw: Variant = root.get("effects", [])
-	if typeof(fx_raw) == TYPE_ARRAY:
-		chart.effects = parse_effects(fx_raw)
+	chart.effects = parse_effects(_list(root, "effects"))
 	return chart
+
+static func _list(root: Dictionary, key: String) -> Array:
+	var v: Variant = root.get(key)
+	return v if typeof(v) == TYPE_ARRAY else []
+
+## 시각(ms). 숫자가 아니거나 한 시간을 넘으면 잘못 적은 것으로 보고 NAN
+static func _time(v: Variant) -> float:
+	var t: float = _num(v)
+	return t if absf(t) <= GameConst.TIME_MAX_MS else NAN
+
+## 숫자(또는 숫자로 읽히는 글자)면 그 값, 아니면 fallback
+static func _num(v: Variant, fallback: float = NAN) -> float:
+	var ok: bool = _is_num(v) or (typeof(v) == TYPE_STRING and (v as String).is_valid_float())
+	return float(v) if ok and is_finite(float(v)) else fallback
 
 ## 연출 종류별 기본값 (패턴 툴 web/core.js 의 FX 와 같다)
 const FX_DEFAULTS := {
@@ -266,7 +279,7 @@ static func parse_effects(raw: Array) -> Array[Dictionary]:
 			continue
 		var d: Dictionary = item
 		var kind: String = str(d.get("type", ""))
-		if not FX_DEFAULTS.has(kind) or not _is_num(d.get("time")):
+		if not FX_DEFAULTS.has(kind) or not _is_num(d.get("time")) or is_nan(_time(d["time"])):
 			push_warning("잘못된 effect 무시: " + str(d))
 			continue
 		var def: Dictionary = FX_DEFAULTS[kind]
@@ -287,29 +300,33 @@ static func _is_num(v: Variant) -> bool:
 
 static func _parse_note(d: Dictionary) -> NoteData:
 	var kind: String = str(d.get("type", ""))
+	var time: float = _time(d.get("time"))
+	var lane: float = _num(d.get("lane"), -1.0)
+	var lane_ok: bool = lane >= 0.0 and int(lane) < GameConst.LANE_COUNT
 	match kind:
 		"tap":
-			if not d.has("time") or not _valid_lane(d):
+			if is_nan(time) or not lane_ok:
 				return _bad(d)
-			return NoteData.make_tap(float(d["time"]), int(d["lane"]))
+			return NoteData.make_tap(time, int(lane))
 		"hold":
-			if not d.has("time") or not d.has("end") or not _valid_lane(d) or float(d["end"]) <= float(d["time"]):
+			var end: float = _time(d.get("end"))
+			if is_nan(time) or is_nan(end) or not lane_ok or end <= time:
 				return _bad(d)
-			return NoteData.make_hold(float(d["time"]), float(d["end"]), int(d["lane"]))
+			return NoteData.make_hold(time, end, int(lane))
 		"flick":
-			if not d.has("time"):
+			if is_nan(time):
 				return _bad(d)
 			var f := NoteData.new()
 			f.type = NoteData.Type.FLICK
-			f.time = float(d["time"])
+			f.time = time
 			f.end_time = f.time
-			f.x = float(d.get("x", 0.5))
+			f.x = _num(d.get("x"), 0.5)
 			f.dir = str(d.get("dir", "right"))
 			f.width = clampf(float(d["width"]), GameConst.FLICK_MIN_WIDTH, 1.0) if _is_num(d.get("width")) else GameConst.FLICK_DEFAULT_WIDTH
 			return f
 		"field":
-			var keys: Array = d.get("keys", [])
-			if keys.size() < 2:
+			var keys: Array = _list(d, "keys")
+			if keys.size() < 2 or not keys.all(_key_ok):
 				return _bad(d)
 			var fld := NoteData.new()
 			fld.type = NoteData.Type.FIELD
@@ -320,11 +337,8 @@ static func _parse_note(d: Dictionary) -> NoteData:
 			return fld
 	return _bad(d)
 
-static func _valid_lane(d: Dictionary) -> bool:
-	if not d.has("lane"):
-		return false
-	var lane: int = int(d["lane"])
-	return lane >= 0 and lane < GameConst.LANE_COUNT
+static func _key_ok(k: Variant) -> bool:
+	return typeof(k) == TYPE_DICTIONARY and _is_num(k.get("time")) and absf(k["time"]) <= GameConst.TIME_MAX_MS and _is_num(k.get("center")) and _is_num(k.get("width"))
 
 static func _bad(d: Dictionary) -> NoteData:
 	push_warning("잘못된 note 무시: " + str(d))

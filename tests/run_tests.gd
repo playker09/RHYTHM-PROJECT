@@ -12,6 +12,7 @@ func _init() -> void:
 	test_draw_clock()
 	test_go_time()
 	test_chart_loader()
+	test_broken_chart()
 	test_effects()
 	test_tap_flow()
 	test_hold_flow()
@@ -31,6 +32,18 @@ func _init() -> void:
 	test_sync_meter()
 	print("%d checks, %d failed" % [_checks, _fails])
 	quit(1 if _fails > 0 else 0)
+
+# --- 망가진 채보 ---
+## 형식이 틀린 값은 그 항목만 버리고 나머지는 읽는다 (오류로 멈추지 않는다)
+func test_broken_chart() -> void:
+	for raw: Variant in [{"type": "tap", "time": null, "lane": 0}, {"type": "tap", "time": 1e9, "lane": 0}, {"type": "tap", "time": 5, "lane": []}, {"type": "hold", "time": 5, "end": {}, "lane": 1},
+			{"type": "field", "keys": 3}, {"type": "field", "keys": [{"time": 1, "center": 0.5}, {"time": 2, "center": 0.5, "width": 0.3}]}, {"type": "flick", "time": "x"}]:
+		_check(ChartLoader._parse_note(raw) == null, "broken note dropped: " + str(raw))
+	_check(ChartLoader._parse_note({"type": "tap", "time": 5, "lane": 3}).lane == 3, "good note kept")
+	var path := "res://tests/broken.json"
+	var c: ChartData = ChartLoader.load_chart(path)
+	_check(c != null and c.title == "" and c.offset_ms == 0.0 and c.notes.size() == 1 and c.effects.is_empty(), "broken chart: keeps the one good note")
+	_check(c.timing.bpm_max() == 150.0, "broken chart: absurd BPM dropped")
 
 # --- 싱크 맞추기 ---
 ## late 만큼 늦고 spread 만큼 흔들리는 사람이 박마다 한 번씩 누른다
