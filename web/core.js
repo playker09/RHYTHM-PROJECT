@@ -40,8 +40,10 @@
   const FX = {
     flash: { name: '발광', short: '발광', color: '#ffd95a', dur: 0, params: { side: 'left', strength: 1 }, opts: { side: ['left', 'right', 'both'] },
       help: 'side = 어느 쪽에서 빛나는지, strength = 세기(0~1)' },
-    glitch: { name: '글리치', short: '글리치', color: '#ff5d9e', dur: 500, params: { strength: 0.5 }, opts: {},
-      help: 'strength = 화면이 깨지는 정도(0~1)' },
+    glitch1: { name: '글리치 1', short: '글리치1', color: '#ff9a5d', dur: 500, params: { strength: 0.5 }, opts: {},
+      help: '글리치 1 = 화면이 가로 띠로 계속 떨리고 빨강/파랑으로 번진다 (콤보와 점수는 그대로). strength = 깨지는 정도(0~1)' },
+    glitch: { name: '글리치 2', short: '글리치2', color: '#ff5d9e', dur: 500, params: { strength: 0.5 }, opts: {},
+      help: '글리치 2 = 박자에 맞춰 콤보와 점수까지 크게 찢어졌다 돌아온다. strength = 깨지는 정도(0~1)' },
     spin: { name: '기어 회전', short: '회전', color: '#5be0c8', dur: 2000, params: { turns: 1, dir: 'cw' }, opts: { dir: ['cw', 'ccw'] },
       help: 'turns = 바퀴 수(1 = 360도), dir = cw 시계 / ccw 반시계. 길이가 길수록 천천히 돈다' },
   };
@@ -178,9 +180,60 @@
 
   /** 필드의 지직거림 세기 (0~1). 모양만 찢어지고 판정은 키프레임 그대로다. */
   const fieldNoise = (n) => (isNum(n.noise) ? clamp(n.noise, 0, 1) : 0);
+  /** 지직거리는 모양: 1 = 잘게 계속 떨림, 2 = 박자에 맞춰 조각나며 튐 (파일에는 1 일 때만 noise_style 을 적는다). */
+  const noiseStyle = (n) => (n.noise_style === 1 ? 1 : 2);
   const hash = (a, b, c) => { const v = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453; return v - Math.floor(v); };
-  /** 지직거리는 필드를 이루는 조각들 [시작, 끝, 시작 왼쪽, 시작 오른쪽, 끝 왼쪽, 끝 오른쪽]. 게임 field_tears.gd 와 같은 식. */
-  function fieldTears(n, t0, t1, now) {
+  /** 글리치가 박자를 타게 하는 계산 { tick: 몇 번째 찢어짐, power: 세기 0~1 }. 게임 glitch_pulse.gd 와 같은 식. */
+  function glitchPulse(timing, t) {
+    const beatMs = timing.beatMsAt(t), beat = (t - timing.pts[timing._idx(t)].time) / beatMs;
+    let div = 1;
+    while (beatMs / div >= 140) div *= 2;
+    const tick = Math.floor(beat * div), age = ((beat * div - tick) * beatMs) / div, phase = (((tick % div) + div) % div) / div, h = hash(tick, 11, 1);
+    const accent = phase === 0 ? 1 : phase === 0.5 ? 0.85 : h < 0.2 ? 0.1 : 0.5 + (h - 0.2) * 0.3;
+    return { tick, power: accent * glitchEnvelope(age), age };
+  }
+  const glitchEnvelope = (age) => (age < 40 ? 1 : age < 72 ? 0.6 : 0.32);
+  /** 글리치 2 가 이번 박에 찢는 띠들 [위, 아래, 밀린 거리, 색이 갈라진 거리, 빛줄기 길이, 빛줄기 세기, 찢긴 선이 밝은 자리의 x](화면 비율).
+      cy, ry = 콤보가 있는 자리의 가운데 높이와 세로 반지름. 게임 glitch_view.gd 의 cuts 와 같은 식. */
+  function glitchCuts(tick, cy, ry) {
+    return Array.from({ length: 8 }, (_, i) => {
+      const n = (k, lo, hi) => lo + (hi - lo) * hash(i * 10 + k, tick, 21);
+      const way = (hash(1, tick, 20) < 0.5 ? 1 : -1) * (i % 2 ? -1 : 1);
+      let y, h, dx, split, beam = 0;
+      if (i === 0) { y = cy + ry * n(0, -0.35, 0.35); h = ry * n(1, 0.3, 0.6); dx = n(2, 0.02, 0.045); split = 0.006; }
+      else if (i <= 4) { y = cy + ry * n(0, -0.9, 0.9); h = n(1, 0.004, 0.013); dx = n(2, 0.015, 0.07); split = n(3, 0.006, 0.016); beam = way * n(4, 0.18, 0.48); }
+      else if (i === 5) { y = n(0, 0.33, 0.5); h = n(1, 0.015, 0.06); dx = n(2, 0.018, 0.04); split = 0.009; }
+      else if (i === 6) { y = n(0, 0.5, 0.8); h = n(1, 0.005, 0.018); dx = n(2, 0.008, 0.016); split = 0.006; }
+      else { y = n(0, 0.83, 0.97); h = n(1, 0.015, 0.05); dx = n(2, 0.02, 0.06); split = 0.012; }
+      return [y - h / 2, y + h / 2, way * dx, split, beam, n(5, 0.8, 1), n(6, 0.25, 0.75)];
+    });
+  }
+  /** 곡 시간 t 의 연출 값 { flashL, flashR, glitch1, glitch(= 글리치 2), glitchT(글리치 2 가 시작된 지 몇 ms), spin(라디안, + = 화면에서 반시계) }.
+      게임 effect_track.gd 와 같은 식. */
+  function fxSample(effects, t) {
+    const out = { flashL: 0, flashR: 0, glitch1: 0, glitch: 0, glitchT: 0, spin: 0 };
+    for (const f of effects || []) {
+      const spec = FX[f.type], u = t - f.time;
+      if (!spec || !(u >= 0)) continue;
+      const v = (k) => (typeof f[k] === typeof spec.params[k] ? f[k] : spec.params[k]), dur = isNum(f.duration) ? Math.max(0, f.duration) : spec.dur;
+      if (f.type === 'flash') {
+        const r = u <= dur ? 1 : clamp(1 - (u - dur) / 450, 0, 1), p = r * r * clamp(v('strength'), 0, 1);
+        if (v('side') !== 'right') out.flashL = Math.max(out.flashL, p);
+        if (v('side') !== 'left') out.flashR = Math.max(out.flashR, p);
+      } else if (f.type === 'spin') {
+        const p = u / Math.max(dur, 1);
+        if (p < 1) out.spin += (v('dir') === 'ccw' ? 1 : -1) * v('turns') * Math.PI * 2 * p * p * (3 - 2 * p);
+      } else {
+        const span = Math.max(dur, 120);
+        if (u >= span) continue;
+        const e = clamp((u / span - 0.8) / 0.2, 0, 1), g = clamp(v('strength'), 0, 1) * (1 - e * e * (3 - 2 * e));
+        if (g > out[f.type]) { out[f.type] = g; if (f.type === 'glitch') out.glitchT = u; }
+      }
+    }
+    return out;
+  }
+  /** 모양 1 의 조각들 [시작, 끝, 시작 왼쪽, 시작 오른쪽, 끝 왼쪽, 끝 오른쪽]. now = 곡 시간. 게임 field_tears.gd 의 sample_1 과 같은 식. */
+  function fieldTears1(n, t0, t1, now) {
     const MS = 20, out = [], noise = fieldNoise(n), start = n.keys[0].time;
     for (let i = Math.floor((t0 - start) / MS); i < Math.ceil((t1 - start) / MS); i++) {
       const a = Math.max(t0, start + i * MS), b = Math.min(t1, start + (i + 1) * MS);
@@ -196,6 +249,41 @@
       const l = at.center - at.width / 2 + (hash(k, step, 5) * 2 - 1.2) * reach;
       const r = Math.max(l + 0.03, at.center + at.width / 2 - (hash(k, step, 6) * 2 - 1.2) * reach);
       out.push([a, b, l, r, l, r]);
+    }
+    return out;
+  }
+  const TEAR_CUTS = [[4], [3, 1], [1, 3], [2, 2], [2, 1, 1], [1, 2, 1]];
+  /** 지직거리는 필드를 이루는 조각들 [시작, 끝, 시작 왼쪽, 시작 오른쪽, 끝 왼쪽, 끝 오른쪽, 밀린 거리, 조각 안의 시작/끝 위치(0~1), 빛줄기 길이].
+      pulse = glitchPulse(). 게임 field_tears.gd 와 같은 식. */
+  function fieldTears(n, t0, t1, pulse) {
+    const CELL = 30, REACH = 0.3, out = [], noise = fieldNoise(n), start = n.keys[0].time, tick = pulse.tick, power = noise * Math.max(pulse.power, 0.3);
+    for (let b = Math.floor((t0 - start) / (CELL * 4)); b < Math.ceil((t1 - start) / (CELL * 4)); b++) {
+      let k = b * 4;
+      for (const c of TEAR_CUTS[Math.floor(hash(b, tick, 1) * TEAR_CUTS.length)]) {
+        const id = k, from = start + k * CELL, to = from + c * CELL;
+        k += c;
+        if (Math.min(to, t1) <= Math.max(from, t0)) continue;
+        const luck = hash(id, tick, 2);
+        if (luck < 0.1 * noise) continue; // 빠진 조각
+        let shift = 0, grow = 0, streak = 0;
+        if (luck < 0.25 + 0.6 * noise) {
+          shift = (0.25 + 0.75 * hash(id, tick, 4)) * REACH * power;
+          if (c === 1) { // 얇은 조각은 더 멀리 튀고 넓어지며 빛줄기가 새어 나온다
+            grow = hash(id, tick, 5) * 0.12 * power; shift *= 1.35;
+            streak = (0.3 + 0.7 * hash(id, tick, 6)) * 0.45 * power;
+          }
+          if (hash(id, tick, 3) < 0.5) shift = -shift;
+        }
+        // 안에 키프레임이 있으면 거기서 꺾이도록 나눠 넣는다
+        const end = Math.min(to, t1);
+        let t = Math.max(from, t0);
+        for (const next of [...n.keys.map((q) => q.time), end]) {
+          if (next <= t || next > end) continue;
+          const p = fieldAt(n, t), q = fieldAt(n, next), hp = p.width / 2 + grow, hq = q.width / 2 + grow;
+          out.push([t, next, p.center + shift - hp, p.center + shift + hp, q.center + shift - hq, q.center + shift + hq, shift, (t - from) / (to - from), (next - from) / (to - from), streak]);
+          t = next;
+        }
+      }
     }
     return out;
   }
@@ -252,6 +340,7 @@
           .map((k) => ({ time: r(k.time), center: round3(k.center), width: round3(k.width) }))
           .sort((a, b) => a.time - b.time);
         if (isNum(o.noise) && o.noise > 0) o.noise = round3(clamp(o.noise, 0, 1)); else delete o.noise;
+        if (!o.noise || o.noise_style !== 1) delete o.noise_style; // 2 가 기본
       }
       return o;
     });
@@ -582,5 +671,5 @@
     return buf;
   }
 
-  root.Core = { K, FX, FX_TYPES, Timing, clamp, round3, isNum, noteStart, noteEnd, fieldAt, fieldLosses, handLoad, busySpans, fieldNoise, fieldTears, flickWidth, newId, defaultChart, fromJSON, toJSON, validate, stats, dedupeLanes, parseOsu, convertOsu, wavBytes };
+  root.Core = { K, FX, FX_TYPES, Timing, clamp, round3, isNum, noteStart, noteEnd, fieldAt, fieldLosses, handLoad, busySpans, hash, fieldNoise, noiseStyle, glitchPulse, glitchEnvelope, glitchCuts, fxSample, fieldTears, fieldTears1, flickWidth, newId, defaultChart, fromJSON, toJSON, validate, stats, dedupeLanes, parseOsu, convertOsu, wavBytes };
 })(typeof window !== 'undefined' ? window : globalThis);

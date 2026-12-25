@@ -127,7 +127,7 @@
     L.W = W; L.H = H;
     L.gutter = 150; // 왼쪽 = 파형(넓게) + 마디 번호
     L.waveCx = 52; L.waveHalf = 46;
-    L.fxW = 112; // 오른쪽 끝 = 연출 효과 트랙 (종류마다 한 칸)
+    L.fxW = 160; // 오른쪽 끝 = 연출 효과 트랙 (종류마다 한 칸)
     L.mapW = W >= 760 ? 46 : 0; // 스크롤바 옆 = 곡 전체의 손 부담 그래프
     L.mapX = W - 12 - L.mapW;
     const avail = W - L.gutter - 56 - 24 - (L.fxW + 14) - (L.mapW ? L.mapW + 4 : 0);
@@ -707,7 +707,7 @@
     if (Core.fieldNoise(n) > 0) { // 지직거림: 찢어진 조각을 겹쳐 보여 준다
       ctx.fillStyle = '#d9b8ff55';
       const lo = Math.max(noteStart(n), tAt(canvas.clientHeight + 20)), hi = Math.min(noteEnd(n), tAt(-20));
-      if (hi > lo) for (const [a, b, l0, r0] of Core.fieldTears(n, lo, hi, 0)) ctx.fillRect(xAir(l0), yOf(b), xAir(r0) - xAir(l0), Math.max(1, yOf(a) - yOf(b) - 0.5));
+      if (hi > lo) for (const [a, b, l0, r0, l1, r1] of (Core.noiseStyle(n) === 1 ? Core.fieldTears1(n, lo, hi, 0) : Core.fieldTears(n, lo, hi, { tick: 0, power: 1 }))) { ctx.beginPath(); ctx.moveTo(xAir(l0), yOf(a)); ctx.lineTo(xAir(r0), yOf(a)); ctx.lineTo(xAir(r1), yOf(b) + 0.5); ctx.lineTo(xAir(l1), yOf(b) + 0.5); ctx.fill(); }
     }
     ctx.strokeStyle = '#b57bff88'; ctx.beginPath();
     n.keys.forEach((k, i) => { const x = xAir(k.center), y = yOf(k.time); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
@@ -1434,7 +1434,7 @@
     // 흰 선이 화면 위쪽 30% 까지 올라가면 그 자리에 두고 채보를 내린다
     const topY = L.H * 0.3;
     if (L.H && !T.done && !(T.holdFollow > performance.now()) && yOf(S.cur) < topY) T.view = S.cur - ((L.recY - topY) * 1000) / S.pps;
-    testView.draw(T.judge, S.timing, S.cur, { hispeed: testOpts.hispeed, clock: performance.now(), result: T.done });
+    testView.draw(T.judge, S.timing, S.cur, { hispeed: testOpts.hispeed, clock: performance.now(), result: T.done, effects: S.chart.effects });
   }
 
   /** 테스트 키 처리. 처리했으면 true (나머지 키는 편집 단축키로 넘어간다). */
@@ -1520,7 +1520,7 @@
           h('li', {}, h('b', {}, '찍기'), ' — 흰 가로선이 지금 찍힐 위치입니다(마디·박이 옆에 뜸). 탭 도구로 클릭, 위아래로 끌면 홀드. 또는 ↑↓ 로 빨간 선을 옮기고 A S D F.'),
           h('li', {}, h('b', {}, '귀로 찍기'), ' — 녹음(R)을 켜고 재생하면서 A S D F 를 치면 그 박에 찍힙니다. 어려우면 속도를 0.5 로.'),
           h('li', {}, h('b', {}, '확인'), ' — 🎮 테스트(T)로 직접 쳐 봅니다.'),
-          h('li', {}, h('b', {}, '연출'), ' — 오른쪽 트랙(발광·글리치·회전)을 클릭하면 그 박에 연출이 걸립니다. 위로 끌면 길이, 우클릭 삭제.')),
+          h('li', {}, h('b', {}, '연출'), ' — 오른쪽 트랙(발광·글리치 1·글리치 2·회전)을 클릭하면 그 박에 연출이 걸립니다. 위로 끌면 길이, 우클릭 삭제.')),
         h('h4', {}, '스냅 = 노트가 달라붙는 칸'),
         h('div', { class: 'hint' },
           '스냅 1/4 = 한 박에 한 칸, 1/8 = 반 박, 1/16 = 그 절반. 숫자가 클수록 칸이 촘촘합니다. [ ] 로 바꿉니다.',
@@ -1576,9 +1576,11 @@
     if (n.type === 'field') {
       const set = (v) => mutate(() => { v = clamp(round3(v), 0, 1); if (v > 0) n.noise = v; else delete n.noise; });
       row('지직 (0~1)', numField(Core.fieldNoise(n), set, { step: 0.1, min: 0, max: 1, title: '0 = 매끈함' }));
+      const style = Core.noiseStyle(n), setStyle = (v) => mutate(() => { if (v === 1) n.noise_style = 1; else delete n.noise_style; if (!Core.fieldNoise(n)) n.noise = 0.7; });
       el.append(
         h('div', { class: 'row' }, [['없음', 0], ['약하게', 0.4], ['보통', 0.7], ['세게', 1]].map(([name, v]) => h('button', { class: Core.fieldNoise(n) === v ? 'primary' : '', onclick: () => set(v) }, name))),
-        h('div', { class: 'row' }, h('button', { onclick: () => glitchOver(n) }, '이 구간에 화면 글리치 넣기')),
+        h('div', { class: 'row' }, [[1, '지직 1', '잘게 계속 떨린다'], [2, '지직 2', '박자에 맞춰 조각나며 튄다']].map(([v, name, title]) => h('button', { title, class: Core.fieldNoise(n) && style === v ? 'primary' : '', onclick: () => setStyle(v) }, name))),
+        h('div', { class: 'row' }, '이 구간에 화면', h('button', { onclick: () => glitchOver(n, 'glitch1') }, '글리치 1 넣기'), h('button', { onclick: () => glitchOver(n, 'glitch') }, '글리치 2 넣기')),
         h('div', { class: 'hint' }, '지직은 모양만 찢어집니다. 판정은 아래 키프레임의 폭 그대로라 키프레임을 촘촘히 찍을 필요가 없습니다.'));
       const tbl = h('table', {}, h('tr', {}, h('th', {}, 'time'), h('th', {}, 'center'), h('th', {}, 'width'), h('th', {})));
       n.keys.forEach((k, i) => {
@@ -1602,11 +1604,11 @@
   }
 
   /** 필드와 같은 시간에 화면 글리치를 넣는다 */
-  function glitchOver(n) {
+  function glitchOver(n, type = 'glitch') {
     const a = noteStart(n), b = noteEnd(n);
-    if (S.chart.effects.some((f) => f.type === 'glitch' && f.time < b && f.time + (+f.duration || 0) > a)) return toast('이 구간에는 글리치가 이미 있습니다. 연출 트랙에서 조절하거나 지우고 다시 누르세요', 4000);
-    mutate(() => { S.chart.effects.push({ id: newId(), type: 'glitch', time: Math.round(a), duration: Math.round(b - a), strength: 0.5 }); });
-    toast('화면 글리치를 넣었습니다 (세기는 연출 트랙에서 조절)');
+    if (S.chart.effects.some((f) => f.type === type && f.time < b && f.time + (+f.duration || 0) > a)) return toast('이 구간에 이미 있는 연출입니다: ' + FX[type].name + '. 연출 트랙에서 조절하거나 지우고 다시 누르세요', 4000);
+    mutate(() => { S.chart.effects.push({ id: newId(), type, time: Math.round(a), duration: Math.round(b - a), strength: 0.5 }); });
+    toast('넣었습니다: ' + FX[type].name + ' (세기는 연출 트랙에서 조절)');
   }
   /** 선택한 필드들을 곧은 지직 필드 하나로 */
   function mergeNoisy() {
@@ -1643,7 +1645,7 @@
     el.append(h('h4', {}, `연출 — ${spec.name}`), form,
       h('div', { class: 'hint' }, `${beatLabel(f.time)} · ${spec.help || ''}`),
       h('div', { class: 'row' }, h('button', { onclick: () => deleteFx(f.id) }, '삭제')),
-      h('div', { class: 'hint' }, '연출은 채보 파일의 effects 에 저장되고 게임에서 나옵니다. 툴의 테스트 화면에는 나오지 않습니다.'));
+      h('div', { class: 'hint' }, '연출은 채보 파일의 effects 에 저장되고 게임에서 나옵니다. 🎮 테스트에서도 같은 자리에 보입니다 (기둥 빛은 게임에서만).'));
   }
 
   /** 곡 · BPM 탭에 보이는 BPM 이 어느 구간 것인지. 빨간 선이 다른 BPM 구간으로 가면 다시 그린다 (updateClock) */

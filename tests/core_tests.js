@@ -339,11 +339,28 @@
     const o = C.toJSON(c);
     return (o.notes[0].noise === 0.7 && !('noise' in o.notes[1]) && C.fromJSON(o).notes[0].noise === 0.7) || JSON.stringify(o.notes);
   });
-  t('[지직] 조각: 시간 안에 있고, 같은 시각이면 같고, 시간이 지나면 바뀐다', () => {
-    const n = { type: 'field', noise: 0.7, keys: [{ time: 0, center: 0.5, width: 0.3 }, { time: 1000, center: 0.5, width: 0.3 }] };
-    const a = C.fieldTears(n, 100, 900, 100), s = JSON.stringify;
-    const torn = a.filter((p) => Math.abs(p[2] - 0.35) > 1e-9 || Math.abs(p[3] - 0.65) > 1e-9).length;
-    return (a.every((p) => p[0] >= 100 && p[1] <= 900 && p[1] > p[0] && p[3] > p[2]) && torn > 8 && torn < a.length && s(a) === s(C.fieldTears(n, 100, 900, 100)) && s(a) !== s(C.fieldTears(n, 100, 900, 400))) || `${torn}/${a.length}`;
+  t('[지직] 조각: 시간 안에 있고, 같은 시각이면 같고, 박이 지나면 바뀐다. 키프레임에서 꺾인다', () => {
+    const n = { type: 'field', noise: 0.7, keys: [{ time: 0, center: 0.5, width: 0.3 }, { time: 500, center: 0.6, width: 0.3 }, { time: 1000, center: 0.5, width: 0.3 }] };
+    const at = (t) => C.fieldTears(n, 100, 900, C.glitchPulse(new C.Timing([{ time: 0, bpm: 120 }]), t)), a = at(100), s = JSON.stringify;
+    const torn = a.filter((p) => p[6] !== 0).length;
+    return (a.every((p) => p[0] >= 100 && p[1] <= 900 && p[1] > p[0] && p[3] > p[2] && p[5] > p[4] && !(p[0] < 500 && p[1] > 500)) && torn > 2 && torn < a.length && s(a) === s(at(100)) && s(a) !== s(at(400))) || `${torn}/${a.length}`;
+  });
+  t('[지직] 모양 1 / 2: 1 일 때만 파일에 적고, 모양 1 은 시간 안에서 잘게 나뉜다', () => {
+    const mk = (extra, t0) => ({ type: 'field', keys: [{ time: t0, center: 0.5, width: 0.3 }, { time: t0 + 1000, center: 0.5, width: 0.3 }], ...extra });
+    const c = C.defaultChart(); c.notes = [mk({ noise: 0.7, noise_style: 1 }, 0), mk({ noise: 0.7, noise_style: 2 }, 2000), mk({ noise_style: 1 }, 4000)];
+    const o = C.fromJSON(C.toJSON(c)).notes, a = C.fieldTears1(o[0], 100, 900, 300);
+    return (o[0].noise_style === 1 && !('noise_style' in o[1]) && !('noise_style' in o[2]) && C.noiseStyle(o[0]) === 1 && C.noiseStyle(o[1]) === 2
+      && a.length > 15 && a.every((p) => p[0] >= 100 && p[1] <= 900 && p[1] > p[0] && p[3] > p[2])) || JSON.stringify([o, a.length]);
+  });
+  t('[연출] 곡 시간으로 계산한 값: 글리치 1 과 2 는 따로, 발광은 사그라들고, 회전은 끝나면 0', () => {
+    const fx = [{ type: 'glitch1', time: 0, duration: 500, strength: 0.4 }, { type: 'glitch', time: 100, duration: 500, strength: 0.8 }, { type: 'flash', time: 1000, duration: 0, side: 'right' }, { type: 'spin', time: 2000, duration: 1000, turns: 1, dir: 'ccw' }, { type: 'zoom', time: 0 }];
+    const s = (t) => C.fxSample(fx, t), near = (a, b) => Math.abs(a - b) < 1e-9;
+    return (s(50).glitch1 === 0.4 && s(50).glitch === 0 && s(150).glitch === 0.8 && s(150).glitchT === 50 && s(700).glitch1 === 0 && s(700).glitch === 0 && s(1000).flashR === 1 && s(1000).flashL === 0
+      && near(s(1225).flashR, 0.25) && near(s(2500).spin, Math.PI) && s(3000).spin === 0) || JSON.stringify([50, 150, 700, 1000, 1225, 2500, 3000].map(s));
+  });
+  t('[지직] 글리치 박자: 정박이 가장 세고, 찢어진 뒤 잦아들고, BPM 이 바뀌면 거기서 새로 센다', () => {
+    const tm = new C.Timing([{ time: 0, bpm: 120 }, { time: 4000, bpm: 200 }]), p = (t) => C.glitchPulse(tm, t);
+    return (p(500).power === 1 && p(550).power === 0.6 && p(600).power === 0.32 && p(750).power === 0.85 && p(500).tick === 4 && p(4000).tick === 0 && p(4000).power === 1) || JSON.stringify([500, 550, 600, 750, 4000].map(p));
   });
 
   t('[부담] 왼손 = 초당 바닥 노트, 오른손 = 플릭과 필드 이동 (필드 안에 머물 수 있으면 0)', () => {

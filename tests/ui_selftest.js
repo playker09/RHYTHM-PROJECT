@@ -162,10 +162,10 @@
     const e0 = S.chart.effects[0];
     ok('연출 트랙 클릭 = 발광 추가', S.chart.effects.length === 1 && e0.type === 'flash' && e0.time === 40000 && e0.duration === 0 && e0.side === 'left', JSON.stringify(S.chart.effects));
     ok('추가한 연출이 선택됨', S.fxSel === e0.id);
-    ev('mousedown', fxX(1), P.yOf(40500)); ev('mousemove', fxX(1), P.yOf(41000)); ev('mouseup', fxX(1), P.yOf(41000));
+    ev('mousedown', fxX(2), P.yOf(40500)); ev('mousemove', fxX(2), P.yOf(41000)); ev('mouseup', fxX(2), P.yOf(41000));
     const e1 = S.chart.effects[1];
     ok('끌어서 길이 있는 글리치', e1 && e1.type === 'glitch' && e1.time === 40500 && e1.duration === 500, JSON.stringify(e1));
-    ev('mousedown', fxX(1), P.yOf(40500)); ev('mousemove', fxX(1), P.yOf(40750)); ev('mouseup', fxX(1), P.yOf(40750));
+    ev('mousedown', fxX(2), P.yOf(40500)); ev('mousemove', fxX(2), P.yOf(40750)); ev('mouseup', fxX(2), P.yOf(40750));
     ok('연출 끌어서 이동', e1.time === 40750 && S.chart.effects.length === 2, e1.time);
     P.undo(); ok('연출 이동 되돌리기', S.chart.effects[1].time === 40500);
     const js = P.Core.toJSON(S.chart);
@@ -176,6 +176,18 @@
     ok('서버 저장 후 파일에 effects 남음', Array.isArray(savedFx) && savedFx.length === 2, JSON.stringify(savedFx));
     ev('mousedown', fxX(0), P.yOf(40000), { button: 2 });
     ok('우클릭 = 연출 삭제', S.chart.effects.length === 1 && S.chart.effects[0].type === 'glitch', JSON.stringify(S.chart.effects));
+    click(fxX(1), P.yOf(40500)); ok('글리치 1 과 2 를 같은 자리에 겹쳐 놓기', S.chart.effects.length === 2 && S.chart.effects[1].type === 'glitch1' && S.chart.effects[1].time === 40500, JSON.stringify(S.chart.effects));
+    P.undo();
+    // 테스트 화면에 연출이 그려진다: 같은 순간을 연출이 있을 때와 없을 때 그려서 견준다
+    { const cv = document.createElement('canvas'); cv.style.cssText = 'position:fixed;left:0;top:0;width:480px;height:480px'; document.body.append(cv);
+      const view = new PlayTest.PlayView(cv), j = new PlayTest.PlayJudge(S.chart, S.timing, 0, { graceMs: 150, auto: true, onJudge() {} }); j.combo = 123;
+      const shot = (effects, result) => { view.draw(j, S.timing, 1010, { hispeed: 1, clock: 1000, effects, result }); return cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; };
+      const diff = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 24) n++; return n / (a.length / 4); };
+      const base = shot([]);
+      for (const f of [{ type: 'flash', side: 'left', strength: 1, duration: 100 }, { type: 'glitch1', strength: 1, duration: 500 }, { type: 'glitch', strength: 1, duration: 500 }, { type: 'spin', turns: 1, dir: 'cw', duration: 40 }]) {
+        const d = diff(base, shot([{ time: 1000, ...f }])); ok('테스트 화면에 연출이 보인다: ' + f.type, d > 0.01, d); }
+      ok('연출이 끝나면 원래 화면', diff(base, shot([{ type: 'glitch', time: 0, duration: 500, strength: 1 }, { type: 'spin', time: 0, duration: 900, turns: 1, dir: 'cw' }])) === 0);
+      cv.remove(); }
 
     // --- .osu 불러오기: 바닥만 바뀌고 공중 노트/연출/박자선은 그대로
     const osuTxt = ['osu file format v14', '[General]', 'Mode: 3', '[Difficulty]', 'CircleSize:4', '[TimingPoints]', '0,500,4,2,1,60,1,0', '[HitObjects]',
@@ -198,7 +210,7 @@
       P.mutate(() => { for (const [id, a] of [[9001, 70000], [9002, 70600]]) S.chart.notes.push({ id, type: 'field', keys: [{ time: a, center: 0.5, width: 0.1 }, { time: a + 500, center: 0.5, width: 0.5 }] }); S.sel = new Set([9001, 9002]); });
       P.mergeNoisy(); const m = last();
       ok('지직: 필드 합치기', S.chart.notes.length === +keep + 1 && m.noise === 0.7 && m.keys.length === 2 && m.keys[0].time === 70000 && m.keys[1].time === 71100 && Math.abs(m.keys[0].width - 0.3) < 1e-9, JSON.stringify(m));
-      P.glitchOver(m); P.glitchOver(m); const g = S.chart.effects[S.chart.effects.length - 1];
+      P.glitchOver(m, 'glitch'); P.glitchOver(m, 'glitch'); const g = S.chart.effects[S.chart.effects.length - 1];
       ok('지직: 같은 구간에 글리치 한 번만', S.chart.effects.length === fx0 + 1 && g.type === 'glitch' && g.time === 70000 && g.duration === 1100, JSON.stringify(g));
       P.undo(); P.undo(); P.undo();
       ok('지직: 되돌리기', S.chart.notes.length === +keep && S.chart.effects.length === fx0, S.chart.notes.length); }

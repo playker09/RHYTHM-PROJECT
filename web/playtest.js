@@ -3,7 +3,7 @@
  * 기준 상수: core/game_const.gd, 카메라: scenes/game.gd (pos 0,3.7,7.4 → 0,0.4,-6, fov 46). */
 (function (root) {
   'use strict';
-  const { K, noteStart, noteEnd, fieldAt, fieldNoise, fieldTears, flickWidth, clamp } = root.Core;
+  const { K, noteStart, noteEnd, fieldAt, fieldNoise, noiseStyle, fieldTears, fieldTears1, glitchPulse, glitchEnvelope, glitchCuts, fxSample, flickWidth, clamp } = root.Core;
 
   const GRADE = { PERFECT: 0, GREAT: 1, MISS: 2, SKIP: -1 };
   const GRADE_NAME = ['PERFECT', 'GREAT', 'MISS'];
@@ -310,6 +310,8 @@
     constructor(canvas) {
       this.cv = canvas; this.ctx = canvas.getContext('2d');
       this.fx = []; this.judgeText = null; this.lanesFlash = [0, 0, 0, 0];
+      this.rot = 0; // 연출 '기어 회전': 하이웨이만 돌고 HUD 는 그대로
+      this.copies = {};
     }
 
     _size() {
@@ -325,6 +327,7 @@
 
     /** 월드 좌표 → 화면 [x, y, 깊이]. 카메라 뒤면 null. */
     P(x, y, z) {
+      if (this.rot) { const s = Math.sin(this.rot), k = Math.cos(this.rot); [x, y] = [x * k - y * s, x * s + y * k]; }
       const d = sub([x, y, z], GEO.CAM);
       const zc = dot(d, FWD);
       if (zc < 0.05) return null;
@@ -349,6 +352,135 @@
       if (glow) { c.shadowColor = color; c.shadowBlur = glow; }
       c.strokeStyle = color; c.lineWidth = lw; c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(q[0], q[1]); c.stroke();
       c.restore();
+    }
+
+    /** 모양 1 의 조각들: 필드와 같은 띠를 잘게 끊어 놓는다 */
+    _tears1(list, at, rgb) {
+      const edge = `rgb(${rgb.map((v, i) => Math.min(255, v + (i < 2 ? 60 : 40)))})`;
+      for (const [a, b, l0, r0, l1, r1] of list) {
+        this._poly([at(l0, a), at(r0, a), at(r1, b), at(l1, b)], `rgba(${rgb},0.34)`);
+        this._line(at(l0, a), at(l1, b), edge, 2); this._line(at(r0, a), at(r1, b), edge, 2);
+      }
+    }
+
+    /* ---- 채보 연출 (게임과 같은 값, 같은 자리). 여기부터는 실제 픽셀 단위로 그린다 ---- */
+    /** 지금까지 그린 화면의 복사본. tint 를 주면 그 색만 남긴다 */
+    _copy(name, tint) {
+      const src = tint ? this.copies.all : this.cv, o = this.copies[name] || (this.copies[name] = document.createElement('canvas'));
+      if (o.width !== src.width || o.height !== src.height) { o.width = src.width; o.height = src.height; }
+      const x = o.getContext('2d');
+      x.globalCompositeOperation = 'copy'; x.drawImage(src, 0, 0);
+      if (tint) { x.globalCompositeOperation = 'multiply'; x.fillStyle = tint; x.fillRect(0, 0, o.width, o.height); }
+      return o;
+    }
+
+    /** 발광: 화면 가장자리에서 번지는 빛 */
+    _flash(left, right) {
+      const c = this.ctx, W = this.W;
+      c.save(); c.globalCompositeOperation = 'lighter';
+      for (const [v, x0, x1, rgb] of [[left, 0, W, '143,123,255'], [right, W, 0, '255,79,158']]) {
+        if (v <= 0) continue;
+        const g = c.createLinearGradient(x0, 0, x1, 0);
+        for (let i = 0; i <= 8; i++) g.addColorStop(i / 8, `rgba(${rgb},${0.42 * v * Math.pow(1 - i / 8, 2.6)})`);
+        c.fillStyle = g; c.fillRect(0, 0, W, this.H);
+      }
+      c.restore();
+    }
+
+    /** 글리치 1: 가로 띠가 밀리고 빨강/파랑이 갈라진다 (1/24초마다 바뀜). 콤보와 점수는 건드리지 않는다 */
+    _glitch1(power, clock) {
+      const c = this.ctx, W = this.cv.width, H = this.cv.height, h = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
+      this._copy('all');
+      const parts = [[this._copy('r', '#f00'), -1], [this._copy('g', '#0f0'), 0], [this._copy('b', '#00f'), 1]];
+      const t = Math.floor((clock * 24) / 1000) % 5000, bands = 9 + 25 * h(t, 3);
+      c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
+      c.fillStyle = '#000'; c.fillRect(0, 0, W, H);
+      c.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < bands; i++) {
+        const y0 = Math.round((i / bands) * H), y1 = Math.min(H, Math.round(((i + 1) / bands) * H)), on = h(i, t) >= 1 - power * 0.6 ? 1 : 0;
+        if (y1 <= y0) continue;
+        const dx = -(h(i, t + 7) - 0.5) * 0.12 * power * on * W, off = power * 0.006 * (0.4 + on) * W;
+        for (const [img, way] of parts) c.drawImage(img, 0, y0, W, y1 - y0, dx + way * off, y0, W, y1 - y0);
+      }
+      c.restore();
+    }
+
+    /** 글리치 2: 박자에 맞춰 HUD 까지 찢었다 돌려놓는다. 게임 GlitchView + glitch.gdshader 와 같은 순서 */
+    _glitch2(strength, since, pulse, disc) {
+      const c = this.ctx, W = this.cv.width, H = this.cv.height, hash = root.Core.hash, tick = pulse.tick;
+      const age = Math.min(pulse.age, since), power = strength * (since <= pulse.age ? glitchEnvelope(age) : pulse.power);
+      const all = this._copy('all'), violet = this._copy('l', C.violet), magenta = this._copy('m', C.magenta);
+      /** 띠나 조각 하나: 옆으로 밀고, 밝은 것의 왼쪽에 보라 / 오른쪽에 자홍이 새어 나오게 */
+      const piece = (x, y, w, h, dx, split, lines) => {
+        x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.max(1, Math.round(h));
+        c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip();
+        c.fillStyle = '#000'; c.fillRect(x, y, w, h);
+        c.drawImage(all, 0, y, W, h, dx * W, y, W, h);
+        c.globalCompositeOperation = 'lighten';
+        c.drawImage(violet, 0, y, W, h, (dx - split) * W, y, W, h);
+        c.drawImage(magenta, 0, y, W, h, (dx + split) * W, y, W, h);
+        c.globalCompositeOperation = 'source-over';
+        if (lines) { c.fillStyle = 'rgba(0,0,0,0.25)'; for (let i = y - (y % 3) + 1; i < y + h; i += 3) c.fillRect(x, i, w, 1.5); }
+        c.restore();
+      };
+      c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
+      if (age < 40) piece(0, 0, W, H, (-0.008 + 0.016 * hash(0, tick, 20)) * power, 0.0035 * power, false);
+      const cuts = glitchCuts(tick, disc.cy, disc.ry), grow = 0.45 + 0.55 * glitchEnvelope(age);
+      for (const [y0, y1, dx, split, beam, bright] of cuts) {
+        piece(0, y0 * H, W, (y1 - y0) * H, dx * power, split * power, true);
+        if (!beam) continue;
+        const side = Math.sign(beam), h = ((y0 + y1) / 2 - disc.cy) / disc.ry, rim = disc.cx + side * disc.rx * Math.sqrt(Math.max(1 - h * h, 0)) + dx * power, end = rim + beam * grow;
+        const g = c.createLinearGradient(rim * W, 0, end * W, 0), rgb = side < 0 ? '143,123,255' : '255,79,158', a = bright * Math.min(power * 1.6, 1);
+        g.addColorStop(0, `rgba(240,225,255,${0.9 * a})`); g.addColorStop(0.3, `rgba(${rgb},${0.65 * a})`); g.addColorStop(1, `rgba(${rgb},0)`);
+        c.globalCompositeOperation = 'lighter'; c.fillStyle = g;
+        c.fillRect(Math.min(rim, end) * W, Math.round(y0 * H), Math.abs(end - rim) * W, Math.max(1, Math.round((y1 - y0) * H)));
+        c.globalCompositeOperation = 'source-over';
+      }
+      // 찢긴 선을 따라 튀는 네모 조각
+      const cw = W / 64, ch = H / 72, salt = 30 + Math.floor(age / 40);
+      for (let i = 0; i < Math.trunc(70 * power); i++) {
+        const n = (k) => hash(i * 10 + k, tick, salt), q = cuts[Math.floor(n(0) * cuts.length)];
+        const y = Math.floor((n(1) < 0.5 ? q[0] : q[1]) * 72) + Math.floor(n(2) * 3) - 1;
+        piece(Math.floor(n(3) * 64) * cw, y * ch, (1 + Math.floor(n(4) * 6)) * cw, ch, -0.07 + 0.14 * n(5), 0.008, true);
+      }
+      // 찢긴 자리의 가는 빛: 왼쪽은 보라, 오른쪽은 자홍
+      c.globalCompositeOperation = 'lighter';
+      for (const [y0, y1, , , , , x] of cuts) {
+        const g = c.createLinearGradient((x - 0.3) * W, 0, (x + 0.3) * W, 0), u = clamp((x - 0.2) / 0.6, 0, 1), rgb = [143 + 112 * u, 123 - 44 * u, 255 - 97 * u].map(Math.round);
+        g.addColorStop(0, `rgba(${rgb},0)`); g.addColorStop(0.5, `rgba(${rgb},0.55)`); g.addColorStop(1, `rgba(${rgb},0)`);
+        c.fillStyle = g;
+        for (const y of [y0, y1]) c.fillRect((x - 0.3) * W, Math.round(y * H), 0.6 * W, 1);
+      }
+      c.restore();
+    }
+
+    /** 지직거리는 필드의 조각들: 밀린 조각 뒤로 보라/자홍이 갈라지고, 얇은 조각은 밀린 쪽으로 빛줄기가 샌다 (게임 FieldView 와 같은 모양) */
+    _tears(list, at, rgb, red) {
+      const c = this.ctx, hi = rgb.map((v, i) => Math.min(255, v + (i < 2 ? 70 : 40)));
+      for (const [a, b, l0, r0, l1, r1, shift, v0, v1, streak] of list) {
+        const quad = (off, col, fill, rim) => {
+          const p = [at(l0 + off, a), at(r0 + off, a), at(r1 + off, b), at(l1 + off, b)];
+          if (fill) this._poly(p, `rgba(${col},${fill})`);
+          const edge = `rgba(${col},${rim})`;
+          this._line(p[0], p[3], edge, 2); this._line(p[1], p[2], edge, 2);
+          if (v0 < 0.01) this._line(p[0], p[1], edge, 1.2); // 화면 끝이나 키프레임에서 잘린 자리에는 테두리가 없다
+          if (v1 > 0.99) this._line(p[3], p[2], edge, 1.2);
+        };
+        if (shift) {
+          const gap = 0.012 + Math.abs(shift) * 0.22;
+          quad(-gap, red ? hi : [143, 123, 255], 0.05, 0.75); quad(gap, red ? hi : [255, 79, 158], 0.05, 0.75);
+        }
+        quad(0, rgb, 0.38, 0);
+        quad(0, hi, 0, 0.95);
+        if (streak) {
+          const way = Math.sign(shift), x0 = way > 0 ? Math.max(r0, r1) : Math.min(l0, l1), t = a + (b - a) * 0.5, p = this.P(...at(x0, t)), q = this.P(...at(x0 + way * streak, t));
+          if (p && q) {
+            const g = c.createLinearGradient(p[0], p[1], q[0], q[1]);
+            g.addColorStop(0, `rgba(${hi},0.8)`); g.addColorStop(1, `rgba(${hi},0)`);
+            this._line(at(x0, t), at(x0 + way * streak, t), g, 2.5);
+          }
+        }
+      }
     }
 
     /** 판정 결과 표시 (텍스트 + 타격 이펙트) */
@@ -376,6 +508,8 @@
       const tFar = now + GEO.VIEW_DEPTH / speed;
       const fade = (z) => clamp(1 - (-z - GEO.VIEW_DEPTH * 0.7) / (GEO.VIEW_DEPTH * 0.3), 0, 1);
       const halfW = GEO.LANE_W * 2;
+      const fx = fxSample(opts.result ? [] : opts.effects, now);
+      this.rot = fx.spin;
 
       // 배경
       const bg = c.createLinearGradient(0, 0, 0, H);
@@ -408,6 +542,11 @@
       // 양쪽 네온 테두리
       this._line([-halfW, 0, 1.5], [-halfW, 0, -GEO.VIEW_DEPTH], C.violet, 2.5, 14);
       this._line([halfW, 0, 1.5], [halfW, 0, -GEO.VIEW_DEPTH], C.magenta, 2.5, 14);
+      for (const [v, s, col] of [[fx.flashL, -1, C.violet], [fx.flashR, 1, C.magenta]]) { // 발광: 옆 패널과 테두리도 같이 밝아진다
+        if (v <= 0) continue;
+        const x0 = s * (halfW + 0.1), x1 = s * (halfW + 1.7), y1 = 1.35; // highway.gd 의 옆 판 (폭 2.1, 기울기 40도)
+        c.save(); c.globalAlpha = v * 0.38; this._poly([[x0, 0, 2], [x1, y1, 2], [x1, y1, -GEO.VIEW_DEPTH], [x0, 0, -GEO.VIEW_DEPTH]], col); c.globalAlpha = v; this._line([s * halfW, 0, 1.5], [s * halfW, 0, -GEO.VIEW_DEPTH], '#ffffff', 2, 0); this._line([s * halfW, 0, 1.5], [s * halfW, 0, -GEO.VIEW_DEPTH], col, 7, 34); c.restore();
+      }
       // 바닥 판정선
       this._line([-halfW, 0, 0], [halfW, 0, 0], 'rgb(184,255,255)', 3, 18);
       for (let l = 0; l < K.LANE_COUNT; l++) {
@@ -416,7 +555,7 @@
         c.fillStyle = judge.pressed[l] ? '#0a0b14' : 'rgba(204,219,255,0.75)';
         if (judge.pressed[l]) { c.save(); c.fillStyle = 'rgb(128,235,255)'; c.globalAlpha = 0.9; c.beginPath(); c.arc(p[0], p[1], 13, 0, Math.PI * 2); c.fill(); c.restore(); c.fillStyle = '#0a0b14'; }
         c.font = '600 13px Bahnschrift, "Segoe UI", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-        c.fillText(K.LANE_KEYS[l], p[0], p[1]);
+        c.save(); c.translate(p[0], p[1]); c.rotate(-this.rot); c.fillText(K.LANE_KEYS[l], 0, 0); c.restore();
       }
 
       // 홀드 (머리 → 끝)
@@ -460,11 +599,8 @@
         const right = pts.map(([t, a]) => [(a.center + a.width / 2 - 0.5) * fw, ay, zOf(t) + az]).reverse();
         const torn = fieldNoise(r.n) > 0; // 지직거리는 필드: 실제 판정 폭은 흐리게, 그 위에 찢어진 조각
         this._poly([...left, ...right], `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${torn ? 0.1 : 0.26})`);
-        if (torn) for (const [a, b, l0, r0, l1, r1] of fieldTears(r.n, t0, t1, now)) {
-          const p = (x, t) => [(x - 0.5) * fw, ay, zOf(t) + az], edge = `rgb(${Math.min(255, rgb[0] + 60)},${Math.min(255, rgb[1] + 60)},${Math.min(255, rgb[2] + 40)})`;
-          this._poly([p(l0, a), p(r0, a), p(r1, b), p(l1, b)], `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.34)`);
-          this._line(p(l0, a), p(l1, b), edge, 2); this._line(p(r0, a), p(r1, b), edge, 2);
-        }
+        if (torn && noiseStyle(r.n) === 1) this._tears1(fieldTears1(r.n, t0, t1, now), (x, t) => [(x - 0.5) * fw, ay, zOf(t) + az], rgb);
+        else if (torn) this._tears(fieldTears(r.n, t0, t1, glitchPulse(timing, now)), (x, t) => [(x - 0.5) * fw, ay, zOf(t) + az], rgb, live && judge.outside);
         c.save(); c.shadowColor = `rgb(${rgb})`; c.shadowBlur = 10; if (torn) c.globalAlpha = 0.3;
         for (const edge of [left, right]) {
           const ps = edge.map((p) => this.P(...p)).filter(Boolean);
@@ -515,6 +651,10 @@
         c.restore();
       }
 
+      this.rot = 0;
+      if (fx.glitch1 > 0) this._glitch1(fx.glitch1, clock);
+      if (fx.flashL > 0 || fx.flashR > 0) this._flash(fx.flashL, fx.flashR);
+
       // HUD: 판정 / 콤보 / 점수
       c.textAlign = 'center'; c.textBaseline = 'middle';
       const jt = this.judgeText;
@@ -542,6 +682,7 @@
       c.font = '12px "Segoe UI", sans-serif'; c.fillStyle = 'rgba(247,247,255,0.55)';
       const acc = judge.judgedCount ? (judge.weight / judge.judgedCount) * 100 : 100;
       c.fillText(`정확도 ${acc.toFixed(2)}%   ·   P ${judge.counts[0]}  G ${judge.counts[1]}  M ${judge.counts[2]}`, W - 16, 74);
+      if (fx.glitch > 0 && cpos) this._glitch2(fx.glitch, fx.glitchT, glitchPulse(timing, now), { cx: cpos[0] / W, cy: (cpos[1] - 22) / H, rx: (0.12 * H) / W, ry: 0.12 });
       if (judge.auto) { c.textAlign = 'left'; c.font = '700 13px Bahnschrift, "Segoe UI", sans-serif'; c.fillStyle = C.violet; c.fillText('AUTO', 16, 48); }
 
       if (opts.result) this._result(judge);
