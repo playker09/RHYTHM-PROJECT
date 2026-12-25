@@ -264,6 +264,18 @@
       const au = S.chart.meta.audio, warned = () => S.issues.some((i) => i.msg.includes('곡 목록에 나오지 않습니다')); P.mutate(() => { S.chart.meta.audio = 'none.wav'; });
       const w1 = warned(); P.mutate(() => { S.chart.meta.audio = au; }); ok('없는 오디오를 알려 준다', w1 && !warned(), S.audioFiles + ' ' + au); }
 
+    { // 이어 붙이기 / 잘라내기. 원래 채보로 되돌려 놓고 끝낸다
+      const keep = JSON.stringify(S.chart), b = 500, at = (l) => S.chart.notes.map((n) => `${n.type[0]}${(n.type === 'field' ? n.keys[0].time : n.time) / b}`).join(' ') === l || S.chart.notes.map((n) => n.time).join(' ');
+      const set = (notes) => { P.mutate(() => { S.chart.timing = [{ time: 0, bpm: 120 }]; S.chart.effects = []; S.chart.notes = notes.map((n, i) => ({ id: 9200 + i, lane: i % 4, type: 'tap', ...n })); }); S.sel = new Set(S.chart.notes.map((n) => n.id)); S.cur = 0; };
+      set([{ time: 4 * b }, { time: 4.5 * b }]); key('d', { ctrlKey: true }); const one = at('t4 t4.5 t5 t5.5'); key('d', { ctrlKey: true });
+      ok('Ctrl+D: 한 박 안의 노트는 다음 박에, 또 누르면 그 다음 박에', one === true && at('t4 t4.5 t5 t5.5 t6 t6.5') === true && S.sel.size === 2, one + ' ' + at('t4 t4.5 t5 t5.5 t6 t6.5'));
+      set([{ time: 4 * b }, { time: 7 * b }]); key('d', { ctrlKey: true }); ok('Ctrl+D: 네 박짜리는 한 마디 뒤에', at('t4 t7 t8 t11') === true, at('t4 t7 t8 t11'));
+      set([{ type: 'hold', time: 0, end: 4 * b }, { type: 'field', keys: [{ time: 0, center: 0.5, width: 0.3 }, { time: 4 * b, center: 0.6, width: 0.3 }] }]); delete S.chart.notes[1].lane; key('d', { ctrlKey: true });
+      ok('Ctrl+D: 딱 한 마디짜리 홀드는 바로 이어진다', S.chart.notes.length === 4 && S.chart.notes.some((n) => n.type === 'hold' && n.time === 4 * b && n.end === 8 * b), S.chart.notes.length);
+      set([{ time: 4 * b }, { time: 5 * b }]); key('x', { ctrlKey: true }); const gone = S.chart.notes.length === 0; S.cur = -900; key('v', { ctrlKey: true });
+      ok('Ctrl+X: 잘라내서 옮기기 (곡 시작보다 앞에는 안 붙는다)', gone && at('t0 t1') === true, at('t0 t1'));
+      P.mutate(() => { S.chart = JSON.parse(keep); }); S.sel.clear(); }
+
     // 오류가 있으면 저장 거부
     P.mutate(() => { S.chart.notes.push({ id: 9999, type: 'tap', time: 1, lane: 7 }); });
     const before = JSON.stringify((await (await fetch('/api/chart?song=sample&t=' + encodeURIComponent(window.__TOKEN))).json()).chart);

@@ -301,20 +301,43 @@
     S.clip = { base: Math.min(...list.map(noteStart)), notes: JSON.parse(JSON.stringify(list)) };
     toast(`${list.length}개 복사`);
   }
-  function paste() {
-    if (!S.clip) return;
-    const dt = snapT(S.cur) - S.clip.base;
+  function cutSelected() {
+    if (!S.sel.size) return;
+    const k = S.sel.size;
+    copySelected();
+    deleteSelected();
+    toast(`${k}개 잘라냄 — 빨간 선을 옮기고 Ctrl+V`);
+  }
+  /** 고른 노트를 dt 만큼 옮긴 자리에 하나 더 놓고, 새로 놓은 것을 고른다. 겹쳐서 하나로 합쳐진 수를 돌려준다 */
+  function placeCopies(notes, dt) {
     const n0 = S.chart.notes.length;
     mutate(() => {
       S.sel.clear();
-      for (const o of S.clip.notes) {
+      for (const o of notes) {
         const n = JSON.parse(JSON.stringify(o));
         if (n.type === 'field') n.keys.forEach((k) => { k.time += dt; }); else { n.time += dt; if (n.type === 'hold') n.end += dt; }
         addNote(n); S.sel.add(n.id);
       }
     });
-    const merged = n0 + S.clip.notes.length - S.chart.notes.length;
-    toast(`${S.clip.notes.length}개 붙여넣기${merged ? ` — 기존 노트와 겹친 ${merged}개는 하나로 합침` : ''} (경고는 검사 탭 확인)`, merged ? 3500 : undefined);
+    return n0 + notes.length - S.chart.notes.length;
+  }
+  const mergedNote = (k) => k ? ` — 기존 노트와 겹친 ${k}개는 하나로 합침` : '';
+  function paste() {
+    if (!S.clip) return;
+    const merged = placeCopies(S.clip.notes, Math.max(snapT(S.cur), 0) - S.clip.base);
+    toast(`${S.clip.notes.length}개 붙여넣기${mergedNote(merged)} (경고는 검사 탭 확인)`, merged ? 3500 : undefined);
+  }
+  /** 고른 노트를 바로 뒤에 한 번 더 놓는다. 간격은 고른 노트가 들어가는 가장 짧은 박자(1박, 2박, 1마디, 2마디 …)라서 연달아 누르면 리듬이 끊기지 않고 이어진다 */
+  function repeatSelected() {
+    const list = selNotes();
+    if (!list.length) return toast('이어 붙일 노트를 고르세요');
+    const t0 = Math.min(...list.map(noteStart)), beat = S.timing.beatMsAt(t0);
+    const span = Math.max(...list.map((n) => Math.max(noteStart(n) - t0 + 1, noteEnd(n) - t0))) / beat - 1e-3; // 끝이 딱 맞는 홀드/필드는 바로 이어진다
+    const beats = span < 1 ? 1 : span < 2 ? 2 : Math.ceil(span / 4) * 4;
+    if (Math.max(...list.map(noteEnd)) + beats * beat > K.TIME_MAX_MS) return;
+    const copies = JSON.parse(JSON.stringify(list)), merged = placeCopies(copies, beats * beat);
+    if (!S.test && !S.playing && yOf(t0 + 2 * beats * beat) < 0) setCur(S.cur + beats * beat); // 새로 놓은 것이 화면 위로 나가면 따라간다
+    toast(`${beats < 4 ? beats + '박' : beats / 4 + '마디'} 뒤에 이어 붙임${mergedNote(merged)} (또 누르면 계속)`, merged ? 3500 : undefined);
   }
 
   /* ------------------------------------------------------------ 히트 테스트 */
@@ -1014,7 +1037,9 @@
     if (ctrl && e.key.toLowerCase() === 'z') { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
     if (ctrl && e.key.toLowerCase() === 'y') { e.preventDefault(); return redo(); }
     if (ctrl && e.key.toLowerCase() === 'c') return copySelected();
+    if (ctrl && e.key.toLowerCase() === 'x') return cutSelected();
     if (ctrl && e.key.toLowerCase() === 'v') return paste();
+    if (ctrl && e.key.toLowerCase() === 'd') { e.preventDefault(); return repeatSelected(); }
     if (ctrl && e.key.toLowerCase() === 'a') { e.preventDefault(); S.chart.notes.forEach((n) => S.sel.add(n.id)); renderPanels(); return invalidate(); }
     if (TOOL_KEYS[e.key]) return setTool(TOOL_KEYS[e.key]);
     const laneKey = { KeyA: 0, KeyS: 1, KeyD: 2, KeyF: 3 }[e.code];
@@ -1484,7 +1509,8 @@
           h('br'), 'Space 재생 · R 녹음 · B 탭 템포 · [ ] 스냅 · Q 격자에 맞추기',
           h('br'), 'L 구간 반복 (고른 노트의 마디, 없으면 2마디) · 왼쪽 눈금 끌기: 구간 정하기',
           h('br'), 'M 좌우반전 · Shift+↑↓ 선택 노트 시간이동 · 우클릭 삭제',
-          h('br'), 'Ctrl+C/V 복사·붙여넣기 · Ctrl+Z/Y · Ctrl+S 저장',
+          h('br'), 'Ctrl+C/X/V 복사·잘라내기·붙여넣기 · Ctrl+Z/Y · Ctrl+S 저장',
+          h('br'), 'Ctrl+D 고른 노트를 바로 뒤에 이어 붙이기 (연달아 누르면 계속 반복)',
           h('br'), '공중 x 는 5% 단위로 스냅, Alt 를 누르면 1% 단위'),
         h('h4', {}, '오른쪽 끝 그래프 = 곡 전체의 손 부담'),
         h('div', { class: 'hint' }, h('span', { class: 'sw', style: `background:${COL.tap}` }), ' 왼손(초당 바닥 노트) ', h('span', { class: 'sw', style: `background:${COL.field}` }), ' 오른손(플릭, 필드 이동) ',
@@ -2155,7 +2181,7 @@
 
   // 자동 테스트/디버그용 훅
   window.PT = {
-    S, L, Core, startTest, closeTest, openAuto, runAuto, openOsu, runOsu, addAudio, hit, mutate, changed, canvas, yOf, xAir, laneCx, setTool, save, undo, redo, commitDraft, mirrorSelected, deleteSelected,
+    S, L, Core, startTest, closeTest, openAuto, runAuto, openOsu, runOsu, addAudio, hit, mutate, changed, canvas, yOf, xAir, laneCx, setTool, save, undo, redo, commitDraft, mirrorSelected, deleteSelected, repeatSelected, cutSelected, paste,
     fxHit, fxSubW, quantizeSelected, audioEl, mergeNoisy, glitchOver, setBpmHere, nudgeOffset, setDownbeatHere, detectTempo, setRec, setMetro, beatLabel, snapT,
     toggleLoop, setLoop, clearLoop, play, stop, setCur, openSong, keepNow, openKeeps, handLoad, mapY,
     validate: () => Core.validate(S.chart, { durationMs: S.audioDur }),
