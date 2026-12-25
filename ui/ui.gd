@@ -40,6 +40,10 @@ const GRADIENT_SHADER := preload("res://ui/shaders/text_gradient.gdshader")
 static var _noto: Font
 static var _cache: Dictionary = {}
 
+## 부호를 붙인 ms. 0 은 부호 없이
+static func signed_ms(v: float) -> String:
+	return "%+d ms" % roundi(v) if roundi(v) != 0 else "0 ms"
+
 # --- 폰트 ---
 ## display = 숫자/영문 제목용(Oxanium), 아니면 본문/한글(Noto)
 static func font(display: bool, weight: int = 500, spacing: int = 0) -> Font:

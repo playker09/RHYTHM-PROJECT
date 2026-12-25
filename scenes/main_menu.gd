@@ -140,7 +140,7 @@ func _fill_info(id: String) -> void:
 		"tutorial":
 			_line(Ui.t("기본 조작을 약 40초 동안 연습합니다", 17, Ui.TEXT, 500))
 		"settings":
-			_line(Ui.t("싱크 오프셋 %+.0f ms" % Settings.offset_ms, 17, Ui.TEXT, 500))
+			_line(Ui.t("싱크 오프셋 " + Ui.signed_ms(Settings.offset_ms), 17, Ui.TEXT, 500))
 			_line(Ui.t("전체 음량 %d%%" % roundi(Settings.volume * 100.0), 15, Ui.TEXT_2))
 
 func _line(l: Label) -> void:

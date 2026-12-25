@@ -259,9 +259,9 @@ func _finish() -> void:
 	_pending = SyncMeter.offset_for(m["late_ms"])
 	_axis.setup(m["lates"], m["kept"])
 	if absf(late) < 3.0:
-		_done_body.text = "지금 설정(%+.0f ms)이 이미 잘 맞습니다." % Settings.offset_ms
+		_done_body.text = "지금 설정(%s)이 이미 잘 맞습니다." % Ui.signed_ms(Settings.offset_ms)
 	else:
-		_done_body.text = "지금 설정(%+.0f ms)으로는 평균 %.0f ms %s 누릅니다." % [Settings.offset_ms, absf(late), "늦게" if late > 0.0 else "빨리"]
+		_done_body.text = "지금 설정(%s)으로는 평균 %.0f ms %s 누릅니다." % [Ui.signed_ms(Settings.offset_ms), absf(late), "늦게" if late > 0.0 else "빨리"]
 	_ask.visible = false
 	_done.visible = true
 	_ring.visible = false
@@ -276,7 +276,7 @@ func _finish() -> void:
 	App.sfx("confirm")
 
 func _show_pending() -> void:
-	_value.text = "%+.0f ms" % _pending if _pending != 0.0 else "0 ms"
+	_value.text = Ui.signed_ms(_pending)
 	_axis.offset = _pending
 
 func _nudge(step: float) -> void:

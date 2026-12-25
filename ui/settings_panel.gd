@@ -10,7 +10,7 @@ const ROWS := [
 	{"key": "section", "name": "플레이"},
 	{"key": "speed", "name": "배속", "lo": GameConst.HISPEED_MIN, "hi": GameConst.HISPEED_MAX, "step": GameConst.HISPEED_STEP, "fmt": "%.1f",
 		"help": "노트가 내려오는 속도입니다. 플레이 중에도 1, 2 키로 바꿀 수 있습니다."},
-	{"key": "offset", "name": "싱크 오프셋", "lo": -GameConst.OFFSET_MAX_MS, "hi": GameConst.OFFSET_MAX_MS, "step": 1.0, "fmt": "%+.0f ms", "opens": true,
+	{"key": "offset", "name": "싱크 오프셋", "lo": -GameConst.OFFSET_MAX_MS, "hi": GameConst.OFFSET_MAX_MS, "step": 1.0, "fmt": "ms", "opens": true,
 		"help": "노트가 소리보다 늦게 느껴지면 + 쪽으로 올리세요.\nEnter: 소리에 맞춰 키를 눌러서 정하기"},
 	{"key": "sens", "name": "마우스 감도", "lo": 0.2, "hi": 3.0, "step": 0.05, "fmt": "%.2f",
 		"help": "공중 커서가 마우스 이동에 반응하는 정도입니다."},
@@ -474,6 +474,8 @@ class _Row extends Control:
 			_val.text = "%d%%" % roundi(v * 100.0)
 		else:
 			_val.text = String(_spec["fmt"]) % v
+		elif String(_spec["fmt"]) == "ms":
+			_val.text = Ui.signed_ms(v)
 		_color_value()
 
 	func _color_value() -> void:
