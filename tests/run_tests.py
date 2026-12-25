@@ -185,6 +185,21 @@ def run_server():
     c, b, _ = req("/api/audio?song=new_song&name=a.ogg", b"OggS")
     check("[srv] 새 곡 폴더 + 오디오 생성", c == 200 and (root / "charts" / "new_song" / "a.ogg").is_file())
 
+    # 망가진 파일이 섞여 있어도 나머지는 그대로 쓸 수 있다
+    good = json.loads((root / "charts" / "demo" / "nm.json").read_text(encoding="utf-8"))
+    for name, text in {"bad1": json.dumps({**good, "notes": None, "timing": {}, "meta": 3}), "bad2": "{", "bom": "\ufeff" + json.dumps(good)}.items():
+        (root / "charts" / name).mkdir()
+        (root / "charts" / name / "nm.json").write_text(text, encoding="utf-8")
+    c, b, _ = req("/api/songs")
+    names = {s["folder"]: s["charts"]["NM"] for s in json.loads(b).get("songs", [])}
+    check("[srv] 망가진 채보가 있어도 곡 목록이 나온다", c == 200 and names["demo"]["notes"] == 4 and names["bad1"]["notes"] == 0 and names["bad2"].get("broken"), b[:300])
+    c, b, _ = req("/api/chart?song=bom")
+    check("[srv] 메모장으로 저장한 채보(BOM)도 열린다", c == 200 and len(json.loads(b)["chart"]["notes"]) == 4, b[:200])
+    drop = [{"type": "tap", "time": 1e9, "lane": 0}, {"type": "tap", "time": None, "lane": 0}, {"type": "field", "keys": [{"time": 1}, {"time": 2}]}, {"type": "hold", "time": 1, "end": "x", "lane": 0}]
+    check("[srv] 게임이 버리는 노트는 저장 전에 알아챈다", sum(launcher.simulate_loader({"notes": drop}).values()) == 0 and launcher.simulate_loader({"notes": [{"type": "tap", "time": "5", "lane": 3}]})["tap"] == 1)
+    for name in ("bad1", "bad2", "bom"):
+        shutil.rmtree(root / "charts" / name)
+
     # 자동 보관
     keep = lambda n, song="demo", diff="NM": req(f"/api/keep?song={song}&diff={diff}", json.dumps({**good, "notes": good["notes"][:n]}).encode("utf-8"))
     keeps = lambda diff="NM": json.loads(req(f"/api/keeps?song=demo&diff={diff}")[1])

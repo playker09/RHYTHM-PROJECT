@@ -10,6 +10,7 @@ exe 를 실행하면:
 import argparse
 import hashlib
 import json
+import math
 import mimetypes
 import os
 import re
@@ -27,6 +28,7 @@ APP_NAME = "RhythmPatternTool"
 WINDOW_TITLE = "RHYTHM 패턴 툴"  # web/index.html 의 제목과 같아야 한다
 PREFERRED_PORT = 47653  # 포트가 고정이어야 브라우저 localStorage(설정)가 유지된다
 LANE_COUNT = 4
+TIME_MAX_MS = 3600000  # 이보다 늦은 노트는 게임이 버린다 (GameConst.TIME_MAX_MS)
 AUDIO_EXT = {".wav", ".ogg", ".mp3"}
 MAX_UPLOAD = 200 * 1024 * 1024
 FOLDER_RE = re.compile(r"^[A-Za-z0-9가-힣._\- ]{1,64}$")
@@ -103,33 +105,35 @@ def save_game_root(p: Path) -> None:
 def simulate_loader(root: dict) -> dict:
     """core/chart_loader.gd 의 파싱 규칙을 그대로 따라, 로더가 살려 두는 노트 수를 센다."""
 
-    def num(v):
+    def num(v):  # ChartLoader._num: 숫자 또는 숫자로 읽히는 글자
         try:
-            return float(v)
-        except (TypeError, ValueError):
-            return None
+            x = float(v) if isinstance(v, (int, float, str)) and not isinstance(v, bool) else math.nan
+        except (ValueError, OverflowError):
+            x = math.nan
+        return x if math.isfinite(x) else math.nan
 
-    def lane_ok(d):
-        try:
-            return "lane" in d and 0 <= int(d["lane"]) < LANE_COUNT
-        except (TypeError, ValueError):
-            return False
+    def at(v):  # ChartLoader._time
+        return num(v) if abs(num(v)) <= TIME_MAX_MS else math.nan
+
+    def key_ok(k):
+        return isinstance(k, dict) and all(not math.isnan(num(k.get(x))) for x in ("center", "width")) and not math.isnan(at(k.get("time")))
 
     kept = {"tap": 0, "hold": 0, "flick": 0, "field": 0}
-    notes = root.get("notes", [])
-    for d in notes if isinstance(notes, list) else []:
+    for d in as_list(root.get("notes")):
         if not isinstance(d, dict):
             continue
-        kind = str(d.get("type", ""))
-        if kind == "tap" and "time" in d and lane_ok(d):
-            kept["tap"] += 1
-        elif kind == "hold" and "time" in d and "end" in d and lane_ok(d) and num(d["end"]) > num(d["time"]):
-            kept["hold"] += 1
-        elif kind == "flick" and "time" in d:
-            kept["flick"] += 1
-        elif kind == "field" and isinstance(d.get("keys"), list) and len(d["keys"]) >= 2:
-            kept["field"] += 1
+        kind, start = str(d.get("type", "")), at(d.get("time"))
+        lane_ok = 0 <= num(d.get("lane")) < LANE_COUNT
+        if (kind == "tap" and not math.isnan(start) and lane_ok
+                or kind == "hold" and at(d.get("end")) > start and lane_ok
+                or kind == "flick" and not math.isnan(start)
+                or kind == "field" and len(as_list(d.get("keys"))) >= 2 and all(key_ok(k) for k in d["keys"])):
+            kept[kind] += 1
     return kept
+
+
+def as_list(v) -> list:
+    return v if isinstance(v, list) else []
 
 
 # ---------------------------------------------------------------- 게임 설정 (user://settings.cfg)
@@ -271,6 +275,21 @@ class Handler(BaseHTTPRequestHandler):
         self.do_GET()
 
     def do_GET(self):
+        self._guard(self._get)
+
+    def do_POST(self):
+        self._guard(self._post)
+
+    def _guard(self, fn):
+        """예상 못 한 오류(망가진 파일, 쓸 수 없는 폴더 등)도 연결을 끊지 않고 이유를 알려 준다."""
+        try:
+            fn()
+        except (ConnectionError, TimeoutError):
+            raise
+        except Exception as e:
+            self._err(500, f"처리하지 못했습니다 ({type(e).__name__}: {e})")
+
+    def _get(self):
         u = urllib.parse.urlparse(self.path)
         q = urllib.parse.parse_qs(u.query)
         path = urllib.parse.unquote(u.path)
@@ -319,7 +338,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._get_audio(path[len("/audio/"):])
         self._err(404, "not found")
 
-    def do_POST(self):
+    def _post(self):
         u = urllib.parse.urlparse(self.path)
         q = urllib.parse.parse_qs(u.query)
         path = urllib.parse.unquote(u.path)
@@ -368,7 +387,7 @@ class Handler(BaseHTTPRequestHandler):
     # ---- API 구현
     @staticmethod
     def _read_json(f: Path):
-        data = json.loads(f.read_text(encoding="utf-8"))
+        data = json.loads(f.read_text(encoding="utf-8-sig"))  # 메모장으로 저장한 파일(BOM)도 읽는다
         if not isinstance(data, dict):
             raise ValueError("최상위가 객체가 아닙니다")
         return data
@@ -392,8 +411,8 @@ class Handler(BaseHTTPRequestHandler):
                     item["charts"][diff] = {"broken": True, "level": 0, "notes": 0}
                     continue
                 meta = data.get("meta", {}) if isinstance(data.get("meta"), dict) else {}
-                timing = data.get("timing", [])
-                item["charts"][diff] = {"level": meta.get("level", 0), "notes": len(data.get("notes", []))}
+                timing = as_list(data.get("timing"))
+                item["charts"][diff] = {"level": meta.get("level", 0), "notes": len(as_list(data.get("notes")))}
                 if not item["has_chart"]:
                     item.update(
                         has_chart=True,
@@ -435,7 +454,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._err(400, "JSON 이 아닙니다")
         if not isinstance(data, dict):
             return self._err(400, "최상위는 객체여야 합니다")
-        sent = len(data.get("notes", []))
+        sent = len(as_list(data.get("notes")))
         kept = simulate_loader(data)
         survived = sum(kept.values())
         if survived != sent:
@@ -511,7 +530,7 @@ class Handler(BaseHTTPRequestHandler):
         items = []
         for f in keep_files(k):
             try:
-                items.append({"name": f.name, "time": round(f.stat().st_mtime * 1000), "notes": len(self._read_json(f).get("notes", []))})
+                items.append({"name": f.name, "time": round(f.stat().st_mtime * 1000), "notes": len(as_list(self._read_json(f).get("notes")))})
             except (OSError, ValueError):
                 continue
         items.sort(key=lambda i: -i["time"])

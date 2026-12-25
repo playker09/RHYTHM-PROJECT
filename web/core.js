@@ -17,6 +17,8 @@
     TICK_BEAT_FRACTION: 0.125,
     HOLD_RELEASE_GRACE_MS: 150, // 키를 뗀 뒤 이 시간 안의 hold tick 은 눌린 것으로 친다 (게임 GameConst 와 같다)
     END_PAD_MS: 1500,
+    BPM_MAX: 1000,          // 이보다 크면 게임이 잘못 적은 값으로 보고 버린다 (GameConst 와 같다)
+    TIME_MAX_MS: 3600000,
     // 게임 코드에 없는 에디터 휴리스틱 (경고 전용)
     FLICK_MIN_GAP_MS: 260,
     FLICK_REVERSE_GAP_MS: 350,
@@ -53,7 +55,7 @@
   class Timing {
     constructor(points) {
       this.pts = (points || [])
-        .filter((p) => isNum(p.time) && isNum(p.bpm) && p.bpm > 0)
+        .filter((p) => isNum(p.time) && isNum(p.bpm) && p.bpm > 0 && p.bpm <= K.BPM_MAX)
         .map((p) => ({ time: p.time, bpm: p.bpm }))
         .sort((a, b) => a.time - b.time);
       if (!this.pts.length) this.pts = [{ time: 0, bpm: 120 }];
@@ -226,10 +228,14 @@
       : c.timing;
     if (!c.timing.length) c.timing = [{ time: 0, bpm: 120 }];
     c.timing.sort((a, b) => a.time - b.time);
-    c.notes = (Array.isArray(notes) ? notes : [])
-      .filter((n) => n && typeof n === 'object')
+    const at = (v) => isNum(v) && Math.abs(v) <= K.TIME_MAX_MS;
+    const usable = (n) => n && typeof n === 'object' && // 시각을 알 수 없는 노트는 화면에 놓을 수 없다 (게임도 버린다)
+      (n.type === 'field' ? Array.isArray(n.keys) && n.keys.length > 0 && n.keys.every((k) => k && at(k.time)) : at(n.time) && (n.type !== 'hold' || at(n.end)));
+    const list = Array.isArray(notes) ? notes : [];
+    c.notes = list.filter(usable)
       .map((n) => Object.assign({}, n, { id: newId() }));
     c.extra = extra;
+    c.dropped = list.length - c.notes.length; // 읽을 수 없어서 뺀 노트 수 (알림용. 저장하지 않는다)
     return c;
   }
 
@@ -343,12 +349,14 @@
     // timing
     if (!chart.timing.length) add('error', 'BPM(timing)이 하나도 없습니다. 최소 1개(time 0) 필요');
     chart.timing.forEach((p, i) => {
-      if (!isNum(p.time) || !isNum(p.bpm) || !(p.bpm > 0)) add('error', `BPM #${i + 1}: time/bpm 이 올바르지 않습니다 (bpm > 0)`);
+      if (!isNum(p.time) || !isNum(p.bpm) || !(p.bpm > 0 && p.bpm <= K.BPM_MAX)) add('error', `BPM #${i + 1}: time/bpm 이 올바르지 않습니다 (bpm 은 0 보다 크고 ${K.BPM_MAX} 이하)`);
     });
     if (chart.timing.length && chart.timing[0].time !== 0) add('warn', '첫 BPM 의 time 이 0 이 아닙니다 (권장: 0)');
     for (let i = 1; i < chart.timing.length; i++) {
       if (R(chart.timing[i].time) === R(chart.timing[i - 1].time)) add('warn', `BPM 시각 중복: ${fmt(chart.timing[i].time)}`, chart.timing[i].time);
     }
+
+    for (const n of chart.notes) if ((n.type !== 'field' || (Array.isArray(n.keys) && n.keys.length)) && Math.abs(noteEnd(n)) > K.TIME_MAX_MS) add('error', `${n.type}: 시각이 한 시간을 넘습니다 (잘못 입력?)`, null, [n.id]);
 
     const timing = new Timing(chart.timing);
     const lanes = Array.from({ length: K.LANE_COUNT }, () => []);

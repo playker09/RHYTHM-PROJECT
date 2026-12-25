@@ -353,6 +353,12 @@
     const w = C.handLoad(c, 14000), hd = C.busySpans(w, 'HD'), nm = C.busySpans(w, 'NM');
     return (hd.length === 1 && hd[0].start >= 5500 && hd[0].end <= 7500 && nm.length === 1 && nm[0].end - nm[0].start >= hd[0].end - hd[0].start && C.busySpans(C.handLoad(C.defaultChart(), 5000), 'NM').length === 0) || JSON.stringify([hd, nm]);
   });
+  t('[망가진 파일] 읽을 수 없는 노트는 빼고, 터무니없는 BPM/시각은 오류로 알린다', () => {
+    const c = C.fromJSON({ meta: null, timing: null, notes: [null, 3, { type: 'tap' }, { type: 'field' }, { type: 'field', keys: [] }, { type: 'tap', time: 1e9, lane: 0 }, { type: 'tap', time: 500, lane: 1 }] });
+    const d = C.defaultChart(); d.timing[0].bpm = 1e8; d.notes = [{ id: 1, type: 'tap', time: 1e9, lane: 0 }, { id: 2, type: 'field' }];
+    const e = C.validate(d).filter((i) => i.level === 'error');
+    return (c.notes.length === 1 && c.dropped === 6 && c.timing.length === 1 && e.length === 3 && new C.Timing(d.timing).bpmAt(0) === 120) || JSON.stringify([c.notes.length, c.dropped, e]);
+  });
   t('[반복] 구간 판정: 그 안의 노트와 tick 만 센다. 테스트 중에 고쳐도 유지된다', () => {
     const c = C.defaultChart();
     c.notes = [500, 1000, 1500, 2000, 2500].map((time, i) => ({ id: i + 1, type: 'tap', time, lane: i % 4 }));

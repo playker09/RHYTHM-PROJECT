@@ -105,6 +105,8 @@
     S.timing = new Timing(S.chart.timing);
     if (S.test && !S.test.done) S.test.judge = S.test.judge.rebuild(S.chart, S.timing);
     S.issues = Core.validate(S.chart, { durationMs: S.audioDur });
+    const au = S.chart.meta.audio;
+    if (S.song && au && !S.audioFiles.includes(au)) S.issues.push({ level: 'warn', t: null, ids: [], msg: `곡 폴더에 ${au} 파일이 없습니다 — 이대로면 게임의 곡 목록에 나오지 않습니다 (곡 · BPM 탭의 audio)` });
     S.stats = Core.stats(S.chart);
     invalidate();
     if (!panelQueued) { panelQueued = true; requestAnimationFrame(() => { panelQueued = false; renderPanels(); }); }
@@ -180,7 +182,7 @@
     if (near(1 / 3) || near(2 / 3) || near(1 / 6) || near(5 / 6)) return 12;
     return 99;
   }
-  const totalMs = () => Math.max(10000, S.audioDur + (+S.chart.meta.offset || 0), (S.stats ? S.stats.endTime : 0) + 3000);
+  const totalMs = () => Math.min(K.TIME_MAX_MS, Math.max(10000, S.audioDur + (+S.chart.meta.offset || 0), (S.stats ? S.stats.endTime : 0) + 3000));
 
   /** 손 부담: 채보가 바뀐 뒤 처음 필요할 때만 다시 잰다 */
   function handLoad() {
@@ -1221,7 +1223,7 @@
   }
   /** 지금 위치가 속한 BPM 구간의 BPM 을 바꾼다 */
   function setBpmHere(v) {
-    if (!(v > 0)) return toast('BPM 은 0보다 커야 합니다');
+    if (!(v > 0 && v <= K.BPM_MAX)) return toast(`BPM 은 0보다 크고 ${K.BPM_MAX} 이하여야 합니다`);
     const i = S.timing.segment(Math.max(0, S.cur)).index;
     mutate(() => { S.chart.timing[i].bpm = Math.round(v * 1000) / 1000; });
     toast(`BPM ${S.chart.timing[i].bpm} — 메트로놈을 켜고 재생해서 박이 맞는지 들어 보세요`, 3000);
@@ -1642,7 +1644,7 @@
     S.chart.timing.forEach((p, i) => {
       tbl.append(h('tr', {},
         h('td', {}, numField(Math.round(p.time), (v) => mutate(() => { p.time = Math.round(v); S.chart.timing.sort((a, b) => a.time - b.time); }), { step: 1, disabled: i === 0 })),
-        h('td', {}, numField(p.bpm, (v) => v > 0 ? mutate(() => { p.bpm = v; }) : toast('BPM 은 0보다 커야 합니다'), { step: 0.01, min: 0.01 })),
+        h('td', {}, numField(p.bpm, (v) => v > 0 && v <= K.BPM_MAX ? mutate(() => { p.bpm = v; }) : toast(`BPM 은 0보다 크고 ${K.BPM_MAX} 이하여야 합니다`), { step: 0.01, min: 0.01 })),
         h('td', {}, h('button', { disabled: S.chart.timing.length <= 1 || i === 0, onclick: () => mutate(() => S.chart.timing.splice(i, 1)) }, '✕'))));
     });
     const keeps = [h('h4', {}, '자동 보관'),
@@ -1697,6 +1699,7 @@
   /* ------------------------------------------------------------ 곡 열기/저장 */
   async function refreshSongs(select) {
     const r = await api('/api/songs');
+    if (!r.ok) toast(r.error || '곡 목록을 읽지 못했습니다', 6000);
     S.songs = r.songs || [];
     const sel = $('#songSelect');
     sel.replaceChildren(h('option', { value: '' }, S.songs.length ? '곡 선택…' : '(charts 폴더가 비어 있음)'),
@@ -1758,6 +1761,7 @@
     $('#keepInfo').textContent = '';
     store.set('lastSong', folder); store.set('lastDiff', diff);
     loadAudio(folder, S.chart.meta.audio); // 디코딩은 백그라운드로 (파형이 준비되면 다시 그려짐)
+    if (S.chart.dropped) toast(`파일에 읽을 수 없는 노트가 ${S.chart.dropped}개 있어 뺐습니다. 저장하면 파일에서도 빠집니다`, 6000);
     if (r.legacy) toast('예전 chart.json 을 NM 으로 불러왔습니다. 저장하면 nm.json 으로 저장됩니다', 5000);
     setStatus(`열림: ${folder} [${diff}] — 노트 ${S.chart.notes.length}개${r.chart ? '' : ' (새 난이도)'}`);
     await offerKept();

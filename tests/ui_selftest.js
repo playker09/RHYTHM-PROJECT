@@ -260,7 +260,9 @@
       ok('끄는 도중에 되돌리면 거기서 끝난다', moved > 2100 && nt(9102).time === 2000 && S.undo.length === u - 1, `${moved} ${nt(9102).time} ${S.undo.length - u}`);
       S.sel = new Set([9102]); ev('mousedown', P.laneCx(1), P.yOf(2000), { shiftKey: true });
       ok('Shift+클릭으로 선택에서 빼면 끌리지 않는다', !S.sel.has(9102) && !S.drag); ev('mouseup', P.laneCx(1), P.yOf(2000));
-      P.mutate(() => { S.chart = JSON.parse(keep); }); S.sel.clear(); ok('원래대로', S.timing.bpmAt(0) === bpm0); }
+      P.mutate(() => { S.chart = JSON.parse(keep); }); S.sel.clear(); ok('원래대로', S.timing.bpmAt(0) === bpm0);
+      const au = S.chart.meta.audio, warned = () => S.issues.some((i) => i.msg.includes('곡 목록에 나오지 않습니다')); P.mutate(() => { S.chart.meta.audio = 'none.wav'; });
+      const w1 = warned(); P.mutate(() => { S.chart.meta.audio = au; }); ok('없는 오디오를 알려 준다', w1 && !warned(), S.audioFiles + ' ' + au); }
 
     // 오류가 있으면 저장 거부
     P.mutate(() => { S.chart.notes.push({ id: 9999, type: 'tap', time: 1, lane: 7 }); });
