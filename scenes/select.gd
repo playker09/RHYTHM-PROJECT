@@ -19,6 +19,7 @@ var _wheel: _Wheel
 var _disc: EclipseDisc
 var _info: VBoxContainer             # 원반 오른쪽: 제목, 아티스트, BPM/길이, 난이도
 var _info_shade: SoftShade
+var _level_shade: SoftShade         # 목록 오른쪽 끝의 등급과 레벨 뒤 (돌기둥 모서리와 겹쳐 묻히던 것)
 var _limb: ColorRect                # 재킷 위의 명암
 var _detail_shade: SoftShade
 var _detail: VBoxContainer           # 원반 아래: 노트 수, 그래프, 최고 기록
@@ -51,6 +52,8 @@ func _ready() -> void:
 	var side := SoftShade.new(0.85, true)
 	Ui.place(side, 0.0, 0.0, 0.5, 1.0)
 	add_child(side)
+	_level_shade = SoftShade.new(0.8)
+	add_child(_level_shade)
 	var ground := SoftShade.from_bottom(0.9)
 	Ui.place(ground, 0.0, 0.42, 1.0, 1.0)
 	add_child(ground)
@@ -177,6 +180,8 @@ func _layout() -> void:
 	var r: float = _disc.radius
 	_wheel.position = Vector2(0.0, 92.0)
 	_wheel.size = Vector2(c.x - r - 34.0, size.y - 92.0 - 84.0)
+	_level_shade.position = Vector2(_wheel.size.x - 280.0, size.y * 0.12)
+	_level_shade.size = Vector2(334.0, size.y * 0.86)
 	var x: float = c.x + r + 40.0
 	_info.position = Vector2(x, c.y - r)
 	_info.size = Vector2(size.x - MARGIN - x, r * 2.0)
