@@ -2122,9 +2122,8 @@
     const r = await post(chartUrl(folder, 'NM') + '&rev=none', JSON.stringify(Core.toJSON(c))); // 그 사이 생긴 채보가 있으면 덮어쓰지 않는다
     if (!r.ok) return toast(r.error || '생성 실패', 4000);
     $('#dlgNew').close();
-    S.dirty = false;
     await refreshSongs(folder);
-    await openSong(folder, 'NM');
+    await openSong(folder, 'NM'); // 지금 곡에 저장하지 않은 것이 있으면 여기서 묻는다
   });
 
   /* ------------------------------------------------------------ 초기화 */
