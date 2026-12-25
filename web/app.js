@@ -96,7 +96,7 @@
     S.sel = new Set([...S.sel].filter((i) => ids.has(i)));
     changed();
   }
-  function undo() { if (!S.undo.length) return; S.redo.push(snapshot()); restore(S.undo.pop()); }
+  function undo() { if (S.draft) return dropKey(); if (!S.undo.length) return; S.redo.push(snapshot()); restore(S.undo.pop()); }
   function redo() { if (!S.redo.length) return; S.undo.push(snapshot()); restore(S.redo.pop()); }
 
   let panelQueued = false;
@@ -842,7 +842,7 @@
   }
 
   function rightClick(px, py) {
-    if (S.draft) { S.draft.keys.pop(); if (!S.draft.keys.length) S.draft = null; return invalidate(); }
+    if (S.draft) return dropKey();
     const fh = fxHit(px, py);
     if (fh) return deleteFx(fh.fx.id);
     const h0 = hit(px, py);
@@ -1054,7 +1054,7 @@
       case 'Delete': return S.fxSel != null && !S.sel.size ? deleteFx(S.fxSel) : deleteSelected();
       case 'Escape': if (S.draft) { S.draft = null; invalidate(); } else { S.sel.clear(); S.fxSel = null; renderPanels(); invalidate(); } return;
       case 'Enter': return commitDraft();
-      case 'Backspace': if (S.draft) { S.draft.keys.pop(); if (!S.draft.keys.length) S.draft = null; invalidate(); } return;
+      case 'Backspace': return dropKey();
       case 'Tab': e.preventDefault(); return setFlickDir(S.flickDir === 'left' ? 'right' : 'left');
       case 'm': case 'M': return mirrorSelected();
       case 'ArrowUp': e.preventDefault(); return e.shiftKey ? shiftSelected(1) : stepCursor(1);
@@ -1069,6 +1069,18 @@
     }
   });
 
+  /** 찍는 중인 필드의 마지막 키프레임을 뺀다 (Ctrl+Z, 우클릭, Backspace) */
+  function dropKey() {
+    if (!S.draft) return;
+    S.draft.keys.pop();
+    if (!S.draft.keys.length) S.draft = null;
+    invalidate();
+  }
+  /** 찍는 중인 필드를 두고 다른 일(테스트, 저장, 곡 바꾸기)을 하면 확정부터 한다. 다른 필드와 겹쳐서 확정할 수 없으면 false */
+  function settleDraft() {
+    if (S.draft && S.draft.keys.length >= 2) commitDraft();
+    return !S.draft || S.draft.keys.length < 2;
+  }
   function commitDraft() {
     const dr = S.draft;
     if (!dr) return;
@@ -1335,7 +1347,8 @@
   /** 지금 편집 위치부터 테스트. 화면 오른쪽에 하이웨이, 왼쪽엔 흰 재생선이 따라간다. */
   function startTest(from) {
     if (!S.song) return toast('먼저 곡을 여세요');
-    if (S.draft) S.draft = null;
+    if (!settleDraft()) return;
+    S.draft = null;
     stop();
     testFrom = from == null ? (S.test ? S.test.from : S.loop ? S.loop.a : S.cur) : from;
     const start = testFrom - TEST_LEAD_MS, looping = !!S.loop && testFrom >= S.loop.a - 1 && testFrom < S.loop.b; // 구간 밖을 눌러 시작하면 그냥 끝까지
@@ -1504,7 +1517,7 @@
         h('h4', {}, '단축키'),
         h('div', { class: 'hint' },
           '1 선택 · 2 탭(끌면 홀드) · 3 홀드 · 4 플릭(Tab: 방향) · 5 필드',
-          h('br'), '필드: 클릭으로 키프레임 추가 → Enter 확정, 우클릭/Backspace 취소, Alt+휠 폭',
+          h('br'), '필드: 클릭으로 키프레임 추가 → Enter 확정, 우클릭/Backspace/Ctrl+Z 마지막 키프레임 취소, Alt+휠 폭',
           h('br'), '휠: 스크롤 · Shift+휠/↑↓: 한 칸씩 · Ctrl+휠: 줌 · PageUp/Down: 한 마디',
           h('br'), 'Space 재생 · R 녹음 · B 탭 템포 · [ ] 스냅 · Q 격자에 맞추기',
           h('br'), 'L 구간 반복 (고른 노트의 마디, 없으면 2마디) · 왼쪽 눈금 끌기: 구간 정하기',
@@ -1767,6 +1780,7 @@
   async function openSong(folder, diff) {
     if (!folder) return;
     diff = diff || pickDiff(S.songs.find((s) => s.folder === folder), S.diff);
+    settleDraft();
     if (S.dirty) {
       if (!confirm('저장하지 않은 변경 사항이 있습니다. 버리고 열까요? (곡 · BPM 탭의 보관 목록에는 남습니다)')) { $('#songSelect').value = S.song || ''; return; }
       await keepNow();
@@ -1879,6 +1893,7 @@
 
   async function save() {
     if (!S.song) return toast('먼저 곡을 선택하거나 새 곡을 만드세요');
+    settleDraft();
     const errs = S.issues.filter((i) => i.level === 'error');
     if (errs.length) { showTab('check'); return toast(`오류 ${errs.length}개를 먼저 고쳐야 저장됩니다`, 3500); }
     S.chart.meta.difficulty = S.diff;
@@ -1896,7 +1911,8 @@
     if (!S.dirty) $('#keepInfo').textContent = '';
     const warns = S.issues.filter((i) => i.level === 'warn').length;
     const synced = (r.synced || []).length ? ` · 곡 정보를 ${r.synced.join('/')} 에도 반영` : '';
-    toast(`${S.diff} 저장 완료 — 노트 ${r.saved}개 (로더 검증 통과)${warns ? ` · 경고 ${warns}개` : ''}${synced}`, 3000);
+    const left = S.draft ? ' · 찍던 필드는 아직 확정 전이라 빠졌습니다' : '';
+    toast(`${S.diff} 저장 완료 — 노트 ${r.saved}개 (로더 검증 통과)${warns ? ` · 경고 ${warns}개` : ''}${synced}${left}`, left ? 5000 : 3000);
     await refreshSongs(S.song);
     renderPanels();
   }
@@ -2121,7 +2137,7 @@
     document.querySelectorAll('#tools button').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.tool)));
     setFlickDir(S.flickDir);
     setTool('select');
-    window.addEventListener('beforeunload', (e) => { if (S.dirty) { keepNow(); e.preventDefault(); e.returnValue = ''; } });
+    window.addEventListener('beforeunload', (e) => { settleDraft(); if (S.dirty) { keepNow(); e.preventDefault(); e.returnValue = ''; } });
     setInterval(() => { if (!S.drag) keepNow(); }, 5000);
     new ResizeObserver(invalidate).observe(canvas);
   }

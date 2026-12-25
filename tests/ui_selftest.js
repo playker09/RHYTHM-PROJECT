@@ -62,6 +62,10 @@
     click(P.xAir(0.5), P.yOf(45000)); click(P.xAir(0.5), P.yOf(47000)); key('Enter');
     ok('겹치는 필드 확정 거부', S.chart.notes.length === n0 + 4 && !!S.draft);
     key('Escape'); ok('Esc 초안 취소', !S.draft);
+    { const u = S.undo.length, n = S.chart.notes.length, cur = S.cur; click(P.xAir(0.5), P.yOf(48000)); click(P.xAir(0.6), P.yOf(49000)); click(P.xAir(0.7), P.yOf(50000)); key('z', { ctrlKey: true });
+      ok('찍는 중 Ctrl+Z 는 마지막 키프레임만', S.draft && S.draft.keys.length === 2 && S.undo.length === u && S.chart.notes.length === n);
+      P.startTest(); const made = S.chart.notes.find((x) => x.type === 'field' && x.keys[0].time === 48000); ok('찍다가 테스트하면 필드가 확정된다', !S.draft && !!S.test && made && made.keys.length === 2);
+      P.closeTest(); S.cur = cur; P.mutate(() => { S.chart.notes = S.chart.notes.filter((x) => x !== made); }); S.sel.clear(); await sleep(150); ok('확정은 한 번의 편집', S.chart.notes.length === n && S.undo.length === u + 2); }
 
     { const tap = S.chart.notes.find((n) => n.type === 'tap' && n.time === 40000 && n.lane === 2);
       const c0 = S.chart.notes.length;
