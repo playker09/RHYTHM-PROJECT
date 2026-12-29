@@ -1,7 +1,11 @@
 extends Control
 ## 타이틀 화면. 게임과 같은 3D 무대(일식과 검은 물) 위에 워드마크를 올린다. 글자는 물에 비친다. 아무 키나 누르면 메인 메뉴로.
 
-const MARK_H := 104.0                # 글자 높이
+const MARK_H := 96.0                 # 큰 글자 높이 (이름의 마지막 낱말)
+const MARK_Y := 64.0                 # 큰 글자의 위쪽 (일식 아래에서)
+const TOP_H := 34.0                  # 그 위 작은 글자 높이 (나머지 낱말)
+const TRACKING := 0.24               # 글자 사이 (높이의 배수)
+const TOP_TRACKING := 0.85
 const NOT_START := [KEY_ESCAPE, KEY_CTRL, KEY_SHIFT, KEY_ALT, KEY_META, KEY_CAPSLOCK, KEY_NUMLOCK, KEY_SCROLLLOCK, KEY_PRINT,
 	KEY_VOLUMEUP, KEY_VOLUMEDOWN, KEY_VOLUMEMUTE]      # 음량을 맞추거나 화면을 찍다가 넘어가지 않게
 
@@ -9,6 +13,7 @@ var _world: MenuWorld
 var _logo: Control
 var _mark: Wordmark
 var _mirror: Wordmark
+var _top: Wordmark
 var _press: Control
 var _press_shade: SoftShade          # 물결 줄무늬가 안내 글자를 가로지르지 않게
 var _leaving: bool = false
@@ -24,29 +29,31 @@ func _ready() -> void:
 	_build_footer()
 
 func _build_logo() -> void:
-	var words: PackedStringArray = String(ProjectSettings.get_setting("application/config/name", "RHYTHM")).to_upper().split(" ", false)
-	var main_word: String = words[0] if words.size() > 0 else "RHYTHM"
-	var rest: String = " ".join(words.slice(1))
+	var words: PackedStringArray = String(ProjectSettings.get_setting("application/config/name", "")).to_upper().split(" ", false)
+	var main_word: String = words[-1] if words.size() > 0 else ""
+	var rest: String = " ".join(words.slice(0, -1))
 
 	# 워드마크는 일식 바로 아래, 검은 물 위에 놓는다 (테두리 빛이 글자를 가로지르지 않게). 자리는 _process 가 일식을 따라 정한다
 	_logo = Control.new()
 	_logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_logo)
 	var shade := SoftShade.new(0.8)
-	Ui.place(shade, 0.5, 0.0, 0.5, 0.0, -620.0, -60.0, 620.0, 250.0)
+	Ui.place(shade, 0.5, 0.0, 0.5, 0.0, -620.0, -60.0, 620.0, 290.0)
 	_logo.add_child(shade)
-	if Wordmark.can_draw(main_word):
+	if Wordmark.can_draw(main_word) and (rest == "" or Wordmark.can_draw(rest)):
 		_mark = _add_mark(main_word, false)
 		_mirror = _add_mark(main_word, true)
+		_top = Wordmark.new()               # 작아서 달그림자를 칠하면 묻힌다. 흰빛 하나로 둔다
+		_top.text = rest
+		_top.cap_height = TOP_H
+		_top.modulate = Ui.TEXT
+		Ui.place(_top, 0.0, 0.0, 1.0, 0.0, 0.0, 8.0, 0.0, 8.0 + TOP_H)
+		_logo.add_child(_top)
 	else:
-		var big := Ui.d(main_word, 104, Ui.TEXT, 700, 20)
+		var big := Ui.d(" ".join(words), 76, Ui.TEXT, 700, 14)
 		big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		Ui.place(big, 0.0, 0.0, 1.0, 0.0, 10.0, 0.0, 10.0, 124.0)       # 자간이 마지막 글자 뒤에도 붙으므로 반만큼 민다
+		Ui.place(big, 0.0, 0.0, 1.0, 0.0, 7.0, 30.0, 7.0, 130.0)       # 자간이 마지막 글자 뒤에도 붙으므로 반만큼 민다
 		_logo.add_child(big)
-	var small := Ui.f(rest, 19, Ui.TEXT_2, "exo", 500, 18)
-	small.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	Ui.place(small, 0.0, 0.0, 1.0, 0.0, 9.0, 172.0, 9.0, 200.0)
-	_logo.add_child(small)
 
 	# 글자가 좁게 모여 있다가 벌어진다
 	_logo.modulate.a = 0.0
@@ -54,7 +61,8 @@ func _build_logo() -> void:
 	tw.tween_property(_logo, "modulate:a", 1.0, 0.9).set_delay(0.2)
 	if _mark != null:
 		for m: Wordmark in [_mark, _mirror]:
-			tw.tween_property(m, "tracking", 0.3, 1.5).from(0.08).set_delay(0.2)
+			tw.tween_property(m, "tracking", TRACKING, 1.5).from(0.06).set_delay(0.2)
+		tw.tween_property(_top, "tracking", TOP_TRACKING, 1.5).from(0.4).set_delay(0.2)
 
 ## 글자 하나 벌. mirror = 물에 비친 뒤집힌 모습 (세로로 눌려 보인다)
 func _add_mark(word: String, mirror: bool) -> Wordmark:
@@ -65,13 +73,14 @@ func _add_mark(word: String, mirror: bool) -> Wordmark:
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://ui/shaders/wordmark.gdshader")
 	mat.set_shader_parameter("height", MARK_H)
+	mat.set_shader_parameter("word", Wordmark.width_of(word, MARK_H, TRACKING))
 	mat.set_shader_parameter("mirror", 1.0 if mirror else 0.0)
 	m.material = mat
 	m.resized.connect(func(): mat.set_shader_parameter("width", m.size.x))
-	Ui.place(m, 0.0, 0.0, 1.0, 0.0, 0.0, 8.0, 0.0, 8.0 + MARK_H)
+	Ui.place(m, 0.0, 0.0, 1.0, 0.0, 0.0, MARK_Y, 0.0, MARK_Y + MARK_H)
 	if mirror:
 		m.scale.y = -0.62
-		m.offset_top = 8.0 + MARK_H * 1.62 + 5.0
+		m.offset_top = MARK_Y + MARK_H * 1.62 + 5.0
 		m.offset_bottom = m.offset_top + MARK_H
 	_logo.add_child(m)
 	return m
@@ -101,7 +110,7 @@ func _process(delta: float) -> void:
 	_t += delta
 	var e: Rect2 = _world.stage.eclipse_rect()
 	var x: float = e.get_center().x
-	_logo.position = Vector2(x - size.x * 0.5, e.end.y + 26.0)
+	_logo.position = Vector2(x - size.x * 0.5, e.end.y + 18.0)
 	_logo.size = Vector2(size.x, 160.0)
 	_press.position.x = x - size.x * 0.5
 	_press_shade.position.x = x - 190.0

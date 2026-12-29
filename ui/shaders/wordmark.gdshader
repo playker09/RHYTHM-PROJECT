@@ -3,16 +3,18 @@ shader_type canvas_item;
 uniform float mirror = 0.0;
 uniform float height = 104.0;          // 글자 높이 (px)
 uniform float width = 1280.0;
+uniform float word = 656.0;            // 글자 전체의 폭 (px)
 varying vec2 p;
 
-const float SHADOW_R = 2000.0;         // 달그림자 경계 원의 반지름 (px). 가운데는 일식과 같은 세로줄 위
+const float SHADOW_DROP = 0.26;        // 달그림자 경계가 양 끝 글자에서 올라가는 정도 (글자 높이의 배수). 원의 가운데는 일식과 같은 세로줄 위
 const float SHADOW_Y = 0.75;           // 가운데 글자에서 그림자가 시작하는 높이 (0 = 글자 위, 1 = 글자 아래)
 
 // 글자 색. 빛은 위의 일식에서 온다: 큰 원 안쪽은 희고, 바깥은 달그림자에 잠겨 왼쪽 보라 / 오른쪽 자홍만 남는다
 vec3 paint(vec2 q) {
-	float x = clamp((q.x / width - 0.5) * 2.2 + 0.5, 0.0, 1.0);
+	float x = clamp((q.x - width * 0.5) / (word * 0.887) + 0.5, 0.0, 1.0);
 	vec3 side = mix(vec3(0.56, 0.50, 1.0), vec3(1.0, 0.45, 0.72), x);
-	float d = length(q - vec2(width * 0.5, height * SHADOW_Y - SHADOW_R)) - SHADOW_R;
+	float r = word * word / (8.0 * height * SHADOW_DROP);
+	float d = length(q - vec2(width * 0.5, height * SHADOW_Y - r)) - r;
 	vec3 dark = side * mix(0.72, 0.34, clamp(d / (height * 0.5), 0.0, 1.0));
 	return mix(dark, vec3(0.98, 0.96, 1.0), 1.0 - smoothstep(-0.7, 0.7, d));
 }

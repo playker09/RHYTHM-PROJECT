@@ -14,7 +14,9 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 [application]
 
-config/name="Rhythm Project"
+config/name="Second Contact"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Godot/app_userdata/Rhythm Project"
 run/main_scene="res://scenes/title.tscn"
 config/features=PackedStringArray("4.7")
 boot_splash/bg_color=Color(0.02745, 0.02353, 0.05098, 1)
