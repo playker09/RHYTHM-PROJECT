@@ -39,6 +39,10 @@ var _wipe: ColorRect
 var _wipe_mat: ShaderMaterial
 var _busy: bool = false
 var _resetting: bool = false
+var _playing: bool = false            # 버튼과 노브가 노트를 치는 중 (메뉴 조작으로 바꾸지 않는다)
+const SLIDER_GROUP := &"slider_value"      # take_slider(from, to) -> bool 을 가진 화면들. true = 이 화면이 썼다
+var _pad := PadNav.new()
+var _slider: float = -1.0             # 컨트롤러 슬라이더의 지금 위치 0~1. -1 = 아직 신호가 없음
 var _sfx_players: Array[AudioStreamPlayer] = []
 var _sfx_next: int = 0
 var _music_tween: Tween
@@ -55,6 +59,7 @@ var _bgm_beat_ms: float = 500.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	Settings.controller_changed.connect(func(): set_playing(_playing))
 	ThemeDB.get_default_theme().default_font = Ui.font(false, 400)
 	var layer := CanvasLayer.new()
 	layer.layer = 100
@@ -98,6 +103,84 @@ func _input(event: InputEvent) -> void:
 			Settings.fullscreen = not Settings.fullscreen
 			Settings.apply_window()
 			Settings.save_settings()
+			return
+	var turned: float = _read_slider(event)
+	if Settings.controller and not _playing:
+		_pad_input(event, turned)
+
+# --- 컨트롤러 (버튼 네 개 + 노브) ---
+## 화면마다 부른다: 플레이 중(true)인지 메뉴(false)인지. 마우스를 가둘지 보일지를 여기서만 정한다.
+## 컨트롤러 모드에서는 노브가 곧 마우스라 늘 붙잡아 둔다 (커서가 화면 끝에 닿아도 계속 돌고, 메뉴 위를 떠다니지 않는다).
+func set_playing(on: bool) -> void:
+	_playing = on
+	_pad.reset()
+	if Settings.controller:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	else:
+		Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN if on else Input.MOUSE_MODE_VISIBLE
+
+## 컨트롤러 슬라이더의 지금 위치 0~1 (왼쪽 끝 = 0). 신호가 온 적이 없으면 -1.
+func slider_x() -> float:
+	return _slider
+
+## 슬라이더 신호면 위치를 기억하고, 움직인 만큼(-1 ~ 1)을 돌려준다
+func _read_slider(event: InputEvent) -> float:
+	if not (event is InputEventJoypadMotion) or (event as InputEventJoypadMotion).axis != JOY_AXIS_LEFT_X:
+		return 0.0
+	var before: float = _slider
+	_slider = FieldController.slider_to_x((event as InputEventJoypadMotion).axis_value)
+	return _slider - before if before >= 0.0 else 0.0
+
+## 메뉴에서 컨트롤러 버튼으로 쓰이는 키인지. 모든 키를 가로채는 화면은 이 키를 그냥 흘려보내야 App 까지 온다.
+func is_pad_key(k: InputEventKey) -> bool:
+	return Settings.controller and not _playing and PadNav.menu_key(k.physical_keycode) != KEY_NONE
+
+## 오토로드라 화면들이 쓰지 않은 입력만 여기까지 온다. 버튼과 노브를 메뉴가 아는 키로 바꿔 다시 보낸다.
+func _pad_input(event: InputEvent, turned: float) -> void:
+	if event is InputEventJoypadMotion:
+		get_viewport().set_input_as_handled()
+		if turned == 0.0 or _busy:
+			return
+		# 값을 조절하는 화면은 슬라이더의 위치를 직접 받는다 (끝에서 끝까지 갈 수 있게). 나머지는 움직인 만큼 ←→
+		for n in get_tree().get_nodes_in_group(SLIDER_GROUP):
+			if n.take_slider(_slider - turned, _slider):
+				return
+		_turn_menu(turned * FieldController.PIXELS_FULL_SWEEP)
+		return
+	if event is InputEventMouse:
+		get_viewport().set_input_as_handled()      # 붙잡힌 마우스가 화면 가운데의 메뉴를 가리키거나 누르지 않게
+		if event is InputEventMouseMotion:
+			_turn_menu((event as InputEventMouseMotion).screen_relative.x * Settings.sensitivity)
+	elif event is InputEventKey and event.pressed:
+		var k := event as InputEventKey
+		if is_pad_key(k) and not (k.ctrl_pressed or k.alt_pressed or k.meta_pressed):
+			get_viewport().set_input_as_handled()
+			# Windows 의 키 반복(echo)은 쓰지 않는다: 반복 지연이 짧게 설정된 PC 에서는 한 번 눌러도 두 칸씩 넘어갔다
+			if not k.echo and _pad.press(k.physical_keycode, Time.get_ticks_msec()) and not _busy:
+				_send_key(PadNav.menu_key(k.physical_keycode))
+
+## 노브(슬라이더)를 dx 픽셀만큼 움직였다: 칸 수만큼 ←→ 로 바꿔 보낸다
+func _turn_menu(dx: float) -> void:
+	if _busy or dx == 0.0:
+		return
+	var steps: int = _pad.turn(dx, Time.get_ticks_msec())
+	for i in absi(steps):
+		_send_key(KEY_RIGHT if steps > 0 else KEY_LEFT)
+
+## 버튼을 뗐는지 보고, 누르고 있으면 연속으로 넘긴다
+func _process(_delta: float) -> void:
+	for key: int in _pad.update(Input.is_physical_key_pressed, Time.get_ticks_msec()):
+		if Settings.controller and not _playing and not _busy:
+			_send_key(PadNav.menu_key(key), true)
+
+func _send_key(key: int, echo: bool = false) -> void:
+	for down: bool in [true, false]:
+		var ev := InputEventKey.new()
+		ev.physical_keycode = key as Key
+		ev.keycode = key as Key
+		ev.pressed = down
+		ev.echo = echo and down
+		Input.parse_input_event.call_deferred(ev)
 
 ## 시연용 초기화 키: Ctrl + Shift + Alt + F9
 static func is_reset_combo(k: InputEventKey) -> bool:

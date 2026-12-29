@@ -44,7 +44,8 @@ func _ready() -> void:
 	_root.add_child(_list)
 	_list.activated.connect(func(id: String): _answer(id == "yes"))
 
-	var foot := Ui.hints([["↑↓", "선택"], ["Enter", "확인"], ["Esc", "아니오"]])
+	var foot := Ui.hints([["↑↓", "선택"], ["Enter", "확인"], ["Esc", "아니오"]],
+		[["A", "위"], ["S", "아니오"], ["D", "확인"], ["F", "아래"]])
 	Ui.place(foot, 0.0, 1.0, 1.0, 1.0, 72.0, -60.0, 0.0, -28.0)
 	_root.add_child(foot)
 

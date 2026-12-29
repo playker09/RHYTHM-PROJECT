@@ -49,6 +49,12 @@ func _ready() -> void:
 	_refresh()
 	_slab_w = _target_w()
 
+## i 번째 항목의 이름 옆 작은 글자를 바꾼다
+func set_sub(i: int, text: String) -> void:
+	var s: Label = _rows[i]["sub"]
+	s.text = text
+	s.size.x = 0.0      # 글자 폭에 다시 맞춘다
+
 func current_id() -> String:
 	return String(_items[_index]["id"])
 

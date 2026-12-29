@@ -17,7 +17,7 @@ const ROWS := [
 	{"key": "keys", "name": "키 설정", "action": true,
 		"help": "바닥 노트를 치는 키입니다.\nEnter 또는 클릭: 왼쪽부터 차례로 바꾸기"},
 	{"key": "controller", "name": "컨트롤러 사용", "toggle": true,
-		"help": "켜면 튜토리얼의 조작 안내가 컨트롤러 기준으로 나옵니다."},
+		"help": "켜면 메뉴도 버튼 네 개와 노브로 움직이고, 조작 안내가 컨트롤러 기준으로 바뀝니다. 마우스 커서는 숨깁니다."},
 	{"key": "section", "name": "소리와 화면"},
 	{"key": "volume", "name": "전체 음량", "lo": 0.0, "hi": 1.0, "step": 0.05, "fmt": "pct",
 		"help": "게임 전체 음량입니다."},
@@ -26,6 +26,13 @@ const ROWS := [
 	{"key": "fullscreen", "name": "전체 화면", "toggle": true,
 		"help": "F11 또는 Alt+Enter 로도 전환할 수 있습니다."},
 ]
+
+## 컨트롤러 모드일 때 대신 보여 줄 설명
+const PAD_HELP := {
+	"offset": "노트가 소리보다 늦게 느껴지면 + 쪽으로 올리세요.\nD 버튼: 소리에 맞춰 버튼을 눌러서 정하기",
+	"sens": "공중 커서가 마우스 이동에 반응하는 정도입니다. 슬라이더 노브는 위치를 그대로 따라가므로 영향을 받지 않습니다.",
+	"keys": "컨트롤러를 쓰는 동안에는 버튼 네 개로 고정됩니다.",
+	"controller": "D 버튼을 누르면 꺼지고 키보드와 마우스 조작으로 돌아갑니다."}
 
 const BACK := Color(0.012, 0.01, 0.026)      # 바탕. 여닫는 동안만 뒤 화면이 비친다
 const BIG_SIZE := 72                # 오른쪽 큰 값의 글자 크기와 넘지 않을 폭
@@ -64,6 +71,7 @@ var _tween: Tween
 func _ready() -> void:
 	layer = 40
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	add_to_group(App.SLIDER_GROUP)
 	visible = false
 
 	_back = Control.new()
@@ -150,7 +158,8 @@ func _ready() -> void:
 	var foot := Ui.hbox(0)
 	Ui.place(foot, 0.0, 1.0, 1.0, 1.0, 56.0, -68.0, -56.0, -22.0)
 	_root.add_child(foot)
-	var hints := Ui.hints([["↑↓", "항목"], ["←→", "값 조절"], ["Esc", "닫기"]])
+	var hints := Ui.hints([["↑↓", "항목"], ["←→", "값 조절"], ["Esc", "닫기"]],
+		[["A", "위"], ["S", "닫기"], ["D", "켜기 / 열기"], ["F", "아래"], [PadCap.KNOB, "값 조절"]])
 	hints.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	foot.add_child(hints)
 	foot.add_child(Ui.expander())
@@ -212,7 +221,7 @@ func _input(event: InputEvent) -> void:
 		if k.physical_keycode == KEY_F11 or (k.alt_pressed and k.physical_keycode == KEY_ENTER):
 			_sync.call_deferred()
 			return
-		if App.is_reset_combo(k):
+		if App.is_reset_combo(k) or App.is_pad_key(k):      # 컨트롤러 버튼은 App 이 메뉴 키로 바꿔 다시 보낸다
 			return
 		get_viewport().set_input_as_handled()
 		if _capture >= 0:
@@ -227,21 +236,29 @@ func _input(event: InputEvent) -> void:
 				_select_row(posmod(_index - 1, _rows.size()), true)
 			KEY_DOWN:
 				_select_row(posmod(_index + 1, _rows.size()), true)
-			KEY_LEFT:
-				_rows[_index].nudge(-1)
-			KEY_RIGHT:
-				_rows[_index].nudge(1)
+			KEY_LEFT, KEY_RIGHT:
+				# 노브를 돌리는 동안 켬/끔이 계속 뒤집히지 않게, 컨트롤러 모드의 켬/끔은 D 로만 바꾼다
+				if not (Settings.controller and _rows[_index].is_toggle()):
+					_rows[_index].nudge(-1 if k.physical_keycode == KEY_LEFT else 1)
 			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
 				if not k.echo:
 					_rows[_index].press()
 			KEY_BACKSPACE:
-				if not k.echo and _rows[_index].key == "keys":
+				if not k.echo and _rows[_index].key == "keys" and not Settings.controller:
 					_restore_keys()
+
+## 컨트롤러 슬라이더가 from 에서 to 로 움직였다 (App). 싱크 오프셋은 1ms 씩 맞추는 값이라 예전처럼 ←→ 로 받는다.
+func take_slider(from: float, to: float) -> bool:
+	if not _is_open or _sync_panel.is_open() or _rows[_index].key == "offset":
+		return false
+	_rows[_index].slide(from, to)
+	return true
 
 func _on_row_activated(key: String) -> void:
 	match key:
 		"keys":
-			_start_capture()
+			if not Settings.controller:
+				_start_capture()
 		"offset":
 			_sync_panel.open()
 
@@ -346,14 +363,14 @@ func _refresh_detail() -> void:
 	var r: _Row = _rows[_index]
 	_name.text = r.label()
 	var is_keys: bool = r.key == "keys"
-	var keys: Array[int] = _draft if _capture >= 0 else Settings.lane_keys
+	var keys: Array[int] = _draft if _capture >= 0 else Settings.play_keys()
 	_big.text = " ".join(LaneKeys.labels(keys)) if is_keys else r.value_text()
 	_big.add_theme_font_size_override("font_size", LaneKeys.fit(Ui.font(true, 600), _big.text, BIG_SIZE, BIG_WIDTH))
-	_help.text = r.help
+	_help.text = PAD_HELP.get(r.key, r.help) if Settings.controller else r.help
 	if _capture >= 0:
 		_help.text = (_warn if _warn != "" else "왼쪽에서 %d번째 레인의 새 키를 누르세요." % (_capture + 1)) + "\nEnter 그대로 두기, Esc 취소"
 	_open_sync.visible = r.key == "offset"
-	_reset_keys.visible = is_keys and _capture < 0 and Settings.lane_keys != LaneKeys.DEFAULT
+	_reset_keys.visible = is_keys and _capture < 0 and not Settings.controller and Settings.lane_keys != LaneKeys.DEFAULT
 	var speed: float = GameConst.SCROLL_UNITS_PER_SEC * Settings.hispeed
 	_preview_note.text = "노트가 나타나서 판정선에 닿기까지 %.2f초" % (GameConst.VIEW_DEPTH / speed) if r.key == "speed" else ""
 	if is_instance_valid(_preview):
@@ -398,7 +415,8 @@ func _on_row_value(v: float, key: String) -> void:
 			if is_instance_valid(_glyph):
 				_glyph.strike()
 		"controller":
-			Settings.controller = v > 0.5
+			Settings.set_controller(v > 0.5)
+			_sync()      # 키 설정 줄도 같이 바뀐다
 		"fullscreen":
 			Settings.fullscreen = v > 0.5
 			Settings.apply_window()
@@ -425,6 +443,7 @@ class _Row extends Control:
 	var _val: Label
 	var _drag: bool = false
 	var _glow: float = 0.0
+	var _follow := PadNav.Follow.new()
 
 	func setup(spec: Dictionary) -> void:
 		_spec = spec
@@ -442,7 +461,9 @@ class _Row extends Control:
 			for l: Label in [_name, _val]:
 				Ui.place(l, l.anchor_left, 0.0, l.anchor_right, 1.0, l.offset_left, 0.0, l.offset_right, -2.0)
 				l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		mouse_entered.connect(func(): hovered.emit())
+		mouse_entered.connect(func():
+			if not Settings.controller:      # 숨긴 커서가 줄을 고르지 않게
+				hovered.emit())
 
 	func label() -> String:
 		return _name.text
@@ -472,7 +493,7 @@ class _Row extends Control:
 	func set_value(v: float) -> void:
 		_value = v
 		if is_action():
-			_val.text = " ".join(LaneKeys.labels(Settings.lane_keys))
+			_val.text = " ".join(LaneKeys.labels(Settings.play_keys()))
 		elif is_toggle():
 			_val.text = "켬" if v > 0.5 else "끔"
 		elif String(_spec["fmt"]) == "pct":
@@ -495,6 +516,10 @@ class _Row extends Control:
 			_commit(0.0 if _value > 0.5 else 1.0)
 		else:
 			_commit(_value + float(_spec["step"]) * dir)
+
+	func slide(from: float, to: float) -> void:
+		if not is_toggle() and not is_action():
+			_commit(_follow.move(_value, float(_spec["step"]), float(_spec["lo"]), float(_spec["hi"]), from, to))
 
 	func _commit(v: float) -> void:
 		if not is_toggle():

@@ -30,6 +30,9 @@ func _init() -> void:
 	test_flick_width_and_air_alert()
 	test_chart_summary()
 	test_lane_keys()
+	test_pad_nav()
+	test_slider()
+	test_slider_value()
 	test_sync_meter()
 	print("%d checks, %d failed" % [_checks, _fails])
 	quit(1 if _fails > 0 else 0)
@@ -119,6 +122,78 @@ func test_lane_keys() -> void:
 	_check(LaneKeys.guide_labels("끝날 때까지").is_empty(), "other guide parts stay as text")
 	LaneKeys.apply(def)
 	_check(LaneKeys.current() == def, "keys restored")
+
+# --- 컨트롤러로 메뉴 움직이기 ---
+func test_pad_nav() -> void:
+	_check(PadNav.menu_key(KEY_A) == KEY_UP and PadNav.menu_key(KEY_S) == KEY_ESCAPE and PadNav.menu_key(KEY_D) == KEY_ENTER and PadNav.menu_key(KEY_F) == KEY_DOWN, "pad buttons: up / back / start / down")
+	_check(PadNav.menu_key(KEY_UP) == KEY_NONE and PadNav.menu_key(KEY_R) == KEY_NONE, "other keys are left alone")
+	var step: float = PadNav.STEP_PX
+	var k := PadNav.new()
+	_check(k.turn(step * 0.6, 0.0) == 0 and k.turn(step * 0.6, 16.0) == 1 and k.turn(step * 0.6, 32.0) == 0, "knob: one step per STEP_PX, the rest carries over")
+	_check(k.turn(-step * 0.6, 48.0) == 0 and k.turn(-step * 0.6, 64.0) == -1, "knob: turning back starts over")
+	k.reset()
+	_check(k.turn(step * 0.9, 1000.0) == 0 and k.turn(step * 0.9, 1000.0 + PadNav.IDLE_MS * 2.0) == 0, "knob: a pause forgets the partial turn")
+	_check(k.turn(step * 50.0, 5000.0) == PadNav.MAX_STEPS, "knob: a hard spin is capped")
+	# 버튼 한 번 = 한 칸
+	var b := PadNav.new()
+	var down := func(_key: int) -> bool: return true
+	var up := func(_key: int) -> bool: return false
+	_check(b.press(KEY_F, 0.0) and not b.press(KEY_F, 0.0) and not b.press(KEY_F, 200.0), "button: repeated downs while held count once")
+	_check(b.update(down, PadNav.REPEAT_DELAY_MS - 1.0).is_empty(), "button: no repeat before the delay")
+	_check(b.update(down, PadNav.REPEAT_DELAY_MS) == [KEY_F] and b.update(down, PadNav.REPEAT_DELAY_MS + 1.0).is_empty(), "button: repeats one at a time while held")
+	b.update(up, 1000.0)
+	_check(not b.press(KEY_F, 1016.0), "button: bounce on release is ignored")
+	b.update(up, 1032.0)
+	_check(b.press(KEY_F, 1100.0), "button: the next real press counts")
+	b.update(up, 1105.0)
+	_check(not b.press(KEY_F, 1150.0), "button: bounce on press is ignored")
+	_check(b.press(KEY_A, 1150.0), "button: another button counts right away")
+	b.press(KEY_D, 1150.0)
+	_check(b.update(down, 9000.0) == [KEY_F, KEY_A], "button: only up / down repeat")
+
+## 슬라이더로 값 조절: 어디서 시작해도 끝까지 가고, 튀지 않는다
+func test_slider_value() -> void:
+	for start: Array in [[1.0, 0.5], [7.9, 0.05], [0.5, 0.97], [3.0, 0.0]]:
+		var f := PadNav.Follow.new()
+		var v: float = start[0]
+		var x: float = start[1]
+		var jump: float = 0.0
+		for goal: float in [1.0, 0.0, 1.0]:
+			while x != goal:
+				var to: float = move_toward(x, goal, 0.002)
+				var next: float = f.move(v, 0.1, 0.5, 8.0, x, to)
+				if x > 0.02 and x < 0.9:
+					jump = maxf(jump, absf(next - v))
+				v = next
+				x = to
+			_check(is_equal_approx(v, 8.0 if goal > 0.5 else 0.5), "slider value: from %s reaches the end at %.0f: %.1f" % [start, goal, v])
+		_check(jump < 0.45, "slider value: no jump from %s: %.2f" % [start, jump])
+
+## 컨트롤러 슬라이더: 위치가 곧 커서 위치
+func test_slider() -> void:
+	_check(FieldController.slider_to_x(-1.0) == 0.0 and FieldController.slider_to_x(0.0) == 0.5 and FieldController.slider_to_x(1.0) == 1.0, "slider: ends and middle match the screen")
+	var log: Array = []
+	var n := NoteData.new()
+	n.type = NoteData.Type.FLICK
+	n.time = 1000.0
+	n.x = 0.5
+	n.dir = "right"
+	var chart := ChartData.new()
+	chart.timing = TimingMap.new([{"time": 0.0, "bpm": 120.0}])
+	chart.notes.append(n)
+	var j := Judge.new()
+	j.field = FieldController.new()
+	j.setup(chart)
+	j.field.setup(chart)
+	j.field.sensitivity = 2.5
+	j.judged.connect(func(_n: NoteData, g: int, _d: float, _t: bool): log.append(g))
+	j.field.place(0.2)
+	_check(j.field.cursor_x == 0.2 and j.field.velocity() == 0.0 and log.is_empty(), "slider: placing the cursor is not a flick")
+	j.place_cursor(0.45, 990.0)
+	j.place_cursor(0.8, 1000.0)
+	_check(is_equal_approx(j.field.cursor_x, 0.8) and log == [JudgeLogic.Grade.PERFECT], "slider: cursor lands on the slider position whatever the sensitivity, flick counts: %s" % [log])
+	j.field.free()
+	j.free()
 
 func _check(cond: bool, msg: String) -> void:
 	_checks += 1

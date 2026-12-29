@@ -12,7 +12,8 @@ const BEAT_MS := LanePreview.BEAT * 1000.0
 const LEAD_MS := 900.0               # 열리고 첫 박까지
 const TOTAL := SyncMeter.SKIP + SyncMeter.COUNT
 const IDLE_MS := 3000.0              # 이만큼 안 누르면 처음부터 다시 센다
-const CHECKS := 16                   # 확인할 때 평균을 내는 최근 횟수
+const SETTLE_MS := 1200              # 다 재고 이만큼 지나야 컨트롤러 버튼으로 고를 수 있다
+const CHECKS := 16                 # 확인할 때 평균을 내는 최근 횟수
 const RING := 1.14                   # 진행 고리의 크기 (원반 반지름의 배수)
 const TEXT_X := 72.0
 
@@ -183,11 +184,11 @@ func _build() -> void:
 	Ui.place(_foot, 0.0, 1.0, 1.0, 1.0, TEXT_X, -68.0, -56.0, -22.0)
 	_root.add_child(_foot)
 
-func _fill_foot(pairs: Array) -> void:
+func _fill_foot(pairs: Array, pad: Array = []) -> void:
 	for c in _foot.get_children():
 		_foot.remove_child(c)
 		c.queue_free()
-	var hints := Ui.hints(pairs)
+	var hints := Ui.hints(pairs, pad)
 	hints.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_foot.add_child(hints)
 	_foot.add_child(Ui.expander())
@@ -240,7 +241,9 @@ func _begin(failed: bool) -> void:
 	_note.text = ""
 	var keys: String = " ".join(LaneKeys.labels(Settings.lane_keys))
 	var space: String = "" if KEY_SPACE in Settings.lane_keys else " Space 도 됩니다."
-	if failed:
+	if Settings.controller and not failed:
+		_ask_body.text = "'쿵' 소리마다 버튼 네 개 중 아무거나 한 번씩 누르세요.\n%d번 누르면 소리와 판정이 어긋난 만큼을 재서 맞춥니다." % TOTAL
+	elif failed:
 		_ask_body.text = "누른 박자가 고르지 않아서 정하지 못했습니다.\n소리를 몇 번 들어 보고, 한 박에 한 번씩 다시 눌러 보세요."
 	else:
 		_ask_body.text = "'쿵' 소리마다 %s 중 아무 키나 한 번씩 누르세요.%s\n%d번 누르면 소리와 판정이 어긋난 만큼을 재서 맞춥니다." % [keys, space, TOTAL]
@@ -270,12 +273,13 @@ func _finish() -> void:
 	_done.visible = true
 	_ring.visible = false
 	_list.select(0, false)
-	_note.text = "노트에 맞춰 눌러서 확인해 보세요"
-	var by_tab: bool = KEY_UP in Settings.lane_keys or KEY_DOWN in Settings.lane_keys
+	# 컨트롤러는 버튼 네 개가 메뉴를 고르는 데 쓰이므로 눌러 보는 대신 보고 듣고 확인한다
+	_note.text = "소리와 노트가 맞는지 확인해 보세요" if Settings.controller else "노트에 맞춰 눌러서 확인해 보세요"
+	var by_tab: bool = KEY_UP in Settings.play_keys() or KEY_DOWN in Settings.play_keys()
 	var hints: Array = [["Tab" if by_tab else "↑↓", "선택"], ["Enter", "확인"], ["Esc", _leave_name()]]
-	if not (KEY_LEFT in Settings.lane_keys or KEY_RIGHT in Settings.lane_keys):      # 레인에 쓰는 화살표는 노트를 치는 키다
+	if not (KEY_LEFT in Settings.play_keys() or KEY_RIGHT in Settings.play_keys()):      # 레인에 쓰는 화살표는 노트를 치는 키다
 		hints.insert(2, ["←→", "1 ms 씩 고치기"])
-	_fill_foot(hints)
+	_fill_foot(hints, [["A", "위"], ["S", _leave_name()], ["D", "확인"], ["F", "아래"], [PadCap.KNOB, "1 ms 씩"]])
 	_disc.swap(_fill_road)
 	_show_pending()
 	App.sfx("confirm")
@@ -367,6 +371,9 @@ func _input(event: InputEvent) -> void:
 	var k := event as InputEventKey
 	if k.physical_keycode == KEY_F11 or (k.alt_pressed and k.physical_keycode == KEY_ENTER) or App.is_reset_combo(k):
 		return      # 전체 화면 / 시연용 초기화 (App)
+	# 다 잰 뒤의 컨트롤러 버튼은 메뉴 조작이다 (App 이 바꿔 보낸다). 박자를 세느라 더 누른 것은 버린다
+	if _measured and App.is_pad_key(k) and Time.get_ticks_msec() - _last_tap > SETTLE_MS:
+		return
 	get_viewport().set_input_as_handled()
 	if not k.pressed:
 		return

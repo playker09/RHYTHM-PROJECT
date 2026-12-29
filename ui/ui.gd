@@ -266,35 +266,9 @@ static func stat(cap: String, value: String, value_size: int = 26, color: Color 
 	v.add_child(val)
 	return {"root": v, "value": val}
 
-## 키캡 + 설명 묶음. pairs = [["Enter", "시작"], ...]
-static func hints(pairs: Array) -> HBoxContainer:
-	var row := hbox(22)
-	for p in pairs:
-		var one := hbox(8)
-		# "1 2"처럼 띄어 쓴 키는 키캡을 따로 그린다
-		var caps := hbox(4)
-		for key in String(p[0]).split(" ", false):
-			var cap := PanelContainer.new()
-			var sb := StyleBoxFlat.new()
-			sb.bg_color = Color(1, 1, 1, 0.07)
-			sb.border_color = Color(1, 1, 1, 0.3)
-			sb.set_border_width_all(1)
-			sb.border_width_bottom = 2
-			sb.set_corner_radius_all(4)
-			sb.content_margin_left = 8.0
-			sb.content_margin_right = 8.0
-			sb.content_margin_top = 0.0
-			sb.content_margin_bottom = 1.0
-			cap.add_theme_stylebox_override("panel", sb)
-			cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			cap.add_child(d(key, 13, TEXT, 600))
-			caps.add_child(cap)
-		one.add_child(caps)
-		var cap_text := t(String(p[1]), 13, TEXT_2)
-		one.add_child(cap_text)
-		row.add_child(one)
-	return row
+## 조작 안내 줄. pairs = 키보드 [["Enter", "시작"], ...], pad = 컨트롤러 모드일 때 대신 보여 줄 것 (KeyHints 참고)
+static func hints(pairs: Array, pad: Array = []) -> KeyHints:
+	return KeyHints.new(pairs, pad)
 
 ## 기울어진 버튼
 static func button(text: String, primary: bool = false) -> Button:

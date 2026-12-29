@@ -1,6 +1,7 @@
 extends Control
 ## 선곡 화면. 왼쪽 = 곡 휠, 가운데 = 일식 원반 안의 재킷, 그 오른쪽 = 곡 정보/난이도, 아래 = 그래프와 최고 기록.
 ## ↑↓ 곡, ←→ 난이도, 1/2 배속, Tab 설정, Enter 시작, Esc 뒤로.
+## 컨트롤러 모드: A 위, S 뒤로, D 시작, F 아래, 노브 난이도 (App 이 위의 키로 바꿔 보낸다).
 ## 화면에 보이는 숫자는 전부 채보/기록에서 계산한 값이다.
 
 const PREVIEW_DELAY := 0.35
@@ -37,9 +38,10 @@ var _density: TimelineGraph
 var _record_box: HBoxContainer
 var _speed: Label
 var _settings: SettingsPanel
+var _start_button: Button
 
 func _ready() -> void:
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	App.set_playing(false)
 	_songs = ChartLoader.list_songs()
 	# 선곡 배경 음악은 고른 곡의 미리듣기가 안 나올 때만 튼다 (_process 참고)
 	if _songs.is_empty():
@@ -210,15 +212,21 @@ func _build_footer() -> void:
 	var foot := Ui.hbox(0)
 	Ui.place(foot, 0.0, 1.0, 1.0, 1.0, MARGIN, -68.0, -MARGIN, -22.0)
 	add_child(foot)
-	var hints := Ui.hints([["↑↓", "곡"], ["←→", "난이도"], ["1 2", "배속"], ["Tab", "설정"], ["Esc", "뒤로"]])
+	var hints := Ui.hints([["↑↓", "곡"], ["←→", "난이도"], ["1 2", "배속"], ["Tab", "설정"], ["Esc", "뒤로"]],
+		[["A", "위"], ["S", "뒤로"], ["D", "시작"], ["F", "아래"], [PadCap.KNOB, "난이도"]])
 	hints.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	foot.add_child(hints)
 	foot.add_child(Ui.expander())
-	var start := Ui.button("시작   Enter", true)
-	start.custom_minimum_size = Vector2(220.0, 46.0)
-	start.pressed.connect(_start)
-	foot.add_child(start)
+	_start_button = Ui.button("", true)
+	_start_button.custom_minimum_size = Vector2(220.0, 46.0)
+	_start_button.pressed.connect(_start)
+	foot.add_child(_start_button)
+	_name_start()
+	Settings.controller_changed.connect(_name_start)
 	Ui.reveal(foot, 0.3)
+
+func _name_start() -> void:
+	_start_button.text = "시작   D" if Settings.controller else "시작   Enter"
 
 # ---------------- 동작 ----------------
 func _process(delta: float) -> void:

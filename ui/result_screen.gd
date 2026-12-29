@@ -121,14 +121,14 @@ func build(score: ScoreManager, song: Dictionary, new_record: bool, best: Dictio
 	_foot = foot
 	Ui.place(foot, 0.0, 1.0, 1.0, 1.0, MARGIN, -68.0, -MARGIN, -22.0)
 	add_child(foot)
-	var hints := Ui.hints([["R", "다시 하기"], ["Esc", "곡 선택"]])
+	var hints := Ui.hints([["R", "다시 하기"], ["Esc", "곡 선택"]], [["A", "다시 하기"], ["S", ""], ["D", "곡 선택"], ["F", ""]])
 	hints.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	foot.add_child(hints)
 	foot.add_child(Ui.expander())
 	var retry := Ui.button("다시 하기")
 	retry.pressed.connect(_press.bind("retry"))
 	foot.add_child(retry)
-	var quit := Ui.button("곡 선택   Enter", true)
+	var quit := Ui.button("곡 선택   D" if Settings.controller else "곡 선택   Enter", true)
 	quit.pressed.connect(_press.bind("quit"))
 	foot.add_child(quit)
 
@@ -145,6 +145,9 @@ func _input(event: InputEvent) -> void:
 		if k.physical_keycode in [KEY_ENTER, KEY_KP_ENTER] and not k.alt_pressed:
 			get_viewport().set_input_as_handled()
 			action.emit("quit")
+		elif k.physical_keycode == KEY_UP and Settings.controller:      # 컨트롤러의 A
+			get_viewport().set_input_as_handled()
+			action.emit("retry")
 
 func _press(id: String) -> void:
 	if is_ready_for_input():

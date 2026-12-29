@@ -15,7 +15,7 @@ var _shown: String = ""              # 지금 원반에 띄운 항목
 var _info_tween: Tween
 
 func _ready() -> void:
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	App.set_playing(false)
 	App.bgm_play("menu")
 	_world = MenuWorld.new("menu")
 	add_child(_world)
@@ -148,7 +148,8 @@ func _line(l: Label) -> void:
 	_info.add_child(l)
 
 func _build_footer() -> void:
-	var foot := Ui.hints([["↑↓", "선택"], ["Enter", "확인"], ["Esc", "타이틀"], ["F11", "전체 화면"]])
+	var foot := Ui.hints([["↑↓", "선택"], ["Enter", "확인"], ["Esc", "타이틀"], ["F11", "전체 화면"]],
+		[["A", "위"], ["S", "타이틀"], ["D", "확인"], ["F", "아래"]])
 	Ui.place(foot, 0.0, 1.0, 1.0, 1.0, 72.0, -62.0, -72.0, -30.0)
 	add_child(foot)
 	_foot = foot

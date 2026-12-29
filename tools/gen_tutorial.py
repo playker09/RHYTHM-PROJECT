@@ -23,21 +23,23 @@ def guide(t, end, text, pad=None):
 
 # 문구 안의 [대괄호] 부분은 게임에서 노란색으로 강조된다.
 # 1) 탭: 한 박 반 간격으로 왼쪽 -> 오른쪽, 그다음 한 박 간격으로 되돌아오기
-guide(500, 13800, "노트가 판정선에 닿을 때 [A S D F] 키를 누르세요.")
+guide(500, 13800, "노트가 판정선에 닿을 때 [A S D F] 키를 누르세요.",
+      "노트가 판정선에 닿을 때 [A S D F] 버튼을 누르세요.")
 for i, lane in enumerate([0, 1, 2, 3]):
     notes.append({"type": "tap", "time": 4000 + i * 1500, "lane": lane})
 for i, lane in enumerate([3, 2, 1, 0]):
     notes.append({"type": "tap", "time": 10000 + i * 1000, "lane": lane})
 
 # 2) 홀드
-guide(14200, 21500, "긴 노트는 [끝날 때까지 키를 누르고] 계세요.")
+guide(14200, 21500, "긴 노트는 [끝날 때까지 키를 누르고] 계세요.",
+      "긴 노트는 [끝날 때까지 버튼을 누르고] 계세요.")
 notes.append({"type": "hold", "time": 17000, "end": 18000, "lane": 1})
 notes.append({"type": "hold", "time": 19500, "end": 20500, "lane": 2})
 
 # 3) 공중 Field
 guide(21900, 29500,
       "[마우스를 좌우로 움직여] 커서를 파란 영역 안에 유지하세요.",
-      "[오른쪽 스틱을 좌우로 기울여] 커서를 파란 영역 안에 유지하세요.")
+      "[노브를 좌우로 돌려] 커서를 파란 영역 안에 유지하세요.")
 notes.append({"type": "field", "keys": [
     {"time": 24500, "center": 0.50, "width": 0.45},
     {"time": 26000, "center": 0.30, "width": 0.40},
@@ -48,7 +50,7 @@ notes.append({"type": "field", "keys": [
 # 4) Flick (커서가 가운데에서 시작해 오른쪽 -> 왼쪽으로 번갈아 넘어간다)
 guide(29900, 39300,
       "화살표가 판정선에 닿을 때 [화살표 방향으로 마우스를 튕기세요.]",
-      "화살표가 판정선에 닿을 때 [화살표 방향으로 오른쪽 스틱을 튕기세요.]")
+      "화살표가 판정선에 닿을 때 [화살표 방향으로 노브를 빠르게 돌리세요.]")
 for i, d in enumerate(["right", "left", "right", "left"]):
     notes.append({"type": "flick", "time": 32500 + i * 2000, "x": 0.5, "dir": d})
 

@@ -30,14 +30,26 @@ func setup(chart: ChartData) -> void:
 	_first = 0
 	_outside_since = -1.0
 	is_outside = false
-	cursor_x = 0.5
-	reach_x = 0.5
-	_prev_x = 0.5
+	place(0.5)
+
+## 움직인 것으로 치지 않고 그 자리에 놓는다 (속도 0)
+func place(x: float) -> void:
+	cursor_x = clampf(x, 0.0, 1.0)
+	reach_x = cursor_x
+	_prev_x = cursor_x
 	_over = 0.0
 	_samples.clear()
 
 func apply_motion(dx_pixels: float, t: float) -> void:
-	set_cursor(cursor_x + dx_pixels / PIXELS_FULL_SWEEP * sensitivity, t)
+	set_cursor(motion_target(dx_pixels), t)
+
+## 마우스를 dx 픽셀 움직이면 커서가 갈 자리 (화면 끝을 넘을 수 있다)
+func motion_target(dx_pixels: float) -> float:
+	return cursor_x + dx_pixels / PIXELS_FULL_SWEEP * sensitivity
+
+## 컨트롤러 슬라이더의 축 값(-1 ~ 1)을 커서 자리(0 ~ 1)로. 슬라이더 왼쪽 끝 = 화면 왼쪽 끝이고 감도와 무관하다.
+static func slider_to_x(axis_value: float) -> float:
+	return clampf((axis_value + 1.0) * 0.5, 0.0, 1.0)
 
 func set_cursor(x: float, t: float) -> void:
 	_prev_x = cursor_x

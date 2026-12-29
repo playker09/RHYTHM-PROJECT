@@ -22,6 +22,7 @@ class TickEvent:
 var time_fn: Callable                 # 곡 시간(ms)을 돌려주는 함수: Field
 var lane_time_fn: Callable            # 탭/긴 노트/Flick 을 판정하는 곡 시간(ms)을 돌려주는 함수
 var field: FieldController            # 없으면 Field/마우스 입력은 무시
+var use_slider: bool = false          # 컨트롤러 모드: 슬라이더(조이스틱 축 0)의 위치가 곧 커서 위치
 var total_judgements: int = 0         # 점수 정규화용 (head + tick 총합)
 
 var _queues: Array = []               # lane별 미판정 Tap/Hold head 큐
@@ -87,6 +88,11 @@ func _input(event: InputEvent) -> void:
 		# screen_relative: 창 크기/스트레치와 무관한 실제 픽셀 이동량
 		move_cursor((event as InputEventMouseMotion).screen_relative.x, time_fn.call(), lane_time_fn.call())
 		return
+	if event is InputEventJoypadMotion:
+		var j := event as InputEventJoypadMotion
+		if use_slider and j.axis == JOY_AXIS_LEFT_X:
+			place_cursor(FieldController.slider_to_x(j.axis_value), time_fn.call(), lane_time_fn.call())
+		return
 	for i in GameConst.LANE_COUNT:
 		var action: String = "lane_%d" % i
 		if event.is_action_pressed(action):
@@ -134,11 +140,16 @@ func press(lane: int, now_ms: float) -> void:
 
 ## 마우스 이동(픽셀) 처리: Field tick 정산 -> 커서 이동 -> Flick 통과 검사. lane_ms = Flick 의 시각
 func move_cursor(dx_pixels: float, now_ms: float, lane_ms: float = now_ms) -> void:
+	if field != null:
+		place_cursor(field.motion_target(dx_pixels), now_ms, lane_ms)
+
+## 커서를 x(0~1) 자리로 옮긴다. 지나온 길의 Flick 도 검사한다.
+func place_cursor(x: float, now_ms: float, lane_ms: float = now_ms) -> void:
 	if field == null:
 		return
 	_advance_air_ticks(now_ms)   # 커서가 움직이기 직전까지의 tick은 이전 위치로 판정
 	var prev_x: float = field.cursor_x
-	field.apply_motion(dx_pixels, now_ms)
+	field.set_cursor(x, now_ms)
 	_check_flicks(prev_x, field.reach_x, field.velocity(), lane_ms)
 
 func _check_flicks(prev_x: float, new_x: float, velocity: float, now_ms: float) -> void:

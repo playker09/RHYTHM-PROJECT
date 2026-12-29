@@ -19,6 +19,7 @@ var _settings: SettingsPanel
 func _ready() -> void:
 	layer = 20
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	add_to_group(App.SLIDER_GROUP)
 	visible = false
 
 	_root = Control.new()
@@ -48,21 +49,24 @@ func _ready() -> void:
 
 	_list = MenuList.new()
 	_list.setup([
-		{"id": "resume", "name": "계속하기", "sub": "Esc"},
-		{"id": "retry", "name": "다시 시작", "sub": "R"},
+		{"id": "resume", "name": "계속하기"},
+		{"id": "retry", "name": "다시 시작"},
 		{"id": "settings", "name": "설정"},
 		{"id": "quit", "name": quit_name},
 	], 32, 58.0, false)
 	Ui.place(_list, 0.0, 0.5, 0.45, 0.5, 0.0, -116.0, 0.0, 116.0)      # 왼쪽만: 배속 근처를 눌러도 메뉴가 골라지지 않게
 	_root.add_child(_list)
 	_list.activated.connect(_on_activated)
+	_name_keys()
+	Settings.controller_changed.connect(_name_keys)
 
 	_speed = _Speed.new()
 	Ui.place(_speed, 1.0, 0.5, 1.0, 0.5, -72.0 - _Speed.W, -116.0, -72.0, 64.0)
 	_root.add_child(_speed)
 	_speed.changed.connect(func(): settings_changed.emit())
 
-	var foot := Ui.hints([["↑↓", "선택"], ["Enter", "확인"], ["←→", "배속"], ["Esc", "계속하기"]])
+	var foot := Ui.hints([["↑↓", "선택"], ["Enter", "확인"], ["←→", "배속"], ["Esc", "계속하기"]],
+		[["A", "위"], ["S", "계속하기"], ["D", "확인"], ["F", "아래"], [PadCap.KNOB, "배속"]])
 	Ui.place(foot, 0.0, 1.0, 1.0, 1.0, 72.0, -60.0, 0.0, -28.0)
 	_root.add_child(foot)
 
@@ -71,6 +75,11 @@ func _ready() -> void:
 	_settings.changed.connect(func():
 		_speed.refresh()
 		settings_changed.emit())
+
+## 메뉴 이름 옆의 단축키 (컨트롤러에는 다시 시작 버튼이 따로 없다)
+func _name_keys() -> void:
+	_list.set_sub(0, "S" if Settings.controller else "Esc")
+	_list.set_sub(1, "" if Settings.controller else "R")
 
 func _input(event: InputEvent) -> void:
 	if not visible or _settings.is_open() or App.is_busy():      # 다시 시작/나가기를 고른 뒤 화면이 넘어가는 동안은 받지 않는다
@@ -93,6 +102,13 @@ func _input(event: InputEvent) -> void:
 		elif _list.handle_key(k) and is_inside_tree():
 			# "다시 시작"을 고르면 씬이 바로 다시 로드돼 이 노드가 트리에서 빠진다
 			get_viewport().set_input_as_handled()
+
+## 컨트롤러 슬라이더가 from 에서 to 로 움직였다 (App)
+func take_slider(from: float, to: float) -> bool:
+	if not visible or _settings.is_open():
+		return false
+	_speed.slide(from, to)
+	return true
 
 ## title = 멈춘 곡, now_ms / end_ms = 멈춘 위치와 곡 길이, disc = 일식 원반 자리를 주는 함수 (Stage.eclipse_rect. 멈춘 동안 창 크기가 바뀌어도 따라간다)
 func open_pause(title: String, now_ms: float, end_ms: float, disc: Callable) -> void:
@@ -135,6 +151,7 @@ class _Speed extends Control:
 	var _drag: bool = false
 	var _hover: int = 0              # 마우스가 올라간 꺾쇠 (-1 왼쪽, 1 오른쪽)
 	var _glow: float = 0.0
+	var _follow := PadNav.Follow.new()
 
 	func _ready() -> void:
 		var cap := Ui.t("배속", 15, Ui.TEXT_2, 500)
@@ -156,6 +173,9 @@ class _Speed extends Control:
 
 	func nudge(dir: int) -> void:
 		_apply(Settings.hispeed + GameConst.HISPEED_STEP * dir)
+
+	func slide(from: float, to: float) -> void:
+		_apply(_follow.move(Settings.hispeed, GameConst.HISPEED_STEP, GameConst.HISPEED_MIN, GameConst.HISPEED_MAX, from, to))
 
 	func _apply(v: float) -> void:
 		if not Settings.set_hispeed(v):

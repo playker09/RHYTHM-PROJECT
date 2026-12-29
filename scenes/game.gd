@@ -88,6 +88,8 @@ func _ready() -> void:
 	field.setup(chart)
 	add_child(field)
 	judge.field = field
+	judge.use_slider = Settings.controller
+	_follow_slider()
 
 	field_renderer = FieldRenderer.new()
 	field_renderer.time_fn = conductor.get_draw_time_ms
@@ -141,8 +143,8 @@ func _ready() -> void:
 	_chart_end_ms = chart.end_time_ms()
 	_main = _timing.main_segment(_chart_end_ms)
 	_end_ms = _chart_end_ms + (TUTORIAL_END_MS if _tutorial else END_PADDING_MS)
-	_lane_keys = Settings.lane_keys.duplicate()
-	Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN
+	_lane_keys = Settings.play_keys().duplicate()
+	App.set_playing(true)
 	# 카운트다운 3초가 GO 시각에 끝나게 시작한다. 채보 offset 이 달라도 카운트는 늘 3 부터 센다
 	_go_ms = chart.go_time_ms()
 	hud.warm_up()
@@ -206,7 +208,7 @@ func _process(_delta: float) -> void:
 			hud.show_banner("FULL COMBO", Ui.CYAN)
 	if now > _end_ms and not App.is_busy():
 		_finished = true
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		App.set_playing(false)
 		if _tutorial:
 			_leave()
 			return
@@ -259,7 +261,7 @@ func _pause() -> void:
 	conductor.pause()
 	_restart_at = 0
 	get_tree().paused = true
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	App.set_playing(false)
 	hud.visible = false      # 점수/판정 글자와 얼어붙은 타격 빛이 메뉴 뒤에 비치지 않게
 	hit_fx.visible = false
 	glitch.visible = false
@@ -282,8 +284,14 @@ func _resume() -> void:
 	for i in GameConst.LANE_COUNT:      # 멈춘 동안 뗀 키는 뗀 신호가 오지 않아 눌린 채로 남는다
 		if judge.is_pressed(i) and not Input.is_action_pressed("lane_%d" % i):
 			judge.release(i, conductor.get_lane_time_ms())
+	_follow_slider()
 	get_tree().paused = false
-	Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN
+	App.set_playing(true)
+
+## 커서를 슬라이더의 지금 자리에 놓는다 (시작할 때, 멈춘 동안 움직였을 때). 놓기만 하고 Flick 으로 치지 않는다.
+func _follow_slider() -> void:
+	if Settings.controller and App.slider_x() >= 0.0:
+		field.place(App.slider_x())
 
 ## 플레이를 떠난다: 곡 선택으로, 튜토리얼이면 메인 메뉴로
 func _leave() -> void:
@@ -308,13 +316,14 @@ func _go_back() -> void:
 ## 일시정지 중에 바뀐 설정을 적용한다
 func _apply_settings() -> void:
 	field.sensitivity = Settings.sensitivity
+	judge.use_slider = Settings.controller
 	hud.set_speed(Settings.hispeed)
 	# 멈춰 있는 노트와 박자선을 새 배속의 간격으로 다시 놓는다 (곡 시간은 멈춘 그대로)
 	highway.sync(conductor.get_draw_time_ms(), _timing, GameConst.SCROLL_UNITS_PER_SEC * Settings.hispeed / 1000.0)
 	spawner._process(0.0)
 	field_renderer._process(0.0)
-	if Settings.lane_keys != _lane_keys:
-		_lane_keys = Settings.lane_keys.duplicate()
+	if Settings.play_keys() != _lane_keys:
+		_lane_keys = Settings.play_keys().duplicate()
 		highway.refresh_keys()
 		hud.refresh_keys()
 		for i in GameConst.LANE_COUNT:      # 예전 키를 누른 채 멈췄으면 뗀 신호가 오지 않는다

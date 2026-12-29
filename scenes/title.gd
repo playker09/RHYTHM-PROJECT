@@ -15,7 +15,7 @@ var _leaving: bool = false
 var _t: float = 0.0
 
 func _ready() -> void:
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	App.set_playing(false)
 	App.bgm_play("menu")
 	_world = MenuWorld.new("title", 0.0, 0.0, false)      # 길 없이 검은 물 위에 일식과 글자만 둔다
 	add_child(_world)
@@ -81,7 +81,7 @@ func _build_press() -> void:
 	Ui.place(_press_shade, 0.5, 1.0, 0.5, 1.0, -190.0, -78.0, 190.0, 12.0)
 	add_child(_press_shade)
 	Ui.reveal(_press_shade, 1.2, 0.9)
-	_press = Ui.t("아무 키나 누르세요", 18, Ui.TEXT, 500)
+	_press = Ui.t("아무 버튼이나 누르세요" if Settings.controller else "아무 키나 누르세요", 18, Ui.TEXT, 500)
 	(_press as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	Ui.place(_press, 0.0, 1.0, 1.0, 1.0, 0.0, -48.0, 0.0, -16.0)      # 아래 줄의 키 안내와 같은 높이
 	add_child(_press)

@@ -142,7 +142,7 @@ func _draw_sens() -> void:
 	var low_ := c + Vector2(0.0, r * 0.3)
 	_axis(top, r * 0.5, Color(1, 1, 1, 0.35))
 	draw_circle(top + Vector2(move, 0.0), 5.0, Color(1, 1, 1, 0.8), true, -1.0, true)
-	_text(top - Vector2(0.0, 16.0), "마우스")
+	_text(top - Vector2(0.0, 16.0), "노브" if Settings.controller else "마우스")
 	_axis(low_, r * 0.8, Color(0.82, 0.74, 1.0, 0.8))
 	_diamond(low_ + Vector2(clampf(move * value, -r * 0.62, r * 0.62), 0.0), 8.0, Color(0.92, 1.0, 1.0))
 	_text(low_ + Vector2(0.0, 28.0), "커서")
@@ -158,15 +158,16 @@ func _draw_screen() -> void:
 	draw_polygon(PackedVector2Array([a, Vector2(b.x, a.y), b, Vector2(a.x, b.y)]),
 		PackedColorArray([Color(Ui.VIOLET, 0.75), Color(Ui.MAGENTA, 0.75), Color(Ui.MAGENTA, 0.3), Color(Ui.VIOLET, 0.3)]))
 
-## 컨트롤러: 스틱 두 개와 버튼 (켜져 있을 때만 밝다)
+## 컨트롤러: 버튼 네 개와 노브 (켜져 있을 때만 밝다)
 func _draw_pad() -> void:
 	var c: Vector2 = size * 0.5
 	var r: float = size.y * 0.5
-	var col := Color(1, 1, 1, 0.85 if value > 0.5 else 0.3)
-	draw_arc(c + Vector2(-r * 0.4, 0.0), r * 0.19, 0.0, TAU, 48, col, 1.4, true)
-	draw_circle(c + Vector2(-r * 0.4, 0.0), r * 0.09, Color(col, col.a * 0.6), true, -1.0, true)
-	for d: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-		draw_arc(c + Vector2(r * 0.4, 0.0) + d * r * 0.16, r * 0.065, 0.0, TAU, 24, col, 1.4, true)
+	var on: bool = value > 0.5
+	var w: float = r * 0.34
+	var gap: float = r * 0.05
+	PadCap.draw_knob(self, c - Vector2(0.0, r * 0.36), r * 0.19, on)
+	for i in 4:
+		PadCap.draw_button(self, Rect2(c + Vector2((i - 2) * (w + gap) + gap * 0.5, r * 0.08), Vector2(w, w)), "ASDF"[i], on)
 
 ## 왼손 = 키 네 개가 차례로 눌린다 / 오른손 = 공중 선 위를 커서가 천천히 오간다
 func _draw_controls() -> void:
