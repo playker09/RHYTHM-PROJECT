@@ -24,13 +24,16 @@ var _outside_since: float = -1.0
 
 func setup(chart: ChartData) -> void:
 	_fields.clear()
-	for n in chart.notes:
-		if n.type == NoteData.Type.FIELD:
-			_fields.append(n)
 	_first = 0
+	add_notes(chart.notes)
 	_outside_since = -1.0
 	is_outside = false
 	place(0.5)
+
+func add_notes(notes: Array[NoteData]) -> void:
+	for n in notes:
+		if n.type == NoteData.Type.FIELD:
+			_fields.append(n)
 
 ## 움직인 것으로 치지 않고 그 자리에 놓는다 (속도 0)
 func place(x: float) -> void:

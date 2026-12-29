@@ -70,6 +70,8 @@ static func _load_song(base: String, fallback_title: String) -> Dictionary:
 			"duration_ms": chart.end_time_ms(),
 			"types": _type_counts(chart),
 			"density": density(chart),
+			"timing": chart.timing,
+			"offset_ms": chart.offset_ms,
 		})
 	if song.is_empty():
 		return {}
@@ -78,36 +80,32 @@ static func _load_song(base: String, fallback_title: String) -> Dictionary:
 	song["waveform"] = load_waveform(base, longest)
 	return song
 
-## 곡 폴더의 guide.json(화면 안내 문구, 튜토리얼용)을 읽는다. 없으면 빈 배열.
-## 항목 = {time, end, text, pad}  (ms. pad = 컨트롤러용 문구, 없으면 text 와 같다)
-static func load_guides(base_dir: String) -> Array[Dictionary]:
+## 튜토리얼 폴더의 guide.json(수업 단계)을 읽는다. 형식은 tools/gen_tutorial.py 참고. 없거나 틀리면 빈 배열.
+static func load_lessons(base_dir: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var path := base_dir.path_join("guide.json")
 	if not FileAccess.file_exists(path):
 		return out
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-	var raw: Variant = (parsed as Dictionary).get("guides", []) if typeof(parsed) == TYPE_DICTIONARY else null
+	var raw: Variant = (parsed as Dictionary).get("lessons", []) if typeof(parsed) == TYPE_DICTIONARY else null
 	if typeof(raw) != TYPE_ARRAY:
-		push_warning("안내 문구 파일 형식이 올바르지 않습니다: " + path)
+		push_warning("튜토리얼 단계 파일 형식이 올바르지 않습니다: " + path)
 		return out
 	for item: Variant in raw:
-		if typeof(item) != TYPE_DICTIONARY:
+		var d: Dictionary = item if typeof(item) == TYPE_DICTIONARY else {}
+		if not _is_num(d.get("from")) or not _is_num(d.get("notes")) or not _is_num(d.get("to")) or typeof(d.get("title")) != TYPE_STRING:
+			push_warning("잘못된 튜토리얼 단계 무시: " + str(d))
 			continue
-		var d: Dictionary = item
-		if not _is_num(d.get("time")) or not _is_num(d.get("end")) or typeof(d.get("text")) != TYPE_STRING:
-			push_warning("잘못된 guide 무시: " + str(d))
-			continue
-		var text: String = d["text"]
-		out.append({"time": float(d["time"]), "end": float(d["end"]), "text": text,
-			"pad": str(d["pad"]) if typeof(d.get("pad")) == TYPE_STRING else text})
+		var l: Dictionary = {"kind": str(d.get("kind", "notes")), "title": d["title"],
+			"from": float(d["from"]), "notes": float(d["notes"]), "to": float(d["to"]),
+			"need": float(d["need"]) if _is_num(d.get("need")) else 0.0,
+			"wait": int(d["wait"]) if _is_num(d.get("wait")) else 0,
+			"cue": d.get("cue") != false}
+		for key: String in ["text", "do"]:
+			l[key] = str(d.get(key, ""))
+			l[key + "_pad"] = str(d.get(key + "_pad", l[key]))
+		out.append(l)
 	return out
-
-## 곡 시간 t 에 띄울 안내 문구. 없으면 "".
-static func guide_at(guides: Array[Dictionary], t: float, controller: bool) -> String:
-	for g in guides:
-		if t >= g["time"] and t < g["end"]:
-			return g["pad"] if controller else g["text"]
-	return ""
 
 static func find_jacket(base: String) -> String:
 	for f in JACKET_FILES:

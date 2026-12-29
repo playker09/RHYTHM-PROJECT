@@ -54,13 +54,17 @@ func setup(chart: ChartData) -> void:
 		_ptrs.append(0)
 		_pressed.append(false)
 		_released_at.append(-INF)
-	for n in chart.notes:
+	add_notes(chart.notes, chart.timing)
+
+## 노트를 더한다 (튜토리얼은 단계마다 곡 도중에 더한다). 이미 있는 노트보다 뒤여야 한다. notes = time 오름차순
+func add_notes(notes: Array[NoteData], timing: TimingMap) -> void:
+	for n in notes:
 		if n.type == NoteData.Type.FLICK:
 			_flicks.append(n)
 			total_judgements += 1
 			continue
 		if n.type == NoteData.Type.FIELD:
-			for t in chart.timing.tick_times(n.time, n.end_time, GameConst.TICK_BEAT_FRACTION):
+			for t in timing.tick_times(n.time, n.end_time, GameConst.TICK_BEAT_FRACTION):
 				_air_ticks.append(TickEvent.new(t, -1, n))
 				total_judgements += 1
 			continue
@@ -70,7 +74,7 @@ func setup(chart: ChartData) -> void:
 		q.append(n)
 		total_judgements += 1
 		if n.type == NoteData.Type.HOLD:
-			for t in chart.timing.tick_times(n.time, n.end_time, GameConst.TICK_BEAT_FRACTION):
+			for t in timing.tick_times(n.time, n.end_time, GameConst.TICK_BEAT_FRACTION):
 				_ticks.append(TickEvent.new(t, n.lane, n))
 				total_judgements += 1
 	for list: Array[TickEvent] in [_ticks, _air_ticks]:

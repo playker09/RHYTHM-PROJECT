@@ -1,7 +1,7 @@
 extends Control
 ## 선곡 화면. 왼쪽 = 곡 휠, 가운데 = 일식 원반 안의 재킷, 그 오른쪽 = 곡 정보/난이도, 아래 = 그래프와 최고 기록.
 ## ↑↓ 곡, ←→ 난이도, 1/2 배속, Tab 설정, Enter 시작, Esc 뒤로.
-## 컨트롤러 모드: A 위, S 뒤로, D 시작, F 아래, 노브 난이도 (App 이 위의 키로 바꿔 보낸다).
+## 컨트롤러 모드: 버튼 1 위, 2 뒤로, 3 시작, 4 아래, 노브 난이도 (App 이 위의 키로 바꿔 보낸다).
 ## 화면에 보이는 숫자는 전부 채보/기록에서 계산한 값이다.
 
 const PREVIEW_DELAY := 0.35
@@ -29,6 +29,7 @@ var _artist: Label
 var _bpm: Label
 var _length: Label
 var _tiles: Array[_DiffTile] = []
+var _pad_tip: PadTip                # 난이도 아래: 레벨이 높으면 뜨는 컨트롤러 권장
 var _notes: Label
 var _combo: Label
 var _types: HBoxContainer
@@ -135,6 +136,8 @@ func _build_disc() -> void:
 		tile.pressed.connect(_set_slot.bind(i))
 		tiles.add_child(tile)
 		_tiles.append(tile)
+	_pad_tip = PadTip.new()
+	add_child(_pad_tip)
 
 	# --- 원반 아래 ---
 	_detail_shade = SoftShade.new(0.92)
@@ -191,6 +194,7 @@ func _layout() -> void:
 	_info_shade.size = _info.size + Vector2(MARGIN + 60.0, 0.0)
 	for t in _tiles:
 		t.custom_minimum_size.x = minf(112.0, (size.x - MARGIN - x - 12.0) / 3.0)
+	_pad_tip.position = _tiles[0].global_position - global_position + Vector2(0.0, _tiles[0].size.y + 20.0)
 	var left: float = c.x - r
 	_detail.size = Vector2(size.x - MARGIN - left, 0.0)
 	_detail.position = Vector2(left, size.y - 96.0 - _detail.size.y)
@@ -211,22 +215,23 @@ func _graph_row(caption: String, graph: TimelineGraph, height: float) -> HBoxCon
 func _build_footer() -> void:
 	var foot := Ui.hbox(0)
 	Ui.place(foot, 0.0, 1.0, 1.0, 1.0, MARGIN, -68.0, -MARGIN, -22.0)
+	foot.grow_vertical = Control.GROW_DIRECTION_BEGIN      # 컨트롤러 안내는 두 줄이라 위로 자란다
 	add_child(foot)
 	var hints := Ui.hints([["↑↓", "곡"], ["←→", "난이도"], ["1 2", "배속"], ["Tab", "설정"], ["Esc", "뒤로"]],
-		[["A", "위"], ["S", "뒤로"], ["D", "시작"], ["F", "아래"], [PadCap.KNOB, "난이도"]])
-	hints.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		[["1", "위"], ["2", "뒤로"], ["3", "시작"], ["4", "아래"], [PadCap.KNOB, "난이도"]])
 	foot.add_child(hints)
 	foot.add_child(Ui.expander())
 	_start_button = Ui.button("", true)
 	_start_button.custom_minimum_size = Vector2(220.0, 46.0)
 	_start_button.pressed.connect(_start)
+	_start_button.size_flags_vertical = Control.SIZE_SHRINK_END
 	foot.add_child(_start_button)
 	_name_start()
 	Settings.controller_changed.connect(_name_start)
 	Ui.reveal(foot, 0.3)
 
 func _name_start() -> void:
-	_start_button.text = "시작   D" if Settings.controller else "시작   Enter"
+	_start_button.text = "시작   3" if Settings.controller else "시작   Enter"
 
 # ---------------- 동작 ----------------
 func _process(delta: float) -> void:
@@ -237,7 +242,7 @@ func _process(delta: float) -> void:
 		if _preview_wait == 0.0 and not App.is_busy():
 			_preview_wait = -1.0
 			var s: Dictionary = _songs[_index]
-			if App.preview_play(String(s["audio"]), float(s["duration_ms"]) * 0.3, float(s["bpm"])):
+			if App.preview_play(String(s["audio"]), float(s["duration_ms"]) * 0.3):
 				App.bgm_stop()
 			else:
 				App.bgm_play("select")
@@ -251,6 +256,7 @@ func _process(delta: float) -> void:
 	_wave.playhead = head
 	_density.playhead = head
 	_wheel.pulse = _world.pulse
+	_pad_tip.sync(_world.beat)
 	if is_instance_valid(_limb):
 		(_limb.material as ShaderMaterial).set_shader_parameter("sun", _world.stage.sun_dir)
 
@@ -357,9 +363,11 @@ func _set_slot(i: int) -> void:
 func _refresh_diff() -> void:
 	for t in _tiles.size():
 		_tiles[t].set_selected(t == _slot)
+	_pad_tip.show_for(-1 if _slot < 0 else int(_songs[_index]["diffs"][_slot]["level"]))
 	if _slot < 0:
 		return
 	var d: Dictionary = _songs[_index]["diffs"][_slot]
+	App.preview_set_timing(d["timing"], float(d["offset_ms"]))
 	var col: Color = Ui.DIFF_COLORS[_slot]
 	_notes.text = Ui.fmt_int(int(d["notes"]))
 	_combo.text = Ui.fmt_int(int(d["total"]))

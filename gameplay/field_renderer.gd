@@ -16,19 +16,23 @@ func setup(chart: ChartData, parent: Node3D, controller: FieldController) -> voi
 	timing = chart.timing
 	_parent = parent
 	_controller = controller
-	for n in chart.notes:
+	add_notes(chart.notes)
+
+func add_notes(notes: Array[NoteData]) -> void:
+	for n in notes:
 		if n.type == NoteData.Type.FIELD:
 			_fields.append(n)
 
-## 첫 Field 가 나타나는 순간 끊기지 않게, 화면이 와이프에 가려진 동안 뷰를 만들어 한 번 그려 둔다
-func warm_up() -> void:
-	if _fields.is_empty():
-		return
-	var n: NoteData = _fields[0]
-	for f in _fields:
-		if f.noise > 0.0:                    # 지직거리는 필드는 쓰는 셰이더가 하나 더 많다
+## 첫 Field 가 나타나는 순간 끊기지 않게, 화면이 와이프에 가려진 동안 뷰를 만들어 한 번 그려 둔다. notes = 앞으로 나올 노트
+func warm_up(notes: Array[NoteData]) -> void:
+	var n: NoteData = null
+	for f in notes:
+		if f.type == NoteData.Type.FIELD and (n == null or f.noise > 0.0):
 			n = f
-			break
+			if f.noise > 0.0:                # 지직거리는 필드는 쓰는 셰이더가 하나 더 많다
+				break
+	if n == null:
+		return
 	var v: FieldView = _acquire()
 	v.draw(n, n.time, GameConst.SCROLL_UNITS_PER_SEC / 1000.0, 2000.0, false)
 	await get_tree().process_frame

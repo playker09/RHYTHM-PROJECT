@@ -83,6 +83,10 @@ func set_controller(on: bool) -> void:
 func play_keys() -> Array[int]:
 	return LaneKeys.DEFAULT if controller else lane_keys
 
+## 화면에 쓰는 레인 키 이름 네 개. 컨트롤러는 버튼 번호
+func key_labels() -> PackedStringArray:
+	return PackedStringArray(LaneKeys.PAD_LABELS) if controller else LaneKeys.labels(lane_keys)
+
 ## 배속을 한 칸 단위로 맞춰 바꾸고 저장한다. 실제로 바뀌었으면 true
 func set_hispeed(v: float) -> bool:
 	v = clampf(snappedf(v, GameConst.HISPEED_STEP), GameConst.HISPEED_MIN, GameConst.HISPEED_MAX)

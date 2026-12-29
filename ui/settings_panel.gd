@@ -29,10 +29,10 @@ const ROWS := [
 
 ## 컨트롤러 모드일 때 대신 보여 줄 설명
 const PAD_HELP := {
-	"offset": "노트가 소리보다 늦게 느껴지면 + 쪽으로 올리세요.\nD 버튼: 소리에 맞춰 버튼을 눌러서 정하기",
+	"offset": "노트가 소리보다 늦게 느껴지면 + 쪽으로 올리세요.\n3번 버튼: 소리에 맞춰 버튼을 눌러서 정하기",
 	"sens": "공중 커서가 마우스 이동에 반응하는 정도입니다. 슬라이더 노브는 위치를 그대로 따라가므로 영향을 받지 않습니다.",
 	"keys": "컨트롤러를 쓰는 동안에는 버튼 네 개로 고정됩니다.",
-	"controller": "D 버튼을 누르면 꺼지고 키보드와 마우스 조작으로 돌아갑니다."}
+	"controller": "3번 버튼을 누르면 꺼지고 키보드와 마우스 조작으로 돌아갑니다."}
 
 const BACK := Color(0.012, 0.01, 0.026)      # 바탕. 여닫는 동안만 뒤 화면이 비친다
 const BIG_SIZE := 72                # 오른쪽 큰 값의 글자 크기와 넘지 않을 폭
@@ -157,14 +157,15 @@ func _ready() -> void:
 	# --- 아래 ---
 	var foot := Ui.hbox(0)
 	Ui.place(foot, 0.0, 1.0, 1.0, 1.0, 56.0, -68.0, -56.0, -22.0)
+	foot.grow_vertical = Control.GROW_DIRECTION_BEGIN      # 컨트롤러 안내는 두 줄이라 위로 자란다
 	_root.add_child(foot)
 	var hints := Ui.hints([["↑↓", "항목"], ["←→", "값 조절"], ["Esc", "닫기"]],
-		[["A", "위"], ["S", "닫기"], ["D", "켜기 / 열기"], ["F", "아래"], [PadCap.KNOB, "값 조절"]])
-	hints.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		[["1", "위"], ["2", "닫기"], ["3", "켜기 / 열기"], ["4", "아래"], [PadCap.KNOB, "값 조절"]])
 	foot.add_child(hints)
 	foot.add_child(Ui.expander())
 	var done := Ui.button("닫기", true)
 	done.pressed.connect(close)
+	done.size_flags_vertical = Control.SIZE_SHRINK_END
 	foot.add_child(done)
 
 func open() -> void:
@@ -237,7 +238,7 @@ func _input(event: InputEvent) -> void:
 			KEY_DOWN:
 				_select_row(posmod(_index + 1, _rows.size()), true)
 			KEY_LEFT, KEY_RIGHT:
-				# 노브를 돌리는 동안 켬/끔이 계속 뒤집히지 않게, 컨트롤러 모드의 켬/끔은 D 로만 바꾼다
+				# 노브를 돌리는 동안 켬/끔이 계속 뒤집히지 않게, 컨트롤러 모드의 켬/끔은 3번 버튼(D)으로만 바꾼다
 				if not (Settings.controller and _rows[_index].is_toggle()):
 					_rows[_index].nudge(-1 if k.physical_keycode == KEY_LEFT else 1)
 			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
@@ -364,7 +365,7 @@ func _refresh_detail() -> void:
 	_name.text = r.label()
 	var is_keys: bool = r.key == "keys"
 	var keys: Array[int] = _draft if _capture >= 0 else Settings.play_keys()
-	_big.text = " ".join(LaneKeys.labels(keys)) if is_keys else r.value_text()
+	_big.text = " ".join(Settings.key_labels() if Settings.controller else LaneKeys.labels(keys)) if is_keys else r.value_text()
 	_big.add_theme_font_size_override("font_size", LaneKeys.fit(Ui.font(true, 600), _big.text, BIG_SIZE, BIG_WIDTH))
 	_help.text = PAD_HELP.get(r.key, r.help) if Settings.controller else r.help
 	if _capture >= 0:
@@ -493,7 +494,7 @@ class _Row extends Control:
 	func set_value(v: float) -> void:
 		_value = v
 		if is_action():
-			_val.text = " ".join(LaneKeys.labels(Settings.play_keys()))
+			_val.text = " ".join(Settings.key_labels())
 		elif is_toggle():
 			_val.text = "켬" if v > 0.5 else "끔"
 		elif String(_spec["fmt"]) == "pct":

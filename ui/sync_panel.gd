@@ -182,6 +182,7 @@ func _build() -> void:
 	_root.add_child(_note)
 	_foot = Ui.hbox(0)
 	Ui.place(_foot, 0.0, 1.0, 1.0, 1.0, TEXT_X, -68.0, -56.0, -22.0)
+	_foot.grow_vertical = Control.GROW_DIRECTION_BEGIN      # 컨트롤러 안내는 두 줄이라 위로 자란다
 	_root.add_child(_foot)
 
 func _fill_foot(pairs: Array, pad: Array = []) -> void:
@@ -189,11 +190,11 @@ func _fill_foot(pairs: Array, pad: Array = []) -> void:
 		_foot.remove_child(c)
 		c.queue_free()
 	var hints := Ui.hints(pairs, pad)
-	hints.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_foot.add_child(hints)
 	_foot.add_child(Ui.expander())
 	var skip := Ui.button(_leave_name())
 	skip.pressed.connect(_cancel)
+	skip.size_flags_vertical = Control.SIZE_SHRINK_END
 	_foot.add_child(skip)
 
 func _leave_name() -> String:
@@ -279,7 +280,7 @@ func _finish() -> void:
 	var hints: Array = [["Tab" if by_tab else "↑↓", "선택"], ["Enter", "확인"], ["Esc", _leave_name()]]
 	if not (KEY_LEFT in Settings.play_keys() or KEY_RIGHT in Settings.play_keys()):      # 레인에 쓰는 화살표는 노트를 치는 키다
 		hints.insert(2, ["←→", "1 ms 씩 고치기"])
-	_fill_foot(hints, [["A", "위"], ["S", _leave_name()], ["D", "확인"], ["F", "아래"], [PadCap.KNOB, "1 ms 씩"]])
+	_fill_foot(hints, [["1", "위"], ["2", _leave_name()], ["3", "확인"], ["4", "아래"], [PadCap.KNOB, "1 ms 씩"]])
 	_disc.swap(_fill_road)
 	_show_pending()
 	App.sfx("confirm")

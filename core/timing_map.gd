@@ -64,6 +64,14 @@ func beat_at(t: float) -> float:
 			from = i
 	return beats + (t - _times[from]) * _bpms[from] / 60000.0
 
+## 시각 t 의 박 번호. 4의 배수인 곳이 마디 첫 박 (segments 와 같은 규칙)
+func bar_beat_at(t: float) -> float:
+	var from: int = 0
+	for i in _times.size():
+		if _times[i] <= t:
+			from = i
+	return beat_at(t) + _shift[from]
+
 ## [from, to] 에 걸친 BPM 구간들: Vector3(시작 ms, 시작할 때의 박 번호, 박 길이 ms). 박 번호가 4의 배수인 곳이 마디 첫 박.
 func segments(from: float, to: float) -> Array[Vector3]:
 	var out: Array[Vector3] = []

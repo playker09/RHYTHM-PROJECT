@@ -30,6 +30,8 @@ const INTRO_TITLE_WIDTH := 860.0      # 긴 제목은 이 폭에 맞춰 글자�
 const BANNER_FONT_SIZE := 40
 const GUIDE_HILITE := Color("ffdb6b")    # 안내 문구에서 [대괄호]로 감싼 부분의 색
 const SKY_ALERT_Y := 0.6056             # 스카이 알림 패널의 세로 위치 (화면 높이 비율)
+const CARD_TITLE_SIZE := 40           # 튜토리얼 설명 (원반 아래, 길 위)
+const CARD_TEXT_SIZE := 22
 const GUIDE_Y := 0.92               # 안내 문구(튜토리얼)의 세로 위치 (화면 높이 비율). 키 패드 아래: 내려오는 노트를 가리지 않는 자리
 
 var _root: Control
@@ -72,6 +74,10 @@ var _guide: HBoxContainer
 var _guide_text: String = ""
 var _guide_keys: Array[Label] = []    # 문구 속 A S D F 글자 (누를 키만 노랗게)
 var _guide_tween: Tween
+var _card: VBoxContainer             # 튜토리얼 설명: 제목 + 몇 줄
+var _card_key: String = ""
+var _card_tween: Tween
+var _song_only: Array[Control] = []  # 곡을 칠 때만 뜻이 있는 것들 (점수, 판정 수, 재킷, 시간). 튜토리얼에서는 숨긴다
 
 var _judge_edge: Label              # 글자 둘레의 가는 색 선
 var _judge_glow: Array[Label] = []  # 뒤에서 번지는 빛 (겹쳐서 부드럽게)
@@ -92,6 +98,7 @@ func _ready() -> void:
 	_build_intro()
 	_build_countdown()
 	_build_guide()
+	_build_card()
 	_build_sky_alert()
 	_speed = Ui.caption("", Ui.TEXT_3, 13)
 	Ui.place(_speed, 0.0, 1.0, 0.0, 1.0, 32.0, -42.0, 300.0, -18.0)
@@ -155,6 +162,7 @@ func set_disc(rect: Rect2) -> void:
 	_count_box.position = rect.get_center() - COUNT_SIZE * 0.5
 	_count_ring.rect = rect
 	_intro.position.y = rect.end.y + 30.0
+	_card.position.y = rect.end.y + 26.0
 
 ## 곡 시작 전 카운트다운. now_ms = GO 를 0 으로 본 시각. 음수인 동안 3·2·1, 0 을 지나면 GO 를 잠깐 보여 준다.
 func set_countdown(now_ms: float) -> void:
@@ -209,6 +217,49 @@ func set_guide(text: String) -> void:
 		_guide_tween.tween_callback(_fill_guide.bind(text))
 		_guide_tween.tween_property(_guide_box, "modulate:a", 1.0, 0.25)
 
+## 튜토리얼: 점수처럼 곡을 칠 때만 필요한 것을 숨긴다
+func set_tutorial() -> void:
+	for c in _song_only:
+		c.visible = false
+	_title.text = ""
+	_artist.text = ""
+
+## 튜토리얼: 오른쪽 위에 지금 단계
+func set_lesson(number: int, total: int, title: String) -> void:
+	_title.text = title
+	_artist.text = "%d / %d" % [number, total] if number > 0 else ""
+
+## 튜토리얼 설명을 길 위(원반 아래)에 띄운다. 둘 다 "" 이면 사라진다. 같은 것을 매 프레임 넘겨도 된다.
+func set_card(title: String, text: String) -> void:
+	var key: String = title + "\n" + text
+	if key == _card_key:
+		return
+	_card_key = key
+	if _card_tween != null and _card_tween.is_valid():
+		_card_tween.kill()
+	_card_tween = create_tween()
+	_card_tween.tween_property(_card, "modulate:a", 0.0, 0.16)
+	if title + text != "":
+		_card_tween.tween_callback(_fill_card.bind(title, text))
+		_card_tween.tween_property(_card, "modulate:a", 1.0, 0.3)
+
+func _fill_card(title: String, text: String) -> void:
+	for i in range(_card.get_child_count() - 1, 0, -1):      # 0 = 그늘
+		var c: Node = _card.get_child(i)
+		_card.remove_child(c)
+		c.queue_free()
+	var t := Ui.t(title, CARD_TITLE_SIZE, Ui.TEXT, 700)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_card.add_child(t)
+	if text == "":
+		return
+	_card.add_child(Ui.gap(4.0))
+	for line in text.split("\n"):
+		var row := Ui.hbox(0)
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		_card.add_child(row)
+		_fill_line(row, line, CARD_TEXT_SIZE, [])
+
 ## 문구 속 A S D F 중 지금 누를 키의 글자만 노랗게. levels = 레인별 0~1. 매 프레임 불러도 된다.
 func set_guide_keys(levels: Vector4) -> void:
 	for i in mini(_guide_keys.size(), 4):
@@ -216,7 +267,7 @@ func set_guide_keys(levels: Vector4) -> void:
 
 ## 설정에서 키를 바꿨을 때 떠 있는 문구의 키 이름을 다시 쓴다
 func refresh_keys() -> void:
-	var names: PackedStringArray = LaneKeys.labels(LaneKeys.current())
+	var names: PackedStringArray = Settings.key_labels()
 	for i in mini(_guide_keys.size(), names.size()):
 		_guide_keys[i].text = names[i]
 
@@ -226,21 +277,24 @@ func _fill_guide(text: String) -> void:
 	for c in _guide.get_children():
 		c.queue_free()
 	_guide_keys.clear()
+	_fill_line(_guide, text, 23, _guide_keys)
+
+func _fill_line(row: HBoxContainer, text: String, px: int, keys: Array) -> void:
 	var parts: PackedStringArray = text.replace("]", "[").split("[")
 	for i in parts.size():
 		if parts[i] == "":
 			continue
 		var hot: bool = i % 2 == 1
-		var names: PackedStringArray = LaneKeys.guide_labels(parts[i]) if hot else PackedStringArray()
+		var names: PackedStringArray = LaneKeys.guide_labels(parts[i], Settings.key_labels()) if hot else PackedStringArray()
 		if not names.is_empty():
 			for k in names.size():
-				var key := Ui.t(names[k], 23, Color.WHITE, 700)
-				_guide.add_child(key)
-				_guide_keys.append(key)
+				var key := Ui.t(names[k], px, Color.WHITE, 700)
+				row.add_child(key)
+				keys.append(key)
 				if k < names.size() - 1:
-					_guide.add_child(Ui.t(" ", 23, Ui.TEXT, 700))
+					row.add_child(Ui.t(" ", px, Ui.TEXT, 700))
 			continue
-		_guide.add_child(Ui.t(parts[i], 23, GUIDE_HILITE if hot else Ui.TEXT, 700 if hot else 500))
+		row.add_child(Ui.t(parts[i], px, GUIDE_HILITE if hot else Ui.TEXT, 700 if hot else 500))
 
 ## 곡이 끝났을 때 잠깐 띄우는 문구 (FULL COMBO 등)
 func show_banner(text: String, color: Color) -> void:
@@ -363,6 +417,7 @@ func _build_score() -> void:
 	var v := Ui.vbox(-6)
 	Ui.place(v, 0.0, 0.0, 0.0, 0.0, 32.0, 18.0, 460.0, 120.0)
 	_root.add_child(v)
+	_song_only.append_array([shade, v])
 	var row := Ui.hbox(0)
 	v.add_child(row)
 	_score_lead = Ui.d("000000", 44, Color(1, 1, 1, 0.22), 600, 1)
@@ -403,6 +458,7 @@ func _build_song() -> void:
 	_time.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_chip_slot.add_child(_time)
 	var frame := PanelContainer.new()
+	_song_only.append_array([_chip_slot, frame])
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0, 0, 0, 0)
 	sb.border_color = Color(1, 1, 1, 0.35)
@@ -421,6 +477,7 @@ func _build_counts() -> void:
 	Ui.place(v, 1.0, 1.0, 1.0, 1.0, -210.0, -98.0, -32.0, -16.0)
 	v.alignment = BoxContainer.ALIGNMENT_END
 	_root.add_child(v)
+	_song_only.append(v)
 	for i in 3:
 		var row := Ui.hbox(10)
 		row.alignment = BoxContainer.ALIGNMENT_END
@@ -434,6 +491,7 @@ func _build_counts() -> void:
 	_meter = _ErrorMeter.new()
 	Ui.place(_meter, 0.5, 1.0, 0.5, 1.0, -170.0, -30.0, 170.0, -10.0)
 	_root.add_child(_meter)
+	_song_only.append(_meter)
 
 func _build_center() -> void:
 	_combo_box = Control.new()
@@ -678,6 +736,18 @@ func _build_guide() -> void:
 	_guide.alignment = BoxContainer.ALIGNMENT_CENTER
 	Ui.place(_guide, 0.0, 0.0, 1.0, 1.0)
 	_guide_box.add_child(_guide)
+
+func _build_card() -> void:
+	_card = Ui.vbox(2)
+	_card.modulate.a = 0.0
+	Ui.place(_card, 0.0, 0.5, 1.0, 0.5, 0.0, -240.0, 0.0, -100.0)
+	_root.add_child(_card)
+	var holder := Control.new()
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_card.add_child(holder)
+	var shade := SoftShade.new(0.95)
+	Ui.place(shade, 0.5, 0.0, 0.5, 0.0, -460.0, -50.0, 460.0, 190.0)
+	holder.add_child(shade)
 
 ## 끝났을 때의 문구 뒤 슬랩: 가운데에서 좌우로 열리는 어두운 평행사변형 + 위아래 가는 선 + 양옆 보라→자홍 줄
 class _BannerSlab extends Control:

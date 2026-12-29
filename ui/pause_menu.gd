@@ -66,7 +66,7 @@ func _ready() -> void:
 	_speed.changed.connect(func(): settings_changed.emit())
 
 	var foot := Ui.hints([["↑↓", "선택"], ["Enter", "확인"], ["←→", "배속"], ["Esc", "계속하기"]],
-		[["A", "위"], ["S", "계속하기"], ["D", "확인"], ["F", "아래"], [PadCap.KNOB, "배속"]])
+		[["1", "위"], ["2", "계속하기"], ["3", "확인"], ["4", "아래"], [PadCap.KNOB, "배속"]])
 	Ui.place(foot, 0.0, 1.0, 1.0, 1.0, 72.0, -60.0, 0.0, -28.0)
 	_root.add_child(foot)
 
@@ -78,7 +78,7 @@ func _ready() -> void:
 
 ## 메뉴 이름 옆의 단축키 (컨트롤러에는 다시 시작 버튼이 따로 없다)
 func _name_keys() -> void:
-	_list.set_sub(0, "S" if Settings.controller else "Esc")
+	_list.set_sub(0, "2" if Settings.controller else "Esc")
 	_list.set_sub(1, "" if Settings.controller else "R")
 
 func _input(event: InputEvent) -> void:

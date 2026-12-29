@@ -5,6 +5,7 @@ extends RefCounted
 
 const DEFAULT: Array[int] = [KEY_A, KEY_S, KEY_D, KEY_F]
 const GUIDE_KEYS := "A S D F"          # 튜토리얼 문구에 이렇게 적으면 지금 키로 바꿔 보여 준다
+const PAD_LABELS: Array[String] = ["1", "2", "3", "4"]      # 컨트롤러 버튼의 이름 (왼쪽부터). 버튼에는 글자가 없어서 A S D F 라고 쓰면 알 수 없다
 
 ## 레인에 쓸 수 없는 키: 게임이 이미 쓰는 키 + 창/자판 상태를 바꾸는 키 (Shift 는 연타하면 Windows 고정 키 창이 뜬다)
 const BLOCKED: Array[int] = [
@@ -74,9 +75,9 @@ static func labels(keys: Array[int]) -> PackedStringArray:
 		out.append(label(k))
 	return out
 
-## 튜토리얼 문구의 [대괄호] 조각이 레인 키면 지금 키 이름들, 아니면 빈 목록
-static func guide_labels(part: String) -> PackedStringArray:
-	return labels(current()) if part == GUIDE_KEYS else PackedStringArray()
+## 튜토리얼 문구의 [대괄호] 조각이 레인 키면 names(지금 키 이름들), 아니면 빈 목록
+static func guide_labels(part: String, names: PackedStringArray) -> PackedStringArray:
+	return names if part == GUIDE_KEYS else PackedStringArray()
 
 ## text 가 max_width 를 넘지 않는 글자 크기 (긴 키 이름을 키 패드에 맞춘다)
 static func fit(f: Font, text: String, font_size: int, max_width: float) -> int:

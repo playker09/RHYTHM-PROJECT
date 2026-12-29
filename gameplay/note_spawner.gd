@@ -11,14 +11,17 @@ var _active: Array[NoteData] = []
 var _pools: Dictionary = {}         # NoteData.Type -> NotePool
 
 func setup(chart: ChartData, parent: Node3D, judge: Judge) -> void:
-	for n in chart.notes:
-		n.reset_runtime()
-		if n.type != NoteData.Type.FIELD:
-			_notes.append(n)
+	add_notes(chart.notes)
 	_pools[NoteData.Type.TAP] = NotePool.new(parent, NoteView.Kind.TAP, 32)
 	_pools[NoteData.Type.HOLD] = NotePool.new(parent, NoteView.Kind.HOLD, 12)
 	_pools[NoteData.Type.FLICK] = NotePool.new(parent, NoteView.Kind.FLICK, 12)
 	judge.judged.connect(_on_judged)
+
+func add_notes(notes: Array[NoteData]) -> void:
+	for n in notes:
+		n.reset_runtime()
+		if n.type != NoteData.Type.FIELD:
+			_notes.append(n)
 
 func _speed_per_ms() -> float:
 	return GameConst.SCROLL_UNITS_PER_SEC * Settings.hispeed / 1000.0

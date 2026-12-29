@@ -35,7 +35,7 @@ func _ready() -> void:
 	add_child(_ask)
 	_ask.answered.connect(_on_tutorial_answer)
 	if not Settings.tutorial_asked:
-		_ask.open("튜토리얼을 진행하시겠어요?", "약 40초 동안 기본 조작을 연습합니다. 메인 메뉴에서 언제든 다시 할 수 있습니다.")
+		_ask.open("튜토리얼을 진행하시겠어요?", "약 3분 동안 하나씩 따라 하며 익힙니다. 메인 메뉴에서 언제든 다시 할 수 있습니다.")
 	_sync = SyncPanel.new()
 	add_child(_sync)
 	if Settings.tutorial_asked and not Settings.sync_asked:
@@ -138,7 +138,7 @@ func _fill_info(id: String) -> void:
 		"play":
 			_line(Ui.t("곡과 난이도를 골라 플레이합니다", 17, Ui.TEXT, 500))
 		"tutorial":
-			_line(Ui.t("기본 조작을 약 40초 동안 연습합니다", 17, Ui.TEXT, 500))
+			_line(Ui.t("하나씩 따라 하며 조작을 익힙니다 (약 3분)", 17, Ui.TEXT, 500))
 		"settings":
 			_line(Ui.t("싱크 오프셋 " + Ui.signed_ms(Settings.offset_ms), 17, Ui.TEXT, 500))
 			_line(Ui.t("전체 음량 %d%%" % roundi(Settings.volume * 100.0), 15, Ui.TEXT_2))
@@ -149,7 +149,7 @@ func _line(l: Label) -> void:
 
 func _build_footer() -> void:
 	var foot := Ui.hints([["↑↓", "선택"], ["Enter", "확인"], ["Esc", "타이틀"], ["F11", "전체 화면"]],
-		[["A", "위"], ["S", "타이틀"], ["D", "확인"], ["F", "아래"]])
+		[["1", "위"], ["2", "타이틀"], ["3", "확인"], ["4", "아래"]])
 	Ui.place(foot, 0.0, 1.0, 1.0, 1.0, 72.0, -62.0, -72.0, -30.0)
 	add_child(foot)
 	_foot = foot

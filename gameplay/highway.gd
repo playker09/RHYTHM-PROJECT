@@ -126,7 +126,6 @@ func _ready() -> void:
 
 	# 키 패드 + 라벨 + 입력 빔
 	var pad_font: Font = Ui.font(true, 600)
-	var key_names: PackedStringArray = LaneKeys.labels(LaneKeys.current())
 	for i in count:
 		var x: float = lane_x(i)
 		var mat := fx_mat(RECEPTOR_SHADER, ORDER_DECOR, {
@@ -135,7 +134,6 @@ func _ready() -> void:
 		_pad_mats.append(mat)
 		var label := Label3D.new()
 		label.font = pad_font
-		_set_pad_text(label, key_names[i])
 		label.pixel_size = PAD_PIXEL
 		label.outline_size = 0
 		label.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
@@ -151,6 +149,7 @@ func _ready() -> void:
 		_add_beam(beam, Vector2(w * 0.96, 10.0), Vector3(0.0, 0.06, -5.0), true, 0.3, 2.2)
 		_add_beam(beam, Vector2(w * 0.96, 2.6), Vector3(0.0, 1.3, 0.0), false, 0.16, 2.4)
 		_beams.append(beam)
+	refresh_keys()
 
 	_build_air()
 
@@ -287,12 +286,14 @@ func _build_air() -> void:
 
 ## 곡 시간에 맞춰 바닥 박자선과 맥동을 움직인다. 매 프레임 호출. 맥동을 돌려준다.
 ## 선은 앞으로 올 BPM 까지 반영해 실제 박 시각의 자리에 놓이므로 노트와 똑같이 내려온다.
-func sync(now_ms: float, timing: TimingMap, speed_per_ms: float) -> float:
+## heard_ms = 튜토리얼이 노트를 세워 둔 동안 맥동이 따라갈 소리의 시각 (평소에는 NAN: now_ms 를 따른다)
+func sync(now_ms: float, timing: TimingMap, speed_per_ms: float, heard_ms: float = NAN) -> float:
 	var segs: Array[Vector3] = timing.segments(now_ms, now_ms + GameConst.VIEW_DEPTH / speed_per_ms)
 	var lines: Array[Vector3] = []
 	for s in segs:
 		lines.append(Vector3((s.x - now_ms) * speed_per_ms, s.y, s.z * speed_per_ms))
-	var pulse: float = pow(1.0 - fposmod(segs[0].y, 1.0), 3.0)
+	var beat: float = segs[0].y if is_nan(heard_ms) else timing.beat_in_segment(heard_ms).x
+	var pulse: float = pow(1.0 - fposmod(beat, 1.0), 3.0)
 	_set_lines(lines, now_ms * speed_per_ms, pulse)
 	return pulse
 
@@ -438,8 +439,8 @@ func _set_pad_text(label: Label3D, text: String) -> void:
 	label.text = text
 	label.font_size = LaneKeys.fit(label.font, text, PAD_FONT_SIZE, GameConst.LANE_WIDTH * 0.72 / PAD_PIXEL)
 
-## 설정에서 키를 바꿨을 때 패드의 글자를 다시 쓴다
+## 패드의 글자를 지금 키로 쓴다 (컨트롤러 모드에서는 버튼 번호 1 2 3 4)
 func refresh_keys() -> void:
-	var key_names: PackedStringArray = LaneKeys.labels(LaneKeys.current())
+	var key_names: PackedStringArray = Settings.key_labels()
 	for i in _pad_labels.size():
 		_set_pad_text(_pad_labels[i], key_names[i])

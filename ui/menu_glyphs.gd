@@ -167,7 +167,7 @@ func _draw_pad() -> void:
 	var gap: float = r * 0.05
 	PadCap.draw_knob(self, c - Vector2(0.0, r * 0.36), r * 0.19, on)
 	for i in 4:
-		PadCap.draw_button(self, Rect2(c + Vector2((i - 2) * (w + gap) + gap * 0.5, r * 0.08), Vector2(w, w)), "ASDF"[i], on)
+		PadCap.draw_button(self, Rect2(c + Vector2((i - 2) * (w + gap) + gap * 0.5, r * 0.08), Vector2(w, w)), LaneKeys.PAD_LABELS[i], on)
 
 ## 왼손 = 키 네 개가 차례로 눌린다 / 오른손 = 공중 선 위를 커서가 천천히 오간다
 func _draw_controls() -> void:
@@ -193,7 +193,7 @@ func _draw_controls() -> void:
 ## 키 패드 네 개: 게임처럼 위가 좁은 사다리꼴. c = 윗변 가운데, r = 크기 기준, presses = 레인별 눌린 정도
 func _draw_keys(c: Vector2, r: float, presses: PackedFloat32Array) -> void:
 	var f: Font = Ui.font(true, 600)
-	var names: PackedStringArray = LaneKeys.labels(keys)
+	var names: PackedStringArray = Settings.key_labels() if Settings.controller else LaneKeys.labels(keys)
 	var y0: float = c.y
 	var y1: float = c.y + r * 0.34
 	for i in 4:

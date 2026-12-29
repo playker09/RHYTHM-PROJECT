@@ -50,7 +50,8 @@ var _preview: AudioStreamPlayer
 var _preview_tween: Tween
 var _preview_path: String = ""
 var _preview_from: float = 0.0
-var _preview_beat_ms: float = 500.0
+var _preview_timing := TimingMap.new()     # 고른 채보의 BPM 과 오프셋 (미리듣기의 박자)
+var _preview_offset: float = 0.0
 var _bgm_players: Array[AudioStreamPlayer] = []
 var _bgm_tweens: Array = [null, null]
 var _bgm_cur: int = 0
@@ -267,8 +268,7 @@ func hush_music(on: bool) -> void:
 
 # --- 미리듣기 ---
 ## 재생을 시작했으면(또는 이미 재생 중이면) true. 오디오가 없으면 false.
-func preview_play(audio_path: String, from_ms: float, bpm: float) -> bool:
-	_preview_beat_ms = 60000.0 / maxf(bpm, 1.0)
+func preview_play(audio_path: String, from_ms: float) -> bool:
 	if audio_path == _preview_path and _preview.playing:
 		return true
 	if audio_path == "" or not ResourceLoader.exists(audio_path):
@@ -301,15 +301,15 @@ func preview_stop() -> void:
 func preview_position_ms() -> float:
 	return _preview.get_playback_position() * 1000.0 if _preview.playing and _preview_path != "" else -1.0
 
-func preview_beat_ms() -> float:
-	return _preview_beat_ms
+## 미리듣기의 박자를 재는 기준. 난이도마다 BPM 과 오프셋이 다를 수 있어서 고를 때마다 넘긴다.
+func preview_set_timing(timing: TimingMap, offset_ms: float) -> void:
+	_preview_timing = timing
+	_preview_offset = offset_ms
 
-## 미리듣기 박자에 맞춘 0~1 맥동 (박 직후 1 -> 0)
-func preview_pulse() -> float:
-	var pos: float = preview_position_ms()
-	if pos < 0.0:
-		return 0.0
-	return pow(1.0 - fposmod(pos, _preview_beat_ms) / _preview_beat_ms, 3.0)
+## 미리듣기에서 지금 들리는 자리: (박 번호, 한 박의 길이 ms). 박 번호가 4의 배수인 곳이 마디 첫 박. 재생 중일 때만 뜻이 있다.
+func preview_beat() -> Vector2:
+	var t: float = preview_position_ms() + _preview_offset
+	return Vector2(_preview_timing.bar_beat_at(t), _preview_timing.beat_ms_at(t))
 
 # --- 배경 음악 (메뉴/선곡/결과) ---
 ## assets/bgm/<id>.mp3(.ogg/.wav)를 반복 재생한다. 파일이 없으면 지금 나오던 것도 끄고 조용히 둔다.

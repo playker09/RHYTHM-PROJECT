@@ -118,8 +118,9 @@ func test_lane_keys() -> void:
 	_check(ev.is_action_pressed("lane_2") and not ev.is_action_pressed("lane_0"), "new key drives its lane")
 	ev.physical_keycode = KEY_A
 	_check(not ev.is_action_pressed("lane_0"), "old key no longer works")
-	_check(LaneKeys.guide_labels("A S D F") == PackedStringArray(["D", "F", "J", "K"]), "guide shows the chosen keys")
-	_check(LaneKeys.guide_labels("끝날 때까지").is_empty(), "other guide parts stay as text")
+	_check(LaneKeys.guide_labels("A S D F", LaneKeys.labels(LaneKeys.current())) == PackedStringArray(["D", "F", "J", "K"]), "guide shows the chosen keys")
+	_check(LaneKeys.guide_labels("끝날 때까지", LaneKeys.labels(LaneKeys.current())).is_empty(), "other guide parts stay as text")
+	_check(LaneKeys.guide_labels(LaneKeys.GUIDE_KEYS, PackedStringArray(LaneKeys.PAD_LABELS)) == PackedStringArray(["1", "2", "3", "4"]), "controller guide shows button numbers")
 	LaneKeys.apply(def)
 	_check(LaneKeys.current() == def, "keys restored")
 
@@ -272,6 +273,8 @@ func test_timing_map() -> void:
 	_check(tm3.segments(5500.0, 6000.0) == [Vector3(5500.0, 9.0, 500.0)], "segment after last change")
 	_check(TimingMap.new([{"time": 0, "bpm": 120}, {"time": 1000, "bpm": 60}]).segments(1000.0, 1000.0)[0].y == 4.0, "last segment realigns bar")
 	_check(tm3.segments(-500.0, -400.0) == [Vector3(-500.0, -1.0, 500.0)], "segment before start")
+	for t: float in [-500.0, 1000.0, 3000.0, 4200.0, 5500.0]:
+		_check(is_equal_approx(tm3.bar_beat_at(t), tm3.segments(t, t)[0].y), "bar_beat_at matches segments at %d" % t)
 	_check(tm3.main_segment(20000.0) == Vector2(5000.0, 120.0) and tm3.main_segment(4000.0) == Vector2(0.0, 120.0), "main segment")
 
 func test_go_time() -> void:
@@ -855,28 +858,39 @@ func test_chart_summary() -> void:
 		listed = listed or String(s["dir"]).ends_with("/" + ChartLoader.TUTORIAL_DIR)
 	_check(not listed, "tutorial is hidden from list_songs")
 	var tut: ChartData = ChartLoader.load_chart(ChartLoader.TUTORIAL_CHART)
-	_check(tut != null and tut.notes.size() > 0 and tut.end_time_ms() <= 40000.0, "tutorial chart loads (about 40s)")
-	var guides: Array[Dictionary] = ChartLoader.load_guides("res://charts/tutorial")
-	_check(guides.size() >= 4, "tutorial guides load")
-	_check(ChartLoader.guide_at(guides, 5000.0, false).contains("A S D F"), "guide_at picks the active text")
-	_check(ChartLoader.guide_at(guides, 25000.0, true) != ChartLoader.guide_at(guides, 25000.0, false), "guide_at controller variant")
+	_check(tut != null and tut.notes.size() > 40, "tutorial chart loads")
+	var lessons: Array[Dictionary] = ChartLoader.load_lessons("res://charts/tutorial")
+	_check(lessons.size() == 10 and tut.end_time_ms() == lessons[-1]["to"], "tutorial lessons load")
+	_check(ChartLoader.load_lessons("res://charts/sample").is_empty(), "no lessons without guide.json")
+	var ordered: bool = true
+	var covered: int = 0
+	for i in lessons.size():
+		ordered = ordered and lessons[i]["from"] < lessons[i]["to"] and (i == 0 or lessons[i]["from"] > lessons[i - 1]["to"] - 1.0)
+		for n in tut.notes:
+			covered += 1 if n.time >= lessons[i]["notes"] and n.time <= lessons[i]["to"] else 0
+	_check(ordered and covered == tut.notes.size(), "every tutorial note belongs to one lesson")
 	# 튜토리얼 강조: 지금 조작할 것 하나만
-	var cue: Vector4 = TutorialCue.keys(tut.notes, 3900.0)
+	var line: Array[NoteData] = [NoteData.make_tap(4000.0, 0), NoteData.make_tap(5500.0, 1), NoteData.make_hold(17000.0, 18000.0, 1), NoteData.make_hold(19500.0, 20500.0, 2)]
+	var road := NoteData.new()
+	road.type = NoteData.Type.FIELD
+	road.time = 24500.0
+	road.end_time = 27500.0
+	road.keys = [{"time": 24500.0, "center": 0.5, "width": 0.4}, {"time": 26000.0, "center": 0.3, "width": 0.4}, {"time": 27500.0, "center": 0.7, "width": 0.4}]
+	line.append(road)
+	var cue: Vector4 = TutorialCue.keys(line, 3900.0)
 	_check(cue.x > 0.8 and cue.y == 0.0 and cue.z == 0.0 and cue.w == 0.0, "cue lights only the next key")
-	_check(TutorialCue.keys(tut.notes, 1000.0) == Vector4.ZERO, "no key cue when nothing is near")
-	for n in tut.notes:
-		n.judged = n.time < 17000.0 and n.type == NoteData.Type.TAP
-	cue = TutorialCue.keys(tut.notes, 17900.0)
+	_check(TutorialCue.keys(line, 1000.0) == Vector4.ZERO, "no key cue when nothing is near")
+	line[0].judged = true
+	line[1].judged = true
+	cue = TutorialCue.keys(line, 17900.0)
 	_check(cue.y == 1.0 and cue.z == 0.0, "hold stays lit until its end")
-	_check(TutorialCue.keys(tut.notes, 18000.0).y == 0.0, "hold cue ends with the hold")
-	_check(TutorialCue.keys(tut.notes, 25000.0) == Vector4.ZERO, "no key cue during the mouse part")
-	_check(TutorialCue.air(tut.notes, 5000.0, 0.5, Vector4.ZERO) == Vector2.ZERO, "no cursor cue during the key part")
-	_check(TutorialCue.air(tut.notes, 25500.0, 0.9, Vector4.ZERO).y == -1.0 and TutorialCue.air(tut.notes, 27200.0, 0.2, Vector4.ZERO).y == 1.0, "field cue points to the area")
-	_check(TutorialCue.air(tut.notes, 25700.0, 0.3, Vector4.ZERO).y == 0.0, "field cue has no arrow when already there")
-	_check(TutorialCue.air(tut.notes, 32000.0, 0.5, Vector4(0.0, 0.0, 0.2, 1.0)) == Vector2(1.0, 1.0), "flick cue follows the sky alert")
-	for n in tut.notes:
-		n.reset_runtime()
-	_check(ChartLoader.guide_at(guides, -1000.0, false) == "" and ChartLoader.load_guides("res://charts/sample").is_empty(), "no guide outside ranges / without guide.json")
+	_check(TutorialCue.keys(line, 18000.0).y == 0.0, "hold cue ends with the hold")
+	_check(TutorialCue.keys(line, 25000.0) == Vector4.ZERO, "no key cue during the mouse part")
+	_check(TutorialCue.air(line, 5000.0, 0.5, Vector4.ZERO) == Vector2.ZERO, "no cursor cue during the key part")
+	_check(TutorialCue.air(line, 25500.0, 0.9, Vector4.ZERO).y == -1.0 and TutorialCue.air(line, 27200.0, 0.2, Vector4.ZERO).y == 1.0, "field cue points to the area")
+	_check(TutorialCue.air(line, 25700.0, 0.3, Vector4.ZERO).y == 0.0, "field cue has no arrow when already there")
+	_check(TutorialCue.air(line, 32000.0, 0.5, Vector4(0.0, 0.0, 0.2, 1.0)) == Vector2(1.0, 1.0), "flick cue follows the sky alert")
+	_test_tutorial_guide(tut, lessons)
 	# 오디오 4초 중 채보 2초 구간만 쓰고, 그 구간 최댓값을 1로 맞춘다
 	var w: PackedFloat32Array = ChartLoader.resample_peaks(PackedFloat32Array([0.5, 0.25, 1.0, 1.0]), 4000.0, 2000.0, 2)
 	_check(w.size() == 2 and is_equal_approx(w[0], 1.0) and is_equal_approx(w[1], 0.5), "waveform crops to chart length")
@@ -886,3 +900,69 @@ func test_chart_summary() -> void:
 	_check(ChartLoader.load_waveform("res://charts/no_such_song", 1000.0).is_empty(), "missing waveform -> empty")
 	w = ChartLoader.envelope(PackedFloat32Array([1.0, 0.0, 0.8]), 0.5)
 	_check(is_equal_approx(w[1], 0.5) and is_equal_approx(w[2], 0.8), "envelope decays after peak, keeps higher value")
+
+## 튜토리얼 수업을 가상으로 끝까지 진행한다. miss_from 이상인 단계의 노트는 놓친 것으로 친다
+func _run_guide(chart: ChartData, lessons: Array[Dictionary], miss_from: int, delta_ms: float) -> Dictionary:
+	var g := TutorialGuide.new()
+	g.setup(chart, lessons)
+	var log: Array[Dictionary] = []
+	g.notes_ready.connect(func(notes: Array[NoteData]) -> void:
+		log.append({"lesson": g.index, "text": g.card_text, "first": notes[0].time, "aligned": fposmod(notes[0].time, 2000.0) < 0.01}))
+	var now: float = 0.0
+	var held: int = 0
+	var cursor: float = 0.5
+	var told: PackedStringArray = []
+	var steps: int = 0
+	while not g.is_done() and steps < 60000:
+		steps += 1
+		g.step(now, cursor, 0.01)
+		if g._phase == TutorialGuide.Phase.TELL and (told.is_empty() or told[-1] != g.card_text):
+			told.append(g.card_text)
+		if g.index == 0 and steps % 50 == 0:
+			g.on_key((steps / 50) % 4, now)
+		if g.index == 1:
+			cursor = clampf(cursor + g.move_cue.y * 0.02, 0.0, 1.0)
+		if g.is_holding:
+			held += 1
+		for n in g.live:
+			if n.judged or now < n.time + (0.0 if g.is_holding else delta_ms):
+				continue
+			n.judged = true
+			var hit: bool = g.is_holding or g.index < miss_from
+			n.head_hit = hit
+			cursor = 0.5
+			g.on_judged(n, JudgeLogic.Grade.PERFECT if hit else JudgeLogic.Grade.MISS, delta_ms, n.type == NoteData.Type.FIELD)
+		if not g.is_holding:
+			now += 10.0
+	return {"guide": g, "log": log, "held": held, "ms": now, "told": told}
+
+func _test_tutorial_guide(chart: ChartData, lessons: Array[Dictionary]) -> void:
+	var good: Dictionary = _run_guide(chart, lessons, 99, 0.0)
+	var log: Array = good["log"]
+	_check(good["guide"].is_done() and log.size() == 8, "guide: a clean run plays every lesson once")
+	_check(log.all(func(e: Dictionary) -> bool: return e["aligned"]), "guide: lessons start on a bar")
+	_check(good["held"] > 0 and good["ms"] < 180000.0, "guide: waits at the first notes, under 3 minutes")
+	_check(good["guide"].position_ms() == good["guide"].length_ms(), "guide: progress reaches the end")
+	var bad: Dictionary = _run_guide(chart, lessons, 3, 0.0)
+	_check(bad["guide"].is_done(), "guide: a player who misses everything still gets through")
+	var beat: Array = (bad["log"] as Array).filter(func(e: Dictionary) -> bool: return e["lesson"] == 3)
+	_check(beat.size() == 1 + TutorialGuide.REPEATS and beat[1]["text"] != beat[0]["text"], "guide: repeats with a reason, then moves on")
+	_check((bad["log"] as Array).filter(func(e: Dictionary) -> bool: return e["lesson"] == 9).size() == 1, "guide: the last lesson is never repeated")
+	var late: Dictionary = _run_guide(chart, lessons, 99, 40.0)
+	_check("|".join(late["told"]).contains("늦어요"), "guide: tells a late player")
+	var early: Dictionary = _run_guide(chart, lessons, 99, -40.0)
+	_check("|".join(early["told"]).contains("빨라요"), "guide: tells an early player")
+	# 곡 도중에 더한 노트도 처음부터 있던 것처럼 판정한다
+	var empty := ChartData.new()
+	var j := Judge.new()
+	j.setup(empty)
+	var hits: Array = []
+	j.judged.connect(func(n: NoteData, grade: int, _d: float, _t: bool) -> void: hits.append([n.time, grade]))
+	j.advance(1000.0)
+	var more: Array[NoteData] = [NoteData.make_tap(2000.0, 1), NoteData.make_hold(3000.0, 3500.0, 2)]
+	j.add_notes(more, empty.timing)
+	j.press(1, 2000.0)
+	j.press(2, 3000.0)
+	j.advance(4000.0)
+	_check(hits.size() == j.total_judgements and hits.all(func(h: Array) -> bool: return h[1] == JudgeLogic.Grade.PERFECT), "notes added mid-song are judged")
+	j.free()

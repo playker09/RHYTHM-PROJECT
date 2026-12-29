@@ -3,7 +3,10 @@ extends Node3D
 
 const END_PADDING_MS := 1800.0
 const MIN_LEAD_MS := 1000.0           # 오디오가 나오기 전 적어도 이만큼 기다린다
-const TUTORIAL_END_MS := 3200.0       # 튜토리얼은 마지막 안내 문구를 읽을 시간을 더 준다
+const TUTORIAL_END_MS := 3600.0       # 튜토리얼을 마치고 마지막 문구를 읽을 시간
+const TUTORIAL_LOOP_MS := 40000.0     # 튜토리얼 곡의 되풀이 길이 (코드 진행 8초의 배수라 이음매가 없다)
+const HOLD_FLOW := 0.5                # 튜토리얼이 노트를 세우고 기다리는 동안 배경이 흐르는 빠르기 (1 = 평소)
+const TUTORIAL_LAST := "준비가 끝났습니다. 이제 [곡을 골라] 플레이해 보세요"
 const BANNER_DELAY_MS := 350.0        # 마지막 노트 뒤 FULL COMBO 문구가 뜨기까지
 const RESTART_HOLD_MS := 400           # 플레이 중에는 R 을 이만큼 누르고 있어야 다시 시작한다 (D, F 바로 위라 스치기 쉽다)
 const JUDGE_TEXT_Z := 5.0             # 판정 글자를 판정선에서 안쪽으로 얼마나 띄울지 (m)
@@ -17,13 +20,17 @@ var _away: bool = false                # 화면이 넘어오는 동안 다른 �
 var _go_ms: float = 0.0               # GO 가 뜨는 곡 시각
 var _main: Vector2                    # 가장 긴 BPM 구간 (시작 ms, BPM): 배경 기둥의 간격과 자리
 var _banner_done: bool = false
+var _pad_mode: bool = false             # 지금 화면에 적용된 컨트롤러 모드
 var _lane_keys: Array[int] = []         # 지금 화면에 적용된 레인 키 (일시정지 중에 바뀌었는지 본다)
 var _best_before: Dictionary = {}
 var _chart_path: String = ""
 var _title: String = ""
 var _tutorial: bool = false           # 튜토리얼: 기록/결과 화면 없이 끝나면 메인 메뉴로
-var _guides: Array[Dictionary] = []   # 곡 폴더 guide.json 의 화면 안내 문구
-var _notes: Array[NoteData] = []
+var _guide: TutorialGuide = null      # 튜토리얼 수업 진행 (튜토리얼이 아니면 null)
+var _held_ms: float = 0.0             # 튜토리얼이 Flick 을 기다리며 멈춘 곡 시각
+var _held_at: int = 0
+var _travel: float = 0.0              # 튜토리얼: 배경이 지나온 거리 (노트가 서 있어도 흐른다)
+var _flow: float = 1.0
 
 var stage: Stage
 var conductor: Conductor
@@ -53,6 +60,13 @@ func _ready() -> void:
 		push_error("곡을 열지 못해 돌아갑니다: " + _chart_path)
 		_go_back()
 		return
+
+	var all_notes: Array[NoteData] = chart.notes
+	if _tutorial:
+		_guide = TutorialGuide.new()
+		_guide.setup(chart, ChartLoader.load_lessons(chart.base_dir))
+		_guide.notes_ready.connect(_add_notes)
+		chart.notes = []                  # 노트는 단계마다 수업이 내보낸다
 
 	stage = Stage.new()
 	stage.set_calm(1.0)
@@ -122,6 +136,12 @@ func _ready() -> void:
 		"jacket": ChartLoader.find_jacket(chart.base_dir),
 	})
 	hud.result_action.connect(_on_result_action)
+	if _tutorial:
+		hud.set_tutorial()
+		judge.judged.connect(_guide.on_judged)
+		judge.lane_changed.connect(func(lane: int, pressed: bool) -> void:
+			if pressed:
+				_guide.on_key(lane, conductor.get_lane_time_ms()))
 	_timing = chart.timing
 	_title = chart.title
 
@@ -138,22 +158,23 @@ func _ready() -> void:
 	pause_menu.settings_changed.connect(_apply_settings)
 
 	_best_before = App.get_record(_chart_path)
-	_guides = ChartLoader.load_guides(chart.base_dir)
-	_notes = chart.notes
-	_chart_end_ms = chart.end_time_ms()
+	_chart_end_ms = _guide.length_ms() if _tutorial else chart.end_time_ms()
 	_main = _timing.main_segment(_chart_end_ms)
-	_end_ms = _chart_end_ms + (TUTORIAL_END_MS if _tutorial else END_PADDING_MS)
+	_end_ms = INF if _tutorial else _chart_end_ms + END_PADDING_MS
+	_pad_mode = Settings.controller
 	_lane_keys = Settings.play_keys().duplicate()
 	App.set_playing(true)
 	# 카운트다운 3초가 GO 시각에 끝나게 시작한다. 채보 offset 이 달라도 카운트는 늘 3 부터 센다
 	_go_ms = chart.go_time_ms()
 	hud.warm_up()
 	hit_fx.warm_up()
-	field_renderer.warm_up()
+	field_renderer.warm_up(all_notes)
 	glitch.warm_up()
+	if _tutorial:
+		stream = conductor.looped(stream, TUTORIAL_LOOP_MS)
 	conductor.play(stream, 0.0, maxf(GameConst.LEAD_IN_MS - _go_ms + chart.offset_ms + Settings.offset_ms, MIN_LEAD_MS))
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if conductor == null:
 		return
 	var cam: Camera3D = stage.camera
@@ -164,16 +185,25 @@ func _process(_delta: float) -> void:
 	highway.set_cursor(field.cursor_x, field.is_outside)
 	var now: float = conductor.get_draw_time_ms()      # 그리는 시계 (판정은 Judge 가 따로 한다)
 	var speed: float = GameConst.SCROLL_UNITS_PER_SEC * Settings.hispeed / 1000.0
-	var pulse: float = highway.sync(now, _timing, speed)
+	var pulse: float = highway.sync(now, _timing, speed, conductor.heard_ms() if conductor.is_holding() else NAN)
 	# 배경은 노트와 같은 속도로 고르게 흐른다 (BPM 이 바뀌어도 튀지 않게 시간으로만 움직인다)
-	stage.sync((now - _main.x) * speed, 240000.0 / _main.y * speed, pulse)
+	var travelled: float = (now - _main.x) * speed
+	if _guide != null:
+		_flow = lerpf(_flow, HOLD_FLOW if conductor.is_holding() else 1.0, 1.0 - exp(-delta * 5.0))
+		_travel += delta * 1000.0 * speed * _flow
+		travelled = _travel
+	stage.sync(travelled, 240000.0 / _main.y * speed, pulse)
 	# 채보 연출: 곡 시간에서 바로 계산해 넘긴다 (판정과 무관). 회전은 하이웨이와 타격 이펙트만 돈다
 	var fx: Dictionary = effects.sample(now)
 	stage.set_fx(fx["flash_l"], fx["flash_r"])
 	stage.set_glitch(0.0 if _finished else fx["glitch1"])
 	glitch.set_state(0.0 if _finished else fx["glitch"], fx["glitch_t"], _timing.beat_in_segment(now), stage.eclipse_rect())
 	highway.set_flash(fx["flash_l"], fx["flash_r"])
-	var alert: Vector4 = air_alert.sample(now, field.cursor_x)    # 스카이 알림 (판정과 무관): 커서에서 본 다음 Flick 의 쪽
+	if _guide != null and not _finished:
+		_guide.controller = Settings.controller
+		_guide.step(now - _go_ms, field.cursor_x, delta)
+		_hold_song(_guide.is_holding)
+	var alert: Vector4 = air_alert.sample(_guide.alert_time(now) if _guide != null else now, field.cursor_x)    # 스카이 알림 (판정과 무관): 커서에서 본 다음 Flick 의 쪽
 	highway.set_air_alert(maxf(alert.x * alert.y, alert.z * alert.w))
 	hud.set_air_alert(alert)
 	highway.set_air_markers(air_marker.sample(now))    # 스카이 롱노트 시작 지점 마커 (판정과 무관)
@@ -193,15 +223,14 @@ func _process(_delta: float) -> void:
 			_restart_at = 0
 			_restart()
 	hud.set_countdown(now - _go_ms)
-	if not _guides.is_empty():
-		hud.set_guide(ChartLoader.guide_at(_guides, now, Settings.controller))
-		highway.set_cue(TutorialCue.keys(_notes, now), TutorialCue.air(_notes, now, field.cursor_x, alert))
-		hud.set_guide_keys(highway.key_cue)
-	hud.set_progress(now, _chart_end_ms)
-	if not _banner_done and now > _chart_end_ms + BANNER_DELAY_MS:
+	if _guide != null:
+		_show_guide(now, alert)
+	hud.set_progress(_guide.position_ms() if _guide != null else now, _chart_end_ms)
+	if not _banner_done and (_guide.is_done() if _guide != null else now > _chart_end_ms + BANNER_DELAY_MS):
 		_banner_done = true
 		if _tutorial:
 			hud.show_banner("TUTORIAL CLEAR", Ui.CYAN)
+			_end_ms = now + TUTORIAL_END_MS
 		elif score.rank() == "AP":
 			hud.show_banner("ALL PERFECT", Ui.GOLD)
 		elif score.is_full_combo():
@@ -214,6 +243,44 @@ func _process(_delta: float) -> void:
 			return
 		var is_new: bool = App.submit_record(_chart_path, score.score, score.rank(), score.max_combo, score.accuracy(), score.is_full_combo())
 		_open_result(is_new)
+
+## 튜토리얼 수업의 지금 상태를 화면에 옮긴다: 설명, 할 일, 노란 강조
+func _show_guide(now: float, alert: Vector4) -> void:
+	hud.set_lesson(_guide.index + 1, _guide.count(), _guide.title())
+	hud.set_card(_guide.card_title, _guide.card_text)
+	hud.set_guide(TUTORIAL_LAST if _guide.is_done() else _guide.prompt)
+	var keys := Vector4.ZERO
+	var air := Vector2.ZERO
+	if _guide.cues():
+		keys = _guide.key_cue + TutorialCue.keys(_guide.live, now)
+		air = _guide.move_cue + TutorialCue.air(_guide.live, now, field.cursor_x, alert)
+	highway.set_cue(keys, air)
+	hud.set_guide_keys(highway.key_cue)
+
+## 튜토리얼 단계가 시작됐다: 이번 단계의 노트를 더한다
+func _add_notes(notes: Array[NoteData]) -> void:
+	judge.add_notes(notes, _timing)
+	field.add_notes(notes)
+	spawner.add_notes(notes)
+	field_renderer.add_notes(notes)
+	air_alert.setup(notes)
+	air_marker.setup(notes)
+
+## 튜토리얼: 맞게 조작할 때까지 노트를 세워 두고 기다린다. 노래와 배경은 계속 흐른다. 매 프레임 부른다
+func _hold_song(on: bool) -> void:
+	if on:
+		conductor.hold_at(_guide.hold_ms())
+	else:
+		conductor.let_go(_timing.beat_ms_at(conductor.get_song_time_ms()))
+	# Flick 은 커서의 빠르기를 재야 하는데 곡 시간이 서 있으므로, 기다리는 동안 커서의 시계만 실시계로 흘린다
+	if _guide.holding_flick and _held_at == 0:
+		_held_at = Time.get_ticks_usec()
+		_held_ms = conductor.get_song_time_ms()
+		judge.time_fn = func() -> float: return _held_ms + float(Time.get_ticks_usec() - _held_at) / 1000.0
+	elif not _guide.holding_flick and _held_at != 0:
+		_held_at = 0
+		judge.time_fn = conductor.get_song_time_ms
+		field.place(field.cursor_x)       # 실시계로 남긴 움직임 기록을 지운다
 
 ## 결과 화면: 길이 물속으로 가라앉고 카메라가 일식으로 다가간다
 func _open_result(is_new: bool) -> void:
@@ -266,7 +333,7 @@ func _pause() -> void:
 	hit_fx.visible = false
 	glitch.visible = false
 	stage.set_glitch(0.0)
-	pause_menu.open_pause(_title, clampf(conductor.get_song_time_ms(), 0.0, _chart_end_ms), _chart_end_ms, stage.eclipse_rect)
+	pause_menu.open_pause(_title, _guide.position_ms() if _guide != null else clampf(conductor.get_song_time_ms(), 0.0, _chart_end_ms), _chart_end_ms, stage.eclipse_rect)
 
 ## 다른 창이 앞으로 나오면 곡이 혼자 흘러가지 않게 멈춘다
 func _notification(what: int) -> void:
@@ -322,7 +389,8 @@ func _apply_settings() -> void:
 	highway.sync(conductor.get_draw_time_ms(), _timing, GameConst.SCROLL_UNITS_PER_SEC * Settings.hispeed / 1000.0)
 	spawner._process(0.0)
 	field_renderer._process(0.0)
-	if Settings.play_keys() != _lane_keys:
+	if Settings.play_keys() != _lane_keys or Settings.controller != _pad_mode:
+		_pad_mode = Settings.controller
 		_lane_keys = Settings.play_keys().duplicate()
 		highway.refresh_keys()
 		hud.refresh_keys()
