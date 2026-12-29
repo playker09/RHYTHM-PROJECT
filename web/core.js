@@ -656,6 +656,25 @@
     return { notes, timing, offset, move, sameBpm, dropped };
   }
 
+  /** 곡 시간 cur 앞의 노래를 잘라내고 거기서 시작하게 할 때의 채보. 박자선과 노트가 노래에 그대로 붙어 있도록 마디 단위로 당긴다.
+   *  반환: { audioMs(오디오에서 잘라낼 길이), offset, shift(노트를 당긴 ms), timing, notes, effects, dropped(잘린 구간에서 시작해 빠지는 노트와 연출 수) } */
+  function trimStart(chart, cur) {
+    const off = +chart.meta.offset || 0, tm = new Timing(chart.timing), i = tm._idx(cur), p = tm.pts[i], bar = 240000 / p.bpm;
+    const shift = p.time + Math.floor((cur - p.time) / bar + 1e-9) * bar;
+    const offset = Math.round(cur - shift) + 0, move = (t) => Math.max(0, t - shift);
+    const effects = chart.effects || [], after = (t) => t >= cur - 0.5;
+    const notes = chart.notes.filter((n) => after(noteStart(n))).map((n) => {
+      if (n.type === 'field') return Object.assign({}, n, { keys: n.keys.map((k) => Object.assign({}, k, { time: move(k.time) })) });
+      return Object.assign({}, n, { time: move(n.time) }, n.type === 'hold' ? { end: move(n.end) } : {});
+    });
+    const fx = effects.filter((f) => after(f.time)).map((f) => Object.assign({}, f, { time: move(f.time) }));
+    return {
+      audioMs: offset + shift - off, offset, shift, notes, effects: fx,
+      timing: [{ time: 0, bpm: p.bpm }, ...tm.pts.slice(i + 1).map((q) => ({ time: q.time - shift, bpm: q.bpm }))],
+      dropped: chart.notes.length - notes.length + effects.length - fx.length,
+    };
+  }
+
   /** 플릭의 폭 (0~1). 채보에 없으면 기본값. */
   const flickWidth = (n) => (isNum(n.width) ? n.width : K.FLICK_DEFAULT_WIDTH);
 
@@ -671,5 +690,5 @@
     return buf;
   }
 
-  root.Core = { K, FX, FX_TYPES, Timing, clamp, round3, isNum, noteStart, noteEnd, fieldAt, fieldLosses, handLoad, busySpans, hash, fieldNoise, noiseStyle, glitchPulse, glitchEnvelope, glitchCuts, fxSample, fieldTears, fieldTears1, flickWidth, newId, defaultChart, fromJSON, toJSON, validate, stats, dedupeLanes, parseOsu, convertOsu, wavBytes };
+  root.Core = { K, FX, FX_TYPES, Timing, clamp, round3, isNum, noteStart, noteEnd, fieldAt, fieldLosses, handLoad, busySpans, hash, fieldNoise, noiseStyle, glitchPulse, glitchEnvelope, glitchCuts, fxSample, fieldTears, fieldTears1, flickWidth, newId, defaultChart, fromJSON, toJSON, validate, stats, dedupeLanes, parseOsu, convertOsu, trimStart, wavBytes };
 })(typeof window !== 'undefined' ? window : globalThis);

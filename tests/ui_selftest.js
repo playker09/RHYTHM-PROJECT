@@ -23,6 +23,23 @@
     for (let i = 0; i < 400 && !S.audioBuf; i++) await (await fetch('/api/chart?song=sample&t=' + encodeURIComponent(window.__TOKEN))).text();
     ok('재생은 디코딩한 WAV 로 한다 (중간부터 틀어도 위치가 정확하게)', S.audioBuf && P.audioEl.src.startsWith('blob:'), P.audioEl.src);
 
+    { // 앞부분 자르기. 되돌려서 원래 노래와 채보로 끝낸다
+      const real = window.confirm, buf = S.audioBuf, audio = S.chart.meta.audio, keep = JSON.stringify(P.Core.toJSON(S.chart)), songs = S.songs; let asked = 0;
+      const loaded = async (old) => { for (let i = 0; i < 400 && !(S.audioBuf && S.audioBuf !== old); i++) await (await fetch('/api/chart?song=sample&t=' + encodeURIComponent(window.__TOKEN))).text(); };
+      window.confirm = () => { asked++; return true; };
+      S.cur = 10100; await P.trimLead();
+      ok('앞부분 자르기: 다른 난이도에 노트가 있으면 하지 않는다', asked === 0 && S.chart.meta.audio === audio && S.audioBuf === buf);
+      S.songs = songs.map((s) => ({ ...s, charts: { NM: s.charts.NM } }));
+      const off = +S.chart.meta.offset || 0, want = P.Core.trimStart(S.chart, 10100), n = S.chart.notes.filter((x) => P.Core.noteStart(x) >= 10100).length;
+      await P.trimLead(); await loaded(buf);
+      const cut = Math.round((want.audioMs * buf.sampleRate) / 1000), a = buf.getChannelData(0), b = S.audioBuf.getChannelData(0);
+      let worst = 0; for (let i = 1000; i < b.length; i += 997) worst = Math.max(worst, Math.abs(b[i] - Math.max(-1, Math.min(1, a[i + cut]))));
+      ok('앞부분 자르기: 빨간 선에 있던 소리부터 시작한다', asked === 1 && want.audioMs === 10100 - off && b.length === a.length - cut && worst < 0.001, `${asked} ${want.audioMs} ${a.length - cut - b.length} ${worst}`);
+      ok('앞부분 자르기: 남은 노트와 새 파일로 바뀐다', S.chart.notes.length === n && n > 0 && S.chart.meta.audio.endsWith('초 자름).wav') && S.audioFiles.includes(S.chart.meta.audio) && S.audioFiles.includes(audio) && S.cur === want.offset, S.chart.meta.audio);
+      const cutBuf = S.audioBuf; P.undo(); await loaded(cutBuf);
+      ok('앞부분 자르기: 되돌리면 노래도 원래대로', S.chart.meta.audio === audio && S.audioBuf.length === buf.length && JSON.stringify(P.Core.toJSON(S.chart)) === keep);
+      window.confirm = real; S.songs = songs; S.cur = 40000; await sleep(100); }
+
     P.setTool('tap');
     click(P.laneCx(2), P.yOf(40010)); // 스냅되어 40000
     ok('탭 배치(스냅)', S.chart.notes.length === n0 + 1 && last().type === 'tap' && last().time === 40000 && last().lane === 2, JSON.stringify(last()));

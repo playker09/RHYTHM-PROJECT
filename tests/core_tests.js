@@ -397,6 +397,21 @@
     return (j.notes.length === 3 && j.total === 3 + ticks && r.notes.length === 3 && r.total === j.total) || JSON.stringify([j.notes.length, j.total, ticks, r.total]);
   });
 
+  t('앞부분 자르기: 마디 단위로 당기고 노트는 같은 소리에 남는다', () => {
+    const c = C.defaultChart(); c.meta.offset = -30; c.timing = [{ time: 0, bpm: 150 }, { time: 32000, bpm: 100 }];
+    c.notes = [{ id: 1, type: 'tap', time: 5000, lane: 0 }, { id: 2, type: 'hold', time: 24000, end: 25000, lane: 1 }, { id: 3, type: 'field', keys: [{ time: 33000, center: 0.5, width: 0.3 }, { time: 34000, center: 0.6, width: 0.3 }] }];
+    c.effects = [{ id: 4, type: 'flash', time: 100, duration: 0 }, { id: 5, type: 'flash', time: 24000, duration: 0 }];
+    const r = C.trimStart(c, 20135), snd = (time) => time - c.meta.offset, now = (time) => time - r.offset + r.audioMs; // 원본 오디오에서의 위치
+    return r.shift === 19200 && r.offset === 935 && r.audioMs === 20165 && r.dropped === 2 && r.notes.length === 2 && r.effects.length === 1 &&
+      r.notes[0].time === 4800 && r.notes[0].end === 5800 && now(r.notes[0].time) === snd(24000) && now(r.notes[1].keys[1].time) === snd(34000) &&
+      JSON.stringify(r.timing) === JSON.stringify([{ time: 0, bpm: 150 }, { time: 12800, bpm: 100 }]) && c.notes.length === 3 && c.notes[1].time === 24000 || JSON.stringify(r);
+  });
+  t('앞부분 자르기: BPM 이 바뀐 뒤를 자르면 그 구간의 마디를 쓴다', () => {
+    const c = C.defaultChart(); c.timing = [{ time: 0, bpm: 120 }, { time: 7000, bpm: 60 }];
+    const r = C.trimStart(c, 11000);
+    return r.shift === 11000 && r.offset === 0 && r.audioMs === 11000 && r.timing.length === 1 && r.timing[0].bpm === 60 || JSON.stringify(r);
+  });
+
   document.title = results.every((r) => r.ok) ? 'PASS' : 'FAIL';
   const pre = document.createElement('pre');
   pre.id = 'results';

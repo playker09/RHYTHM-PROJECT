@@ -93,7 +93,9 @@
   }
   function restore(snap) {
     S.drag = null; // 끌고 있는 도중에 되돌렸으면 거기서 놓은 것으로 친다
+    const audio = S.chart.meta.audio;
     S.chart = JSON.parse(snap);
+    if (S.chart.meta.audio !== audio) loadAudio(S.song, S.chart.meta.audio); // 노래를 바꾸거나 자른 것을 되돌렸다
     if (!Array.isArray(S.chart.effects)) S.chart.effects = [];
     if (!S.chart.effects.some((f) => f.id === S.fxSel)) S.fxSel = null;
     const ids = new Set(S.chart.notes.map((n) => n.id));
@@ -1692,6 +1694,9 @@
       h('label', { class: 'chk' }, h('input', Object.assign({ type: 'checkbox', onchange: (e) => { setMetro(e.target.checked); e.target.blur(); } }, S.metro ? { checked: true } : {})), ' 메트로놈 (재생 중 박마다 삑)'),
       h('div', { class: 'hint' }, '삑 소리가 노래보다 일찍 나면 +, 늦게 나면 − 로 옮기세요. 처음엔 맞다가 점점 어긋나면 BPM 이 틀린 것입니다.'));
     renderTapTempo();
+    el.append(h('h4', {}, '곡 시작 위치'),
+      h('div', { class: 'hint' }, '앞부분이 비어 있는 노래는 시작할 곳에 빨간 선을 두고 누르세요. 그 앞을 잘라낸 새 노래 파일을 만들어 씁니다 (원본은 남음).'),
+      h('div', { class: 'row' }, h('button', { onclick: trimLead, disabled: !S.song }, '✂ 빨간 선부터 시작하게 앞부분 자르기')));
     el.append(h('h4', {}, '곡 정보'), form,
       h('div', { class: 'hint' }, 'title / artist / audio 는 저장할 때 같은 곡의 다른 난이도 파일에도 똑같이 맞춰집니다.'),
       others.length ? h('div', { class: 'row' }, others.map((d) => h('button', { onclick: () => copyNotesFrom(d) }, `${d} 노트 복사해 오기`))) : null,
@@ -1969,6 +1974,45 @@
     };
     inp.addEventListener('cancel', () => inp.remove());
     inp.click();
+  }
+
+  /** 빨간 선 앞의 노래를 잘라내고 거기서 곡이 시작하게 한다. 잘라낸 노래는 새 WAV 로 넣고 원본 파일은 그대로 둔다 */
+  async function trimLead() {
+    if (!S.song) return toast('먼저 곡을 여세요');
+    if (!S.audioBuf) return toast('오디오가 아직 준비되지 않았습니다 (곡 정보의 audio 확인)');
+    // audio 는 난이도끼리 같이 쓰는데 노트는 난이도마다 따로라, 다른 난이도의 노트가 노래와 어긋나게 된다
+    const song = curSong(), busy = DIFFS.filter((d) => d !== S.diff && song && song.charts[d] && (song.charts[d].notes || song.charts[d].broken));
+    if (busy.length) return toast(`${busy.join('/')} 에 이미 노트가 있어 자를 수 없습니다. 같은 노래를 쓰는 다른 난이도의 노트가 어긋납니다`, 6000);
+    closeTest(); stop(); settleDraft();
+    const cut = Core.trimStart(S.chart, S.cur), buf = S.audioBuf, from = Math.round((cut.audioMs * buf.sampleRate) / 1000);
+    if (from <= 0) return toast('빨간 선을 노래가 시작했으면 하는 곳으로 먼저 옮기세요', 4000);
+    if (from >= buf.length - buf.sampleRate) return toast('빨간 선이 노래 끝에 있습니다', 4000);
+    const sec = (cut.audioMs / 1000).toFixed(1);
+    if (!confirm(`노래 앞 ${sec}초를 잘라내고 빨간 선 위치에서 시작하게 할까요?${cut.dropped ? `\n그 앞에 있는 노트/연출 ${cut.dropped}개는 지워집니다.` : ''}\n원본 노래 파일은 그대로 남고 Ctrl+Z 로 되돌릴 수 있습니다.`)) return;
+    const chans = [], fade = Math.round(buf.sampleRate * 0.003); // 소리 중간을 자르면 '틱' 소리가 나서 3ms 만 키우며 시작한다
+    for (let c = 0; c < Math.min(2, buf.numberOfChannels); c++) {
+      const d = buf.getChannelData(c).slice(from);
+      for (let i = 0; i < fade; i++) d[i] *= i / fade;
+      chans.push(d);
+    }
+    // 여러 번 잘라도 이름에는 원본에서 잘라낸 길이를 적는다
+    const m = /^(.*?)(?: \(앞 ([\d.]+)초 자름\))?\.[^.]+$/.exec(S.chart.meta.audio) || [null, S.song, '0'];
+    const name = `${m[1]} (앞 ${((+m[2] || 0) + cut.audioMs / 1000).toFixed(3)}초 자름).wav`;
+    const seq = S.seq, folder = S.song, diff = S.diff;
+    toast('노래를 자르는 중…', 15000);
+    const r = await post(`/api/audio?song=${encodeURIComponent(folder)}&name=${encodeURIComponent(name)}`, new Blob([Core.wavBytes(chans, buf.sampleRate)])).catch(() => null);
+    if (!r || !r.ok) return toast((r && r.error) || '자른 노래를 저장하지 못했습니다', 5000);
+    if (S.song !== folder || S.diff !== diff || S.seq !== seq) return toast('자르는 사이에 채보가 바뀌어 적용하지 않았습니다. 다시 눌러 주세요', 5000);
+    if (!S.audioFiles.includes(r.name)) S.audioFiles.push(r.name);
+    if (S.loop) clearLoop();
+    S.sel.clear(); S.fxSel = null;
+    mutate(() => {
+      S.chart.timing = cut.timing; S.chart.notes = cut.notes; S.chart.effects = cut.effects;
+      S.chart.meta.offset = cut.offset; S.chart.meta.audio = r.name;
+    });
+    S.cur = cut.offset;
+    loadAudio(folder, r.name);
+    toast(`앞 ${sec}초를 잘랐습니다. 저장(Ctrl+S)한 뒤 Godot 에디터를 한 번 열어 새 노래를 import 하세요`, 7000);
   }
 
   /* ------------------------------------------------------------ 자동 생성 */
@@ -2262,7 +2306,7 @@
 
   // 자동 테스트/디버그용 훅
   window.PT = {
-    S, L, Core, startTest, closeTest, openAuto, runAuto, openOsu, runOsu, addAudio, hit, mutate, changed, canvas, yOf, xAir, laneCx, setTool, save, undo, redo, commitDraft, mirrorSelected, deleteSelected, repeatSelected, cutSelected, paste,
+    S, L, Core, startTest, closeTest, openAuto, runAuto, openOsu, runOsu, addAudio, trimLead, hit, mutate, changed, canvas, yOf, xAir, laneCx, setTool, save, undo, redo, commitDraft, mirrorSelected, deleteSelected, repeatSelected, cutSelected, paste,
     dropFiles, fxHit, fxSubW, quantizeSelected, audioEl, mergeNoisy, glitchOver, setBpmHere, nudgeOffset, setDownbeatHere, detectTempo, setRec, setMetro, beatLabel, snapT,
     toggleLoop, setLoop, clearLoop, play, stop, setCur, openSong, keepNow, openKeeps, handLoad, mapY,
     validate: () => Core.validate(S.chart, { durationMs: S.audioDur }),
