@@ -148,9 +148,14 @@ def read_game_settings(root: Path | None) -> dict | None:
         return None
     m = re.search(r'^config/name="([^"]*)"', proj, re.M)
     appdata = os.environ.get("APPDATA")
-    if not m or not appdata or re.search(r"^config/use_custom_user_dir=true", proj, re.M):
+    if not m or not appdata:
         return None
-    cfg = Path(appdata) / "Godot" / "app_userdata" / m.group(1) / "settings.cfg"
+    # 게임 이름을 바꿔도 저장 폴더는 그대로 두려고 project.godot 이 폴더를 따로 정해 둘 수 있다 (%APPDATA% 아래 경로)
+    custom = re.search(r'^config/custom_user_dir_name="([^"]+)"', proj, re.M)
+    if custom and re.search(r"^config/use_custom_user_dir=true", proj, re.M):
+        cfg = Path(appdata) / custom.group(1) / "settings.cfg"
+    else:
+        cfg = Path(appdata) / "Godot" / "app_userdata" / m.group(1) / "settings.cfg"
     if not cfg.is_file():
         return None
     out, section = {}, ""
